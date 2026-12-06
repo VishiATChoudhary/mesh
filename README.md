@@ -47,11 +47,27 @@ Synapse's team-context sharing as a standalone service: no Synapse app needed, z
 ## Run a hub
 
 ```bash
-node mesh/hub.mjs                       # PORT=8790, HUB_DB=mesh-hub.db; HUB_SECRET optional (kept in the db otherwise)
-docker build -t mesh-hub mesh && docker run -p 8790:8790 -v mesh:/data mesh-hub
+node hub.mjs                            # PORT=8790, HUB_DB=mesh-hub.db; HUB_SECRET optional (kept in the db otherwise)
+docker build -t mesh-hub . && docker run -p 8790:8790 -v mesh:/data mesh-hub
+vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso via TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
 ```
 
-On Railway: deploy `mesh/` with a volume at `/data`.
+On Railway: deploy this folder with a volume at `/data`.
+
+### Configuration
+
+Mesh reads the same environment as Synapse, so a machine signed in to the Synapse app is signed in to Mesh.
+
+| Variable | Where | What |
+|---|---|---|
+| `HUB_CLOUD_URL` | hub | Synapse Cloud (default `https://app.heysynapse.dev`); `/signin` redirects there |
+| `HUB_CLOUD_KEY` | hub | Synapse Cloud's Mesh public key (fetched from `HUB_CLOUD_URL/v1/mesh/key` if unset) |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage (serverless); otherwise `HUB_DB` (SQLite file) |
+| `HUB_SECRET`, `PORT` | hub | signing secret for team mode, port |
+| `SYNAPSE_HOME`, `SYNAPSE_CLOUD` | client | Synapse's own folder (`~/.synapse`, `account.json`) and cloud URL |
+| `MESH_HUB`, `MESH_HOME` | client | hub to use, Mesh's folder (`~/.synapse-mesh`) |
+
+Mesh is also part of the [Synapse](https://github.com/VishiATChoudhary/synapse) app, which includes this repo as a submodule.
 
 ## Access: Synapse accounts (phase 1)
 
@@ -73,10 +89,10 @@ Access comes from Synapse Cloud, the same accounts and trusted people the Synaps
 7. `mesh activity` / the console show every answer that left the machine, word for word, with cost; `--budget N` caps answers per day.
 8. `mesh ui` is the console (My agents, Requests, Access, Activity, People, kill switch). `mesh off` is the kill switch from the CLI.
 
-Cloud side: `cloud/server.mjs` (`/v1/mesh/key`, `/v1/mesh/token`, `/v1/mesh/grants`, `/v1/mesh/requests`, `/v1/mesh/open`), tables `mesh_grants`, `mesh_requests`, `mesh_open` in `cloud/db.mjs`.
+Cloud side (in the Synapse repo): `cloud/server.mjs` (`/v1/mesh/key`, `/v1/mesh/token`, `/v1/mesh/grants`, `/v1/mesh/requests`, `/v1/mesh/open`), tables `mesh_grants`, `mesh_requests`, `mesh_open` in `cloud/db.mjs`.
 Run a hub against it: `mesh hub --cloud https://app.heysynapse.dev` and set `MESH_HUB_URL` on Cloud.
 
-Try it locally: `node mesh/demo.mjs` (local Cloud + hub, two accounts, a real Claude shadow, console on :4790).
+Try it locally: `node demo.mjs` (needs the Synapse repo next to it for its Cloud) (local Cloud + hub, two accounts, a real Claude shadow, console on :4790).
 
 ## Use it
 
@@ -89,8 +105,8 @@ curl -fsSL https://your-hub/install.sh | sh -s -- mesh:...   # teammates: instal
 ```
 
 The invite link opens the page with the team's name and that one line. From a checkout instead:
-`node mesh/cli.mjs install-skill`, then `mesh team create "Payments" --hub https://your-hub`.
-Page and installer live in `mesh/site/`; the hub fills in its own address (`__HUB__`).
+`node cli.mjs install-skill`, then `mesh team create "Payments" --hub https://your-hub`.
+Page and installer live in `site/`; the hub fills in its own address (`__HUB__`).
 
 Then, inside an agent session, just ask: "share this session with the team", "what is Sam's api agent doing",
 "ask refunds@alice why it picked Postgres". The skill runs `mesh share / agents / read / ask / inbox`.
