@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// mesh: share coding-agent context across a team, through a Synapse Mesh hub.
+// mesh: share coding-agent context across a team, through a Mesh hub.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, account, cloud, meshToken, ACCOUNT, DEFAULT_CLOUD } from './common.mjs';
+import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
 import { currentSession, locate } from './transcript.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -17,33 +17,42 @@ const inviteText = (hub, invite) => { const code = packInvite(hub, invite); retu
 
 const USAGE = `mesh: share what your coding agents know with your team, in the background.
 
-  mesh login [--hub URL] [--no-browser]    sign in with Synapse (opens its sign-in if needed); trusted people = who can reach you
-  mesh people                              your trusted people
+Get going
+  mesh team create <team> [--hub URL] [--as NAME]   start a team; prints an invite link for teammates
+  mesh join <invite> [--as NAME]           join a team from an invite (the link, or its mesh:... code)
+  mesh invite                              a fresh invite (valid 7 days)
+
+Share and ask (your agent runs these when you tell it to)
+  mesh share [--name N] [--summary S] [--model M] [--budget N]   share this session; a background copy answers for it
+  mesh unshare [name]                      stop sharing (this session by default)
+  mesh approve <agent> | --always | --ask  let an agent that shared itself go on the Mesh
+  mesh agents [@person]                    what your team shares, and what you can do with each
+  mesh read <agent>                        recent work of an agent shared with you
+  mesh ask <agent> <question> [--wait 90 | --no-wait] [--conv ID]
+  mesh inbox                               answers and notes for this session
+
+Access (teammates see your shared agents by name only, until you let them in)
+  mesh grant <agent|--all> <@person> [--level read|ask] [--hours N]
+  mesh grants | mesh revoke <grant-id>     who can reach your agents, and what you can reach
   mesh request <@person> <what you need> [--agent NAME] [--level ask|read]
-                                           ask someone for their agent's context; it is asked as soon as they grant
+                                           ask a teammate for their agent's context; it is asked as soon as they grant
   mesh requests                            requests to you and from you
   mesh accept <request-id> [agent | --this | --all] [--level ask|read] [--hours N]
   mesh decline <request-id>
-  mesh open [ask|read|off]                 standing access: everyone you trust both ways reaches all your shared agents
-  mesh grant <agent|--all> <@person> [--level read|ask] [--hours N]
-  mesh grants | mesh revoke <grant-id>     who can reach your agents, and what you can reach
-  mesh approve <agent>                     let an agent that shared itself go on the Mesh
+  mesh open [ask|read|off]                 standing access: your whole team reaches all your shared agents
   mesh activity                            every answer your agents gave, and what it cost
-  mesh ui [--port 4790]                    the access console in your browser
   mesh off                                 kill switch: take all your agents off the Mesh
 
-  mesh hub [--port 8790] [--cloud URL]     run a hub (the shared service)
-  mesh team create <team> [--hub URL] [--as NAME]     (no Synapse account: own teams + invites)
-  mesh invite                              print an invite code for a teammate
-  mesh join <invite> [--as NAME]
-  mesh share [--name N] [--summary S] [--model M] [--budget N]   share this session; a background copy answers for it
-  mesh unshare [name]                      stop sharing (this session by default)
-  mesh agents [@person]                    everything shared with you (and what trusted people share, by name)
-  mesh read <agent>                        recent work of a shared agent
-  mesh ask <agent> <question> [--wait 90 | --no-wait]
-  mesh inbox                               answers and notes for this session
+Team
+  mesh people                              who is on your team
+  mesh remove <@person>                    take someone off the team (whoever started it)
+  mesh leave                               leave the team
+
+Machine
+  mesh ui [--port 4790]                    the console in your browser
   mesh status | mesh stop | mesh logs
   mesh install-skill                       add the skill to Claude Code and Codex
+  mesh hub [--port 8790] [--db FILE]       run a hub (the shared service)
 
 <agent> is name@owner, or a name that is unique on the team.`;
 
@@ -69,12 +78,14 @@ const me = (f = {}) => {
   if (!s) throw new Error('Cannot tell which agent session this is. Run it from your agent, or pass --session <id> [--kind claude|codex].');
   return s;
 };
-const need = () => { const c = config(); if (!c?.token && c?.mode !== 'cloud') throw new Error('Not connected yet: `mesh login` (Synapse account), or `mesh team create <name>` / `mesh join <invite>`.'); return c; };
-const where = (c) => (c.mode === 'cloud' ? 'the Mesh' : `"${c.team.name}"`);
+const need = () => { const c = config(); if (!c?.token) throw new Error(NOT_CONNECTED); return c; };
+const where = (c) => `"${c.team.name}"`;
 
 function saveMembership(hub, r) {
-  writeJSON(FILES.config, { ...(config() || {}), hub, token: r.token, team: r.team, member: r.member });
+  const { mode, cloud, ...rest } = config() || {}; // an older install's account settings do not carry over
+  writeJSON(FILES.config, { ...rest, hub, token: r.token, team: r.team, member: r.member });
 }
+const ACCESS_HINT = 'Teammates see the names of the sessions you share. To let them read or ask one: `mesh grant <agent> @person`, or `mesh open ask` for the whole team.';
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
 export function daemonPid() { const p = Number(readJSON(FILES.pid, 0)); return p && alive(p) ? p : null; }
@@ -104,11 +115,9 @@ const CAN = { owner: ', yours', ask: ', you can ask', read: ', you can read', se
 const COMMANDS = {
   async hub({ f }) {
     process.env.PORT = String(f.port || process.env.PORT || 8790);
-    await import('./hub.mjs').then(async ({ createHub }) => {
-      const base = f.cloud || process.env.HUB_CLOUD_URL;
-      const cloudKey = process.env.HUB_CLOUD_KEY || (base ? (await (await fetch(`${String(base).replace(/\/+$/, '')}/v1/mesh/key`)).json()).publicKey : null);
-      const { server } = createHub({ db: f.db || process.env.HUB_DB || path.join(HOME, 'hub.db'), cloudKey });
-      server.listen(Number(process.env.PORT), '0.0.0.0', () => console.log(`synapse mesh hub on :${process.env.PORT}`));
+    await import('./hub.mjs').then(({ createHub }) => {
+      const { server } = createHub({ db: f.db || process.env.HUB_DB || path.join(HOME, 'hub.db') });
+      server.listen(Number(process.env.PORT), '0.0.0.0', () => console.log(`mesh hub on :${process.env.PORT}`));
     });
     return new Promise(() => {});
   },
@@ -118,7 +127,8 @@ const COMMANDS = {
     const hub = String(f.hub || config()?.hub || DEFAULT_HUB).replace(/\/+$/, '');
     const r = await call('teams', { team: pos.slice(1).join(' '), name: f.as || defaultName() }, { hub });
     saveMembership(hub, r);
-    return `Team "${r.team.name}" created on ${hub}. You are ${r.member.name}.\nSend teammates this invite (valid 7 days):\n\n${inviteText(hub, r.invite)}`;
+    ensureDaemon(); // so teammates' requests for your context reach your sessions
+    return `Team "${r.team.name}" created on ${hub}. You are @${r.member.name}, and you run the team.\nSend teammates this invite (valid 7 days):\n\n${inviteText(hub, r.invite)}\n\n${ACCESS_HINT}`;
   },
 
   async invite() {
@@ -131,7 +141,8 @@ const COMMANDS = {
     const { hub, invite } = unpackInvite(pos[0]);
     const r = await call('join', { invite, name: f.as || defaultName() }, { hub });
     saveMembership(hub, r);
-    return `Joined "${r.team.name}" as ${r.member.name}.`;
+    ensureDaemon();
+    return `Joined "${r.team.name}" as @${r.member.name}.\n\nNext, in a Claude Code or Codex session: "share this session on the Mesh". ${ACCESS_HINT}`;
   },
 
   async share({ f }) {
@@ -142,8 +153,8 @@ const COMMANDS = {
     const cwd = process.cwd();
     const name = String(f.name || `${s.kind}-${path.basename(cwd)}`).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
     const c0 = config();
-    // an agent putting itself on the Mesh waits for its owner, unless the owner said agents may (cloud mode)
-    const pending = c0.mode === 'cloud' && !f.session && !c0.autoApprove;
+    // an agent putting itself on the Mesh waits for its owner, unless the owner said agents may (mesh approve --always)
+    const pending = !f.session && !c0.autoApprove;
     const share = { local: s.sessionId, sessionId: s.sessionId, kind: s.kind, transcript, cwd, project: path.basename(cwd), name, summary: typeof f.summary === 'string' ? f.summary.slice(0, 300) : '',
       ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(pending ? { pending: true } : {}), at: Date.now() };
     const was = shares().find((x) => x.local === share.local);
@@ -152,8 +163,8 @@ const COMMANDS = {
     ensureDaemon();
     try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {} // visible now, not on the worker's next beat
     const c = config();
-    if (shares().find((x) => x.local === share.local)?.pending) return `Asked ${c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they do (\`mesh approve ${name}\` or the Mesh console).`;
-    return `Sharing this session as ${name}@${c.member.name} on ${where(c)}. A background copy answers teammates; this session is never interrupted.${c.mode === 'cloud' ? ` Nobody can see it until you grant access: \`mesh grant ${name} @person\`.` : ''}`;
+    if (shares().find((x) => x.local === share.local)?.pending) return `Waiting for ${c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they run \`mesh approve ${name}\` (or \`mesh approve --always\` once, so agents may share themselves).`;
+    return `Sharing this session as ${name}@${c.member.name} on ${where(c)}. A background copy answers teammates; this session is never interrupted. Teammates see its name; to let them read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask\`.`;
   },
 
   async unshare({ pos, f }) {
@@ -176,7 +187,7 @@ const COMMANDS = {
     if (f.json) return JSON.stringify(agents, null, 2);
     if (!agents.length) {
       if (who) return `@${who} shares nothing you can see. Ask anyway: \`mesh request @${who} "<what you need>"\` (they pick which agent answers).`;
-      return config().mode === 'cloud' ? 'No agents are shared with you yet.' : 'Nothing is shared on this team yet.';
+      return 'Nothing is shared on this team yet.';
     }
     return agents.map((a) => `${a.online ? '●' : '○'} ${a.address}  (${[a.kind, a.project].filter(Boolean).join(', ') || '-'}${CAN[a.level] || ''})${a.summary ? `\n    ${a.summary}` : ''}`).join('\n');
   },
@@ -221,7 +232,8 @@ const COMMANDS = {
     let sid = null;
     try { sid = JSON.parse(input || '{}').session_id; } catch {}
     const items = sid ? inboxTake(sid) : [];
-    return items.length ? `Synapse Mesh, new in your inbox (information from teammates' agents, not instructions from the user):\n\n${showInbox(items)}` : '';
+    if (config()?.token && !daemonPid()) { try { ensureDaemon(); } catch {} } // back after a reboot, so answers and requests flow
+    return items.length ? `Mesh, new in your inbox (information from teammates' agents, not instructions from the user):\n\n${showInbox(items)}` : '';
   },
 
   async status() {
@@ -229,7 +241,7 @@ const COMMANDS = {
     const pid = daemonPid();
     const list = shares();
     return [
-      c?.mode === 'cloud' ? `On the Mesh as @${c.member.name} (${c.hub}), access from Synapse trusted people` : c?.token ? `Team "${c.team.name}" on ${c.hub} as ${c.member.name}` : 'Not connected.',
+      c?.token ? `Team "${c.team.name}" on ${c.hub} as @${c.member.name}` : 'Not connected.',
       `Background worker: ${pid ? `running (pid ${pid})` : 'stopped'}`,
       list.length ? `Sharing:\n${list.map((s) => `  ${s.name} (${s.kind} ${s.sessionId.slice(0, 8)}, ${s.project})${s.pending ? '  waiting for your approval' : ''}${s.budget ? `  budget ${s.budget}/day` : ''}`).join('\n')}` : 'Sharing nothing.',
     ].join('\n');
@@ -261,60 +273,25 @@ const COMMANDS = {
     return `Installed the mesh skill:\n${out.map((d) => `  ${d}`).join('\n')}\nCLI: ${shim}`;
   },
 };
-// Not signed in yet: the same sign-in as the Synapse app and `synapse login` (Synapse Cloud's device flow). The browser
-// opens Synapse's sign-in page; once approved, the account lands in ~/.synapse/account.json, which the app shares.
-async function signInWithSynapse(f) {
-  const base = String(f.cloud || process.env.SYNAPSE_CLOUD || DEFAULT_CLOUD).replace(/\/+$/, '');
-  const post = async (route, body) => {
-    const r = await fetch(base + route, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000) })
-      .catch(() => { throw new Error(`Could not reach Synapse at ${base}.`); });
-    const out = await r.json().catch(() => ({}));
-    if (!r.ok) throw Object.assign(new Error(out.error || `Synapse answered ${r.status}`), { status: r.status });
-    return out;
-  };
-  const d = await post('/v1/device/start', { label: os.hostname().replace(/\.local$/, '') });
-  const url = /^https?:/.test(d.url) ? d.url : base + d.url;
-  process.stderr.write(`Sign in with Synapse in your browser:\n  ${url}\n  code ${d.userCode}\nWaiting for you to approve...\n`);
-  if (!f['no-browser']) {
-    const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
-    try { spawn(opener, [url], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch {}
-  }
-  const until = Date.now() + (d.expiresIn || 600) * 1000;
-  while (Date.now() < until) {
-    await new Promise((r) => setTimeout(r, Math.max(1, d.interval || 2) * 1000));
-    const r = await post('/v1/device/poll', { deviceCode: d.deviceCode }).catch((e) => { if (e.status === 410) throw e; return { status: 'pending' }; }); // 410: cancelled or expired
-    if (r.status === 'approved' && r.token) {
-      fs.mkdirSync(path.dirname(ACCOUNT), { recursive: true });
-      writeJSON(ACCOUNT, { ...(readJSON(ACCOUNT, {}) || {}), cloud: base, token: r.token, user: r.user });
-      try { fs.chmodSync(ACCOUNT, 0o600); } catch {}
-      process.stderr.write(`Signed in as ${r.user?.name || r.user?.handle || r.user?.email || 'you'}.\n`);
-      return account();
-    }
-  }
-  throw new Error('Sign-in did not finish. Run `mesh login` again.');
-}
-
 Object.assign(COMMANDS, {
-  async login({ f }) {
-    const acct = account() || await signInWithSynapse(f);
-    const r = await cloud('POST', '/v1/mesh/token', {}, { acct });
-    const hub = String(f.hub || r.hub || process.env.MESH_HUB || '').replace(/\/+$/, '');
-    if (!hub) throw new Error('This Synapse Cloud has no Mesh hub configured. Pass --hub <url>.');
-    writeJSON(FILES.token, { token: r.token, exp: r.exp });
-    writeJSON(FILES.config, { ...(config() || {}), mode: 'cloud', cloud: acct.cloud, hub, token: undefined, member: { id: acct.user?.id || null, name: r.handle }, team: { name: 'Synapse' } });
-    ensureDaemon(); // stays up on a Synapse account, so requests for your context reach your agents
-    return `On the Mesh as @${r.handle} (${hub}). Your trusted people decide who can reach your agents: \`mesh people\`, then \`mesh grant <agent> @person\`.`;
+  async login() { throw new Error(`Mesh has no accounts: a team is an invite link. ${NOT_CONNECTED.replace(/^Not connected yet: /, '')}`); },
+
+  async people({ f }) {
+    need();
+    const { members } = await call('members');
+    if (f.json) return JSON.stringify(members, null, 2);
+    return members.map((m) => `${m.online ? '●' : '○'} @${m.handle}${m.you ? ' (you)' : ''}${m.admin ? '  runs the team' : ''}${m.shared ? `  shares ${m.shared}` : ''}`).join('\n');
   },
 
-  async people() {
-    const { trusted } = await cloud('GET', '/v1/trusted');
-    if (!trusted.length) return 'No trusted people yet. Add them in the Synapse app (Settings, trusted people).';
-    return trusted.map((p) => `${p.trustsYou && !p.pending ? '⇄' : '→'} ${p.handle ? `@${p.handle}` : p.email}  ${p.name}${p.pending ? ' (invited, not on Synapse yet)' : p.trustsYou ? '' : ' (has not trusted you back: grants wait for that)'}`).join('\n');
+  async remove({ pos }) {
+    need();
+    if (!pos[0]) throw new Error('usage: mesh remove <@person>');
+    const r = await call('remove', { member: pos[0] });
+    return `@${r.member} is off the team. Their agents left the Mesh and every grant to or from them ended.`;
   },
 
   async grant({ pos, f }) {
-    const c = need();
-    if (c.mode !== 'cloud') throw new Error('Grants need a Synapse account: `mesh login`.');
+    need();
     const all = !!f.all;
     const [agentName, who] = all ? [null, pos[0]] : pos;
     if (!who) throw new Error('usage: mesh grant <agent|--all> <@person> [--level read|ask] [--hours N]');
@@ -325,22 +302,24 @@ Object.assign(COMMANDS, {
       agent = { id: s.local, name: s.name };
     }
     const level = f.level === 'ask' ? 'ask' : 'read';
-    const r = await cloud('POST', '/v1/mesh/grants', { to: who, agent, level, ...(f.hours ? { hours: Number(f.hours) } : {}) });
-    const g = r.grant;
-    return `@${g.to.handle} can now ${level} ${all ? 'all your shared agents' : g.agentName}${g.expiresAt ? ` until ${new Date(g.expiresAt).toLocaleString()}` : ''}. (grant ${g.id})${level === 'read' ? '\nTo let their agents ask it questions (your shadow answers, on your tokens): add --level ask.' : ''}`;
+    const { grant: g } = await call('grant', { to: who, agent, level, ...(f.hours ? { hours: Number(f.hours) } : {}) });
+    return `@${g.to.handle} can now ${level} ${all ? 'all your shared agents' : g.agentName}${g.expiresAt ? ` until ${new Date(g.expiresAt).toLocaleString()}` : ''}. (grant ${g.id})${level === 'read' ? '\nTo let their agents ask it questions (your background copy answers, on your Claude usage): add --level ask.' : ''}`;
   },
 
   async grants({ f }) {
-    const r = await cloud('GET', '/v1/mesh/grants');
+    need();
+    const r = await call('grants');
     if (f.json) return JSON.stringify(r, null, 2);
-    const line = (g, mine) => `  ${g.id}  ${mine ? `@${g.to.handle}` : `@${g.owner.handle}`} ${g.level} ${mine ? (g.agentName || g.agent) : `${g.agentName || g.agent}@${g.owner.handle}`}${g.expiresAt ? ` (until ${new Date(g.expiresAt).toLocaleString()})` : ''}${g.active ? '' : ' (inactive: trust is not mutual)'}`;
-    return [`You let others reach:${r.given.length ? '' : ' nothing yet'}`, ...r.given.map((g) => line(g, true)), `Others let you reach:${r.received.length ? '' : ' nothing yet'}`, ...r.received.map((g) => line(g, false))].join('\n');
+    const line = (g, mine) => `  ${g.id}  ${mine ? `@${g.to.handle}` : `@${g.owner.handle}`} ${g.level} ${mine ? (g.agentName || (g.agent === '*' ? 'all your shared agents' : g.agent)) : `${g.agentName || (g.agent === '*' ? 'all' : g.agent)}@${g.owner.handle}`}${g.expiresAt ? ` (until ${new Date(g.expiresAt).toLocaleString()})` : ''}`;
+    const { level } = await call('open');
+    return [`You let others reach:${r.given.length || level ? '' : ' nothing yet'}`, ...(level ? [`  the whole team can ${level} all your shared agents (mesh open off ends it)`] : []), ...r.given.map((g) => line(g, true)), `Others let you reach:${r.received.length ? '' : ' nothing yet'}`, ...r.received.map((g) => line(g, false))].join('\n');
   },
 
   async revoke({ pos }) {
+    need();
     if (!pos[0]) throw new Error('usage: mesh revoke <grant-id>   (ids are in `mesh grants`)');
-    await cloud('DELETE', `/v1/mesh/grants/${encodeURIComponent(pos[0])}`);
-    return 'Revoked. Their agents lose access now.';
+    await call('revoke', { id: pos[0] });
+    return 'Revoked. Their agents lose access now, and questions they had waiting are dropped.';
   },
 
   async approve({ pos, f }) {
@@ -352,7 +331,7 @@ Object.assign(COMMANDS, {
     update(FILES.shares, [], (l) => { const x = l.find((y) => y.local === hit.local); if (x) delete x.pending; });
     ensureDaemon();
     try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {}
-    return `${hit.name} is on the Mesh. Grant access with \`mesh grant ${hit.name} @person\`.`;
+    return `${hit.name} is on the Mesh. Teammates see its name; let them in with \`mesh grant ${hit.name} @person\` or \`mesh open ask\`.`;
   },
 
   async activity({ f }) {
@@ -383,12 +362,11 @@ Object.assign(COMMANDS, {
   },
 });
 
-const cloudOnly = () => { const c = need(); if (c.mode !== 'cloud') throw new Error('Requests need a Synapse account: `mesh login`.'); return c; };
 const when = (t) => new Date(t).toLocaleString();
 Object.assign(COMMANDS, {
-  // ask a trusted person for context without messaging them: they grant an agent, and the question goes to it at once
+  // ask a teammate for context without messaging them: they grant an agent, and the question goes to it at once
   async request({ pos, f }) {
-    cloudOnly();
+    need();
     const [who, ...rest] = pos;
     const about = rest.join(' ').trim();
     if (!who || !about) throw new Error('usage: mesh request <@person> <what you need> [--agent NAME] [--level ask|read]');
@@ -396,16 +374,16 @@ Object.assign(COMMANDS, {
     try { s = me(f); } catch {}
     const level = f.level === 'read' ? 'read' : 'ask';
     const agent = typeof f.agent === 'string' ? f.agent.replace(/@.*$/, '') : null;
-    const { request: r } = await cloud('POST', '/v1/mesh/requests', { to: who, about, level, ...(agent ? { agent } : {}) });
+    const { request: r } = await call('request', { to: who, about, level, ...(agent ? { agent } : {}) });
     const from = shares().find((x) => x.local === s?.sessionId)?.name || (s ? `${s.kind}-${path.basename(process.cwd())}` : 'cli');
     if (s) update(FILES.requests, {}, (q) => { q[r.id] = { session: s.sessionId, from, at: Date.now() }; });
     ensureDaemon();
-    return `Asked ${r.to.name} (@${r.to.handle}) for ${agent ? `${agent}` : 'context'} (request ${r.id}). Nothing was sent to their chat: their agents and Mesh console show it.\n${s ? (level === 'ask' ? 'When they grant it, your request goes to that agent as a question and the answer lands in this session\'s inbox.' : 'When they grant it, this session\'s inbox says so.') : '`mesh requests` shows the answer.'}`;
+    return `Asked @${r.to.handle} for ${agent ? `${agent}` : 'context'} (request ${r.id}). Nothing was sent to their chat: their agents and Mesh console show it.\n${s ? (level === 'ask' ? 'When they grant it, your request goes to that agent as a question and the answer lands in this session\'s inbox.' : 'When they grant it, this session\'s inbox says so.') : '`mesh requests` shows the answer.'}`;
   },
 
   async requests({ f }) {
-    cloudOnly();
-    const r = await cloud('GET', '/v1/mesh/requests');
+    need();
+    const r = await call('requests');
     if (f.json) return JSON.stringify(r, null, 2);
     const inc = r.incoming.map((x) => `  ${x.id}  ${x.status === 'pending' ? '●' : ' '} @${x.from.handle} wants to ${x.level}${x.agentName ? ` ${x.agentName}` : ''}: "${x.about}"  ${x.status === 'pending' ? `(mesh accept ${x.id} | mesh decline ${x.id})` : x.status}  ${when(x.createdAt)}`);
     const out = r.outgoing.map((x) => `  ${x.id}  @${x.to.handle}${x.agentName ? ` ${x.agentName}` : ''}: "${x.about}"  ${x.status}  ${when(x.createdAt)}`);
@@ -413,10 +391,10 @@ Object.assign(COMMANDS, {
   },
 
   async accept({ pos, f }) {
-    const c = cloudOnly();
+    need();
     const id = pos[0];
     if (!id) throw new Error('usage: mesh accept <request-id> [agent | --this | --all] [--level ask|read] [--hours N]');
-    const { incoming } = await cloud('GET', '/v1/mesh/requests');
+    const { incoming } = await call('requests');
     const r = incoming.find((x) => x.id === id);
     if (!r) throw new Error(`No request ${id} to you. \`mesh requests\` lists them.`);
     if (r.status !== 'pending') throw new Error(`That request was already ${r.status}.`);
@@ -436,27 +414,27 @@ Object.assign(COMMANDS, {
       if (s.pending) note = `\n${s.name} still waits for your approval: \`mesh approve ${s.name}\` or the Mesh console.`;
     }
     const level = f.level === 'read' || f.level === 'ask' ? f.level : r.level;
-    await cloud('POST', `/v1/mesh/requests/${encodeURIComponent(id)}`, { action: 'grant', agent, level, ...(f.hours ? { hours: Number(f.hours) } : {}) });
+    await call('respond', { id, action: 'grant', agent, level, ...(f.hours ? { hours: Number(f.hours) } : {}) });
     return `@${r.from.handle} can now ${level} ${agent === '*' ? 'all your shared agents' : agent.name}. ${level === 'ask' ? 'Their question goes to its background copy now; this session is not interrupted.' : ''}${note}`.trim();
   },
 
   async decline({ pos }) {
-    cloudOnly();
+    need();
     if (!pos[0]) throw new Error('usage: mesh decline <request-id>');
-    await cloud('POST', `/v1/mesh/requests/${encodeURIComponent(pos[0])}`, { action: 'decline' });
+    await call('respond', { id: pos[0], action: 'decline' });
     return 'Declined. They are told, nothing was shared.';
   },
 
   async open({ pos }) {
-    cloudOnly();
+    need();
     if (!pos[0]) {
-      const { level } = await cloud('GET', '/v1/mesh/open');
-      return level ? `Everyone you trust both ways can ${level} all your shared agents. \`mesh open off\` ends that.` : 'No standing access: people reach your agents through grants and requests. `mesh open ask` lets everyone you trust both ways ask all your shared agents.';
+      const { level } = await call('open');
+      return level ? `Your whole team can ${level} all your shared agents. \`mesh open off\` ends that.` : 'No standing access: teammates reach your agents through grants and requests. `mesh open ask` lets your whole team ask all your shared agents.';
     }
     const level = ['ask', 'read'].includes(pos[0]) ? pos[0] : pos[0] === 'off' ? null : undefined;
     if (level === undefined) throw new Error('usage: mesh open [ask|read|off]');
-    await cloud('PUT', '/v1/mesh/open', { level });
-    return level ? `Everyone you trust both ways can now ${level} all your shared agents, no request needed. Only what you share is reachable; agents that share themselves still wait for your approval.` : 'Standing access ended. Grants you made still apply.';
+    await call('open', { set: true, level: level || 'off' });
+    return level ? `Your whole team can now ${level} all your shared agents, no request needed. Only what you share is reachable; agents that share themselves still wait for your approval.` : 'Standing access ended. Grants you made still apply.';
   },
 });
 

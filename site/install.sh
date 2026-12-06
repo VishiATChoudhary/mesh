@@ -1,14 +1,14 @@
 #!/bin/sh
-# Synapse Mesh installer.
-#   curl -fsSL __HUB__/install.sh | sh                    install, sign in with Synapse
-#   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite (no Synapse account)
-# Puts the client in ~/.synapse-mesh/app, the `mesh` command in ~/.synapse-mesh/bin and the skill in
+# Mesh installer.
+#   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh team create "<team>")
+#   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite
+# Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin and the skill in
 # ~/.claude/skills/mesh and ~/.codex/skills/mesh. Nothing runs as root, nothing outside those folders changes.
 set -eu
 
 HUB="${MESH_HUB:-__HUB__}"
 INVITE="${1:-}"
-ROOT="${MESH_HOME:-$HOME/.synapse-mesh}"
+ROOT="${MESH_HOME:-$HOME/.mesh}"
 APP="$ROOT/app"
 BIN="$ROOT/bin/mesh"
 FILES="cli.mjs common.mjs daemon.mjs child.mjs parent-mcp.mjs transcript.mjs ui.mjs hub.mjs package.json skill/SKILL.md"
@@ -27,7 +27,15 @@ command -v node >/dev/null 2>&1 || die "Node.js 22.13 or newer is needed: https:
 node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)' \
   || die "Node.js 22.13 or newer is needed (this is $(node -v)): https://nodejs.org"
 
-bold "Installing Synapse Mesh from $HUB"
+# an install from before Mesh moved to ~/.mesh: stop its worker and carry its team and shares over
+OLD="$HOME/.synapse-mesh"
+if [ -z "${MESH_HOME:-}" ] && [ -d "$OLD" ] && [ ! -e "$ROOT" ]; then
+  if [ -x "$OLD/bin/mesh" ]; then "$OLD/bin/mesh" stop >/dev/null 2>&1 || true; fi
+  mv "$OLD" "$ROOT"
+  say "Moved your earlier Mesh setup from $OLD to $ROOT."
+fi
+
+bold "Installing Mesh from $HUB"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/skill"
@@ -56,11 +64,10 @@ command -v claude >/dev/null 2>&1 || say "  note     Claude Code is not installe
 
 say ""
 if [ -n "$INVITE" ]; then
-  # a team invite (no Synapse account needed)
   "$BIN" join "$INVITE"
-elif [ -z "${MESH_NO_LOGIN:-}" ]; then
-  # Synapse sign-in: the app's account if it is signed in, else Synapse's sign-in opens in the browser
-  "$BIN" login --hub "$HUB" || say "Sign in later with:  $BIN login"
+elif ! "$BIN" status 2>/dev/null | grep -q '^Team '; then
+  say "Start a team, and get an invite link to send your teammates:"
+  say "  $BIN team create \"<team name>\""
 fi
 
 case ":$PATH:" in

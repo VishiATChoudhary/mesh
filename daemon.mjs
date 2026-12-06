@@ -3,7 +3,7 @@
 // answer each, and files answers to my own questions into the asking session's inbox.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FILES, readJSON, writeJSON, update, call, cloud, config, shares, inboxPost } from './common.mjs';
+import { FILES, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
 import { readSince, format } from './transcript.mjs';
 import * as child from './child.mjs';
 
@@ -141,13 +141,13 @@ export function fileAnswers(answers) {
   update(FILES.pending, {}, (p) => { for (const a of answers) delete p[a.id]; });
 }
 
-// ---------------------------------------------------------------- access requests (cloud mode)
+// ---------------------------------------------------------------- access requests
 
 // Someone asked me for context: every session of mine hears it once, on its next prompt (or `mesh inbox`).
 // Someone granted what my session asked for: that session hears it, and the question it asked goes out at once.
 export async function syncRequests() {
-  if (config()?.mode !== 'cloud') return;
-  const { incoming = [], outgoing = [] } = await cloud('GET', '/v1/mesh/requests');
+  if (!config()?.token) return;
+  const { incoming = [], outgoing = [] } = await call('requests');
   const seen = readJSON(FILES.state, {}).requests || {};
   const mine = readJSON(FILES.requests, {});
   const next = {};
@@ -210,17 +210,21 @@ export async function main({ once = false } = {}) {
     try { await publish(); } catch (e) { log('publish:', e.message); }
     try { retireIdle(); } catch {}
     try { await syncRequests(); } catch (e) { log('requests:', e.message); }
-    // on Synapse accounts the worker stays up, so a request for my context reaches me without anything shared yet
-    if (config()?.mode !== 'cloud' && !shares().length && !Object.keys(readJSON(FILES.pending, {})).length && idle()) {
+    // a team member's worker stays up, so a request for my context reaches me even with nothing shared yet
+    if (!config()?.token && !shares().length && !Object.keys(readJSON(FILES.pending, {})).length && idle()) {
       emptySince ??= Date.now();
       if (Date.now() - emptySince > TIMING.idleExitMs) { log('nothing shared or awaited, exiting'); stop = true; }
     } else emptySince = null;
   };
   await tick();
   const t = setInterval(tick, TIMING.publishMs);
-  let backoff = 1000;
+  let backoff = 1000, synced = 0;
   while (!stop) {
-    try { await pollOnce(); backoff = 1000; } catch (e) {
+    try {
+      await pollOnce(); backoff = 1000;
+      // a poll that returns early may be a request for my context, or an answer to mine: look now, not on the next tick
+      if (Date.now() - synced > 2000) { synced = Date.now(); await syncRequests().catch((e) => log('requests:', e.message)); }
+    } catch (e) {
       log('poll:', e.message);
       if (e.status === 401) { log('hub no longer knows this member, exiting'); break; }
       await new Promise((r) => setTimeout(r, backoff));

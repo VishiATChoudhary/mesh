@@ -78,7 +78,7 @@ export function command(conv, share, ask, p, { cfg, model, bin = process.env.MES
   return {
     bin, args, session, input: parts.join('\n\n---\n\n'),
     cwd: share.cwd && fs.existsSync(share.cwd) ? share.cwd : os.homedir(),
-    env: { ...detachedEnv(), SYNAPSE_EXTERNAL: '1', MESH_CHILD: '1' },
+    env: { ...detachedEnv(), MESH_CHILD: '1' },
   };
 }
 

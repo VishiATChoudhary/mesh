@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Synapse Mesh hub: the shared service teams connect their agents to.
+// Mesh hub: the shared service teams connect their agents to.
 //
 // The hub never runs an agent. It keeps who is on a team, which agents they share (a name, a short
 // summary and a redacted digest of recent work), and routes questions between them. Answers are made
@@ -16,6 +16,15 @@
 //   POST /v1/poll    {wait}                 -> {asks, answers}                 long-polls up to 25 s
 //   POST /v1/answer  {id, answer | error}   -> {ok}
 //   POST /v1/leave                          -> {ok}
+//   POST /v1/members                        -> {members}                       my team
+//   POST /v1/remove  {member}               -> {ok}                            team admins: take someone off the team
+//   POST /v1/grant   {to, agent, level, hours} -> {grant}                      let a teammate read or ask my agent(s)
+//   POST /v1/grants                         -> {given, received}
+//   POST /v1/revoke  {id}                   -> {ok}
+//   POST /v1/request {to, about, level, agent} -> {request}                   ask a teammate for access, no message sent
+//   POST /v1/requests                       -> {incoming, outgoing}
+//   POST /v1/respond {id, action, agent, level, hours} -> {ok}                 grant or decline a request
+//   POST /v1/open    {set, level}           -> {level}                         standing access for my whole team
 //   GET  /health
 //   GET  /  /join                           -> the Mesh page (landing + setup; /join#mesh:... is an invite)
 //   GET  /install.sh                        -> the installer, pointed at this hub
@@ -31,29 +40,29 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
 export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'package.json', 'skill/SKILL.md'];
-const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg' };
+const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'gemini.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
-const SIGNIN_CLOUD = (process.env.HUB_CLOUD_URL || 'https://app.heysynapse.dev').replace(/\/+$/, '');
 
 // GET pages and files. The hub's own address goes into the page and installer, so a self-hosted hub hands out itself.
 function serveStatic(req, res, p) {
   const proto = String(req.headers['x-forwarded-proto'] || (req.socket?.encrypted ? 'https' : 'http')).split(',')[0];
   const origin = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
   let file = null, fill = false;
-  if (p === '/signin') { res.writeHead(302, { location: `${SIGNIN_CLOUD}/` }); res.end(); return true; } // Synapse's own sign-in
   if (p === '/' || p === '/join' || p === '/index.html') { file = 'site/index.html'; fill = true; }
   else if (p === '/install.sh') { file = 'site/install.sh'; fill = true; }
   else if (p.startsWith('/dl/') && CLIENT_FILES.includes(p.slice(4))) file = p.slice(4);
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
   else if (p === '/img/you.jpg') file = 'site/img/you.jpg';
+  else if (p === '/og.png' || p === '/favicon.svg') file = `site${p}`;
+  else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
   if (!file) return false;
   let body;
   try { body = fs.readFileSync(path.join(HERE, file)); } catch { return false; }
   if (fill) body = body.toString('utf8').replaceAll('__HUB__', origin);
-  const font = /\.(woff2|svg|jpg)$/.test(file);
-  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60' });
+  const font = /\.(woff2|svg|jpg|png)$/.test(file);
+  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60' });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
@@ -110,16 +119,14 @@ function libsqlStore(url, token) {
   };
 }
 
-// Two ways in. Team mode: the hub's own teams and invite codes (tokens it signs itself). Cloud mode: Synapse
-// accounts; the token is signed by Synapse Cloud (Ed25519) and lists exactly which agents its holder may reach.
-export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, cloudKey = null, libsql = null } = {}) {
-  const cloudPub = cloudKey ? crypto.createPublicKey(cloudKey) : null;
+// Teams, invite codes and access all live here: the hub signs its own member tokens and decides, on every
+// request, who may see, read or ask which agent. Nothing else is trusted.
+export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null } = {}) {
   let db = null;
   const SCHEMA = `
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
     CREATE TABLE IF NOT EXISTS teams (id TEXT PRIMARY KEY, name TEXT, created INTEGER);
-    CREATE TABLE IF NOT EXISTS not_before (user TEXT PRIMARY KEY, at INTEGER); -- tokens issued before this are void (a revocation)
     CREATE TABLE IF NOT EXISTS members (id TEXT PRIMARY KEY, team TEXT, name TEXT, created INTEGER, gone INTEGER DEFAULT 0);
     CREATE TABLE IF NOT EXISTS agents (
       id TEXT PRIMARY KEY, team TEXT, member TEXT, local TEXT, name TEXT, kind TEXT, project TEXT,
@@ -129,11 +136,22 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       question TEXT, status TEXT, answer TEXT, error TEXT, created INTEGER, updated INTEGER, collected INTEGER DEFAULT 0);
     CREATE INDEX IF NOT EXISTS asks_to ON asks (to_member, status);
     CREATE INDEX IF NOT EXISTS asks_from ON asks (from_member, status, collected);
+    CREATE TABLE IF NOT EXISTS grants (
+      id TEXT PRIMARY KEY, team TEXT, owner TEXT, agent TEXT, agent_name TEXT, to_member TEXT, level TEXT, expires INTEGER, created INTEGER);
+    CREATE INDEX IF NOT EXISTS grants_to ON grants (to_member);
+    CREATE INDEX IF NOT EXISTS grants_owner ON grants (owner);
+    CREATE TABLE IF NOT EXISTS requests (
+      id TEXT PRIMARY KEY, team TEXT, from_member TEXT, to_member TEXT, agent TEXT, agent_name TEXT, about TEXT, level TEXT,
+      status TEXT, created INTEGER, updated INTEGER);
+    CREATE INDEX IF NOT EXISTS requests_to ON requests (to_member, created);
+    CREATE INDEX IF NOT EXISTS requests_from ON requests (from_member, created);
+    CREATE TABLE IF NOT EXISTS open_access (member TEXT PRIMARY KEY, level TEXT); -- standing access for the whole team
   `;
   // opened on the first request: a serverless function starts cold for each new instance
   const ready = (async () => {
     db = libsql?.url ? libsqlStore(libsql.url, libsql.token) : await sqliteStore(file);
     await db.script(SCHEMA);
+    try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
     if (!secret) {
       secret = (await db.get("SELECT v FROM meta WHERE k = 'secret'"))?.v;
@@ -221,40 +239,23 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     return m;
   };
 
-  async function verifyCloud(token) {
-    if (!cloudPub) return null;
-    const [body, sig] = String(token || '').split('.');
-    if (!body || !sig) return null;
-    try {
-      if (!crypto.verify(null, Buffer.from(body), cloudPub, Buffer.from(sig, 'base64url'))) return null;
-      const o = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-      if (o.k !== 'mesh' || !(o.exp > Date.now()) || typeof o.sub !== 'string') return null;
-      return (o.iat || 0) >= ((await db.get(notBefore, [o.sub]))?.at || 0) ? o : null;
-    } catch { return null; }
-  }
-  const notBefore = 'SELECT at FROM not_before WHERE user = ?';
-  const setNotBefore = 'INSERT INTO not_before VALUES (?, ?) ON CONFLICT(user) DO UPDATE SET at = MAX(at, excluded.at)';
-  // a notice from Synapse Cloud, signed with the same key as tokens
-  function readNotice(notice) {
-    const [body, sig] = String(notice || '').split('.');
-    try {
-      if (!cloudPub || !body || !sig || !crypto.verify(null, Buffer.from(body), cloudPub, Buffer.from(sig, 'base64url'))) return null;
-      const o = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
-      return o.k === 'mesh-revoke' && Array.isArray(o.users) && Math.abs(Date.now() - o.at) < 10 * 60_000 ? o : null;
-    } catch { return null; }
-  }
-  const ensureCloudMember = `INSERT INTO members (id, team, name, created) VALUES (?, 'cloud', ?, ?)
-    ON CONFLICT(id) DO UPDATE SET name = excluded.name, gone = 0`;
-
-  // what a member may do with an agent: 'owner', 'ask', 'read', 'see' (its name only: people who trust each other
-  // see what the other shares, so they know what to ask access for), or null (cannot see it)
+  // what a member may do with an agent: 'owner', 'ask', 'read', 'see' (its name only: teammates see what the others
+  // share, so they know what to ask access for), or null (another team's). Grants and standing access raise 'see'.
   const RANK = { see: 0.5, read: 1, ask: 2, owner: 3 };
+  const better = (x, y) => ((RANK[y] || 0) > (RANK[x] || 0) ? y : x);
+  // everything that decides a member's reach, read fresh on each request: a revocation applies at once
+  async function reach(m) {
+    const now = Date.now();
+    const can = await db.all('SELECT owner, agent, level FROM grants WHERE to_member = ? AND (expires IS NULL OR expires > ?)', [m.id, now]);
+    const open = Object.fromEntries((await db.all('SELECT o.member, o.level FROM open_access o JOIN members x ON x.id = o.member WHERE x.team = ? AND x.gone = 0', [m.team])).map((o) => [o.member, o.level]));
+    return { ...m, can, open };
+  }
   function levelOf(me, a) {
     if (a.member === me.id) return 'owner';
-    if (!me.cloud) return a.team === me.team ? 'ask' : null;
-    let best = null;
-    for (const c of me.can) if (c.owner === a.member && (c.agent === '*' || c.agent === a.local) && (RANK[c.level] || 0) > (RANK[best] || 0)) best = c.level;
-    return best || (me.trust.includes(a.member) ? 'see' : null);
+    if (a.team !== me.team) return null;
+    let best = 'see';
+    for (const c of me.can) if (c.owner === a.member && (c.agent === '*' || c.agent === a.local)) best = better(best, c.level);
+    return better(best, me.open[a.member]);
   }
   const needRead = (a) => {
     if (RANK[a.level] < RANK.read) throw Object.assign(new Error(`${address(a)} is not shared with you yet: ask for access with \`mesh request @${a.owner} "<what you need>" --agent ${a.name}\``), { code: 403 });
@@ -273,7 +274,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const byName = all.filter((a) => a.name.toLowerCase() === want);
     if (byName.length === 1) return byName[0];
     if (byName.length > 1) throw Object.assign(new Error(`"${query}" is ambiguous: ${byName.map(address).join(', ')}`), { code: 409 });
-    throw Object.assign(new Error(me.cloud ? `no agent "${query}" is shared with you` : `no shared agent "${query}" on this team`), { code: 404 });
+    throw Object.assign(new Error(`no shared agent "${query}" on this team`), { code: 404 });
   }
 
   // ---- routes
@@ -282,7 +283,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       const team = { id: id(), name: clean(b.team, 60) || 'team' };
       await Q('team').run(team.id, team.name, Date.now());
       const m = await newMember(team.id, b.name);
-      return { token: memberToken(m), team, member: { id: m.id, name: m.name }, invite: sign({ k: 'invite', t: team.id, n: team.name, exp: Date.now() + LIMITS.inviteTtl }) };
+      await db.run('UPDATE members SET admin = 1 WHERE id = ?', [m.id]); // who starts a team runs it
+      return { token: memberToken(m), team, member: { id: m.id, name: m.name, admin: true }, invite: sign({ k: 'invite', t: team.id, n: team.name, exp: Date.now() + LIMITS.inviteTtl }) };
     },
     async join(b) {
       const inv = verify(b.invite, 'invite');
@@ -340,8 +342,15 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     async poll(b, me) {
       await sweep();
       const take = async () => {
-        const asks = await Q('pending').all(me.id);
-        for (const x of asks) await Q('deliver').run(Date.now(), x.id);
+        const asks = [];
+        for (const x of await Q('pending').all(me.id)) {
+          // access can end between asking and delivery: such a question is never handed to the worker
+          const asker = await Q('memberGet').get(x.from_member), a = await Q('agentGet').get(x.to_agent);
+          const still = asker && !asker.gone && a && RANK[levelOf(await reach(asker), a)] >= RANK.ask;
+          if (!still) { await Q('answer').run('failed', null, 'access ended before it was answered', Date.now(), x.id, me.id); wake(`a:${x.id}`); continue; }
+          await Q('deliver').run(Date.now(), x.id);
+          asks.push(x);
+        }
         const answers = await Q('done').all(me.id);
         for (const x of answers) await Q('collect').run(x.id);
         return { asks, answers };
@@ -366,18 +375,120 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       return { ok: r.changes > 0 };
     },
     async leave(b, me) {
-      await Q('dropAll').run(me.id);
-      await db.run('UPDATE members SET gone = 1 WHERE id = ?', [me.id]);
+      await offTeam(me.id);
       return { ok: true };
     },
+
+    // ---- the team and access to its agents
+    async members(b, me) {
+      const rows = await db.all('SELECT m.id, m.name, m.admin, MAX(a.updated) AS seen, COUNT(a.id) AS shared FROM members m LEFT JOIN agents a ON a.member = m.id WHERE m.team = ? AND m.gone = 0 GROUP BY m.id ORDER BY m.created', [me.team]);
+      return { members: rows.map((m) => ({ handle: m.name, name: m.name, you: m.id === me.id, admin: !!m.admin, shared: Number(m.shared) || 0, online: !!m.seen && Date.now() - m.seen < LIMITS.onlineMs })) };
+    },
+    async remove(b, me) {
+      if (!me.admin) throw Object.assign(new Error('only the person who started the team can remove people'), { code: 403 });
+      const m = await teammate(me, b.member);
+      if (m.id === me.id) throw Object.assign(new Error('to leave the team yourself: mesh leave'), { code: 400 });
+      await offTeam(m.id);
+      return { ok: true, member: m.name };
+    },
+    async grant(b, me) { return { grant: grantView(await makeGrant(me, b), me) }; },
+    async grants(b, me) {
+      const now = Date.now(), live = 'AND (g.expires IS NULL OR g.expires > ?)';
+      const sel = `SELECT g.*, o.name AS owner_name, t.name AS to_name FROM grants g JOIN members o ON o.id = g.owner JOIN members t ON t.id = g.to_member WHERE t.gone = 0 AND o.gone = 0`;
+      const given = await db.all(`${sel} AND g.owner = ? ${live} ORDER BY g.created DESC`, [me.id, now]);
+      const received = await db.all(`${sel} AND g.to_member = ? ${live} ORDER BY g.created DESC`, [me.id, now]);
+      return { given: given.map(grantView), received: received.map(grantView) };
+    },
+    async revoke(b, me) {
+      const g = await db.get('SELECT * FROM grants WHERE id = ? AND (owner = ? OR to_member = ?)', [String(b.id || ''), me.id, me.id]);
+      if (!g) throw Object.assign(new Error('no such grant (`mesh grants` lists them)'), { code: 404 });
+      await db.run('DELETE FROM grants WHERE id = ?', [g.id]);
+      return { ok: true };
+    },
+    async request(b, me) {
+      const to = await teammate(me, b.to);
+      if (to.id === me.id) throw Object.assign(new Error('that is you'), { code: 400 });
+      const about = clean(b.about, LIMITS.question);
+      if (!about) throw Object.assign(new Error('say what you need'), { code: 400 });
+      const open = await db.get("SELECT COUNT(*) AS n FROM requests WHERE from_member = ? AND to_member = ? AND status = 'pending'", [me.id, to.id]);
+      if (open.n >= 20) throw Object.assign(new Error(`you already have 20 open requests to ${to.name}`), { code: 429 });
+      const r = { id: id(), agent: b.agent ? slug(b.agent) : null };
+      const now = Date.now();
+      await db.run("INSERT INTO requests VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)", [r.id, me.team, me.id, to.id, null, r.agent, about, b.level === 'read' ? 'read' : 'ask', now, now]);
+      wake(`m:${to.id}`);
+      return { request: requestView(await requestGet(r.id)) };
+    },
+    async requests(b, me) {
+      const sel = `SELECT r.*, f.name AS from_name, t.name AS to_name FROM requests r JOIN members f ON f.id = r.from_member JOIN members t ON t.id = r.to_member`;
+      const incoming = await db.all(`${sel} WHERE r.to_member = ? ORDER BY r.created DESC LIMIT 50`, [me.id]);
+      const outgoing = await db.all(`${sel} WHERE r.from_member = ? ORDER BY r.created DESC LIMIT 50`, [me.id]);
+      return { incoming: incoming.map(requestView), outgoing: outgoing.map(requestView) };
+    },
+    async respond(b, me) {
+      const r = await requestGet(String(b.id || ''));
+      if (!r || r.to_member !== me.id) throw Object.assign(new Error('no such request to you (`mesh requests` lists them)'), { code: 404 });
+      if (r.status !== 'pending') throw Object.assign(new Error(`that request was already ${r.status}`), { code: 409 });
+      if (b.action === 'decline') {
+        await db.run("UPDATE requests SET status = 'declined', updated = ? WHERE id = ?", [Date.now(), r.id]);
+        wake(`m:${r.from_member}`);
+        return { ok: true };
+      }
+      if (b.action !== 'grant') throw Object.assign(new Error('action is grant or decline'), { code: 400 });
+      const g = await makeGrant(me, { to: r.from_name, agent: b.agent, level: b.level || r.level, hours: b.hours });
+      await db.run("UPDATE requests SET status = 'granted', agent = ?, agent_name = ?, level = ?, updated = ? WHERE id = ?", [g.agent, g.agent_name, g.level, Date.now(), r.id]);
+      wake(`m:${r.from_member}`);
+      return { ok: true, grant: grantView(g, me) };
+    },
+    async open(b, me) {
+      if (b.set) {
+        const level = ['read', 'ask'].includes(b.level) ? b.level : null;
+        if (level) await db.run('INSERT INTO open_access VALUES (?, ?) ON CONFLICT(member) DO UPDATE SET level = excluded.level', [me.id, level]);
+        else await db.run('DELETE FROM open_access WHERE member = ?', [me.id]);
+      }
+      return { level: (await db.get('SELECT level FROM open_access WHERE member = ?', [me.id]))?.level || null };
+    },
   };
-  routes.revoked = async (b) => {
-    const n = readNotice(b.notice);
-    if (!n) throw Object.assign(new Error('not a valid notice'), { code: 403 });
-    for (const u of n.users.slice(0, 100)) if (typeof u === 'string') await db.run(setNotBefore, [u, n.at]);
-    return { ok: true };
-  };
-  const OPEN = new Set(['teams', 'join', 'revoked']);
+
+  // someone leaves or is removed: their agents go, every grant to or from them ends, their questions fail
+  async function offTeam(mid) {
+    await Q('dropAll').run(mid);
+    await db.run('UPDATE members SET gone = 1 WHERE id = ?', [mid]);
+    await db.run('DELETE FROM grants WHERE owner = ? OR to_member = ?', [mid, mid]);
+    await db.run('DELETE FROM open_access WHERE member = ?', [mid]);
+    await db.run("UPDATE requests SET status = 'cancelled', updated = ? WHERE status = 'pending' AND (from_member = ? OR to_member = ?)", [Date.now(), mid, mid]);
+    await db.run("UPDATE asks SET status = 'failed', error = 'left the team', updated = ? WHERE status IN ('queued', 'delivered') AND (from_member = ? OR to_member = ?)", [Date.now(), mid, mid]);
+  }
+  async function teammate(me, handle) {
+    const name = slug(String(handle || '').replace(/^@/, ''));
+    const m = name && await Q('memberByName').get(me.team, name);
+    if (!m) throw Object.assign(new Error(`nobody called @${name || '?'} on this team (\`mesh people\` lists them)`), { code: 404 });
+    return m;
+  }
+  // a grant: one agent of mine (by its local id; it need not be online yet) or all of them ('*'), to one teammate
+  async function makeGrant(me, b) {
+    const to = await teammate(me, b.to);
+    if (to.id === me.id) throw Object.assign(new Error('you already own your agents'), { code: 400 });
+    let agent = '*', agentName = null;
+    if (b.agent && b.agent !== '*') {
+      agent = clean(typeof b.agent === 'object' ? b.agent.id : b.agent, 80);
+      const known = await db.get('SELECT name FROM agents WHERE member = ? AND (local = ? OR name = ?)', [me.id, agent, slug(agent)]);
+      agentName = slug(typeof b.agent === 'object' ? b.agent.name : '') || known?.name || slug(agent);
+      if (known && agent === known.name) agent = (await db.get('SELECT local FROM agents WHERE member = ? AND name = ?', [me.id, known.name])).local;
+    }
+    const level = b.level === 'ask' ? 'ask' : 'read';
+    const hours = Number(b.hours);
+    const expires = hours > 0 ? Date.now() + Math.min(hours, 24 * 365) * 3600_000 : null;
+    const was = await db.get('SELECT id FROM grants WHERE owner = ? AND to_member = ? AND agent = ?', [me.id, to.id, agent]);
+    const g = { id: was?.id || id(), team: me.team, owner: me.id, agent, agent_name: agentName, to_member: to.id, level, expires, created: Date.now() };
+    if (was) await db.run('UPDATE grants SET level = ?, expires = ?, agent_name = ? WHERE id = ?', [level, expires, agentName, g.id]);
+    else await db.run('INSERT INTO grants VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)', [g.id, g.team, g.owner, g.agent, g.agent_name, g.to_member, g.level, g.expires, g.created]);
+    wake(`m:${to.id}`);
+    return { ...g, owner_name: me.name, to_name: to.name };
+  }
+  const grantView = (g) => ({ id: g.id, owner: { handle: g.owner_name }, to: { handle: g.to_name }, agent: g.agent, agentName: g.agent_name, level: g.level, expiresAt: g.expires || null, active: true });
+  const requestGet = (rid) => db.get('SELECT r.*, f.name AS from_name, t.name AS to_name FROM requests r JOIN members f ON f.id = r.from_member JOIN members t ON t.id = r.to_member WHERE r.id = ?', [rid]);
+  const requestView = (r) => ({ id: r.id, from: { handle: r.from_name, name: r.from_name }, to: { handle: r.to_name, name: r.to_name }, about: r.about, level: r.level, agent: r.agent, agentName: r.agent_name, status: r.status, createdAt: r.created });
+  const OPEN = new Set(['teams', 'join']);
 
   const json = (res, code, v) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
   const readBody = (req) => req.body !== undefined && typeof req.body === 'object' ? Promise.resolve(req.body || {}) : new Promise((resolve, reject) => {
@@ -389,7 +500,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
 
   const listener = async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
-    if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'synapse-mesh-hub' });
+    if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'mesh-hub' });
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
     try { await ready; } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
@@ -400,16 +511,9 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       if (!OPEN.has(name)) {
         const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
         const t = verify(bearer, 'member');
-        const c = !t && await verifyCloud(bearer);
-        if (c) {
-          await db.run(ensureCloudMember, [c.sub, c.handle || c.sub, Date.now()]);
-          me = { ...(await Q('memberGet').get(c.sub)), cloud: true, can: Array.isArray(c.can) ? c.can : [], trust: Array.isArray(c.trust) ? c.trust : [] };
-          if (['teams', 'invite', 'leave'].includes(name)) return json(res, 400, { error: 'teams come from Synapse trusted people on this hub' });
-        } else {
-          const m = t && await Q('memberGet').get(t.m);
-          if (!m || m.gone) return json(res, 401, { error: cloudPub ? 'sign in to Synapse again (mesh login)' : 'not a member of a team on this hub' });
-          me = m;
-        }
+        const m = t && await Q('memberGet').get(t.m);
+        if (!m || m.gone) return json(res, 401, { error: 'not a member of a team on this hub (removed, or the hub was reset): join again with an invite' });
+        me = await reach(m);
       }
       json(res, 200, await routes[name](b, me));
     } catch (e) {
@@ -430,8 +534,6 @@ export function libsqlEnv(env = process.env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8790);
-  let cloudKey = process.env.HUB_CLOUD_KEY || null;
-  if (!cloudKey && process.env.HUB_CLOUD_URL) cloudKey = (await (await fetch(`${process.env.HUB_CLOUD_URL.replace(/\/+$/, '')}/v1/mesh/key`)).json()).publicKey;
-  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', cloudKey, libsql: libsqlEnv() });
-  server.listen(port, '0.0.0.0', () => console.log(`synapse mesh hub on :${port}`));
+  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv() });
+  server.listen(port, '0.0.0.0', () => console.log(`mesh hub on :${port}`));
 }
