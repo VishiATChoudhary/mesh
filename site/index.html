@@ -99,6 +99,7 @@ nav .pill { margin-left: auto; }
 /* small "card" UI pieces */
 .card { background: var(--white); border-radius: 10px; box-shadow: 0 1px 2px oklch(0% 0 0 / 0.06), 0 12px 40px oklch(0% 0 0 / 0.08); }
 .solo { padding: 22px; text-align: center; }
+.av.photo { object-fit: cover; background: var(--chip); }
 .solo .av { width: 64px; height: 64px; font-size: 24px; margin: 4px auto 14px; }
 .solo b { display: block; font-weight: 500; font-size: 17px; letter-spacing: -0.02em; }
 .solo small { color: var(--muted); font-size: 12.5px; }
@@ -319,7 +320,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
 
     <div class="stage hero-stage" id="demo" role="img" aria-label="Maya asks your payments agent why the webhook route skips the JSON parser. A background copy of your session answers from your recent work while your session keeps running tests.">
       <div class="card solo" aria-hidden="true">
-        <span class="av" style="background:var(--ink)">Y</span>
+        <img class="av photo" src="/img/you.jpg" alt="">
         <b>Your session</b>
         <small>Claude Code · payments</small>
         <div class="trail"><span>✓ 42 tests</span><span>retries…</span></div>
