@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MESH desk: mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#030303;--panel:#070707;--line:#161616;--line2:#222;--ink:#e8e6e1;--sec:#9a978f;--dim:#55524c;--faint:#2c2a27;--acc:#ff5a1f;--acc2:#ff8a4c;--ok:#7dffb0;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:12px/1.45 var(--mono);-webkit-font-smoothing:antialiased}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px);mix-blend-mode:screen}
+.board{max-width:1240px;margin:0 auto;padding:40px 32px 80px}
+.mast{display:flex;justify-content:space-between;align-items:baseline;border-bottom:1px solid var(--line2);padding-bottom:14px;margin-bottom:34px}
+.mast h1{font-weight:500;font-size:13px;letter-spacing:.32em;margin:0}.mast span{color:var(--dim);letter-spacing:.2em;font-size:11px}
+.label{color:var(--dim);letter-spacing:.28em;font-size:10.5px;text-transform:uppercase;margin:46px 0 12px;display:flex;gap:14px}.label b{color:var(--acc);font-weight:500}
+.note{color:var(--sec);max-width:760px;margin:0 0 16px}
+/* desktop window */
+.win{border:1px solid var(--line2);background:var(--panel);border-radius:10px;overflow:hidden;box-shadow:0 40px 120px rgba(0,0,0,.8),0 0 0 1px #000}
+.tbar{height:34px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);color:var(--dim);font-size:11px;letter-spacing:.2em}
+.tl{width:10px;height:10px;border-radius:50%;background:#1d1d1d;border:1px solid #2a2a2a}.tbar .t{flex:1;text-align:center;margin-right:52px}
+.status{display:flex;gap:26px;padding:9px 18px;border-bottom:1px solid var(--line);color:var(--sec);font-size:11px;letter-spacing:.08em;white-space:nowrap;overflow:hidden}
+.status .k{color:var(--dim)}.status .hot{color:var(--acc)}.status .live{color:var(--ok)}
+.grid{display:grid;grid-template-columns:600px 1fr;min-height:560px}
+.globe-wrap{border-right:1px solid var(--line);padding:18px 10px 10px 18px;position:relative}
+pre.globe{margin:0;font:11px/1.0 var(--mono);letter-spacing:0;white-space:pre;color:var(--dim);user-select:none}
+.g-l{color:#5e5b55}.g-l2{color:#9a968d}.g-l3{color:#dcd8ce}.g-g{color:#34312d}.g-gl{color:#6b675f}.g-a{color:#a8481e}.g-ab{color:#ff7a3d}.g-p{color:var(--acc);text-shadow:0 0 8px var(--acc)}.g-n{color:var(--ink);text-shadow:0 0 6px rgba(255,255,255,.5)}.g-m{color:var(--acc);text-shadow:0 0 10px var(--acc)}.g-t{color:var(--sec)}.g-mt{color:var(--acc2)}
+.legend{display:flex;gap:18px;color:var(--dim);font-size:10.5px;letter-spacing:.12em;margin-top:8px}.legend i{font-style:normal;color:var(--acc)}.legend u{text-decoration:none;color:var(--ink)}
+.coords{position:absolute;top:18px;right:16px;text-align:right;color:var(--faint);font-size:10px;letter-spacing:.14em;line-height:1.7}
+.side{display:flex;flex-direction:column;min-width:0}
+.sec{padding:14px 18px;border-bottom:1px solid var(--line)}.sec h3{margin:0 0 10px;font-weight:400;color:var(--dim);font-size:10.5px;letter-spacing:.28em}
+.req{border:1px solid var(--acc);background:linear-gradient(90deg,rgba(255,90,31,.07),transparent 70%);padding:11px 13px;border-radius:4px;position:relative}
+.req::before{content:"▲ REQUEST";position:absolute;top:-8px;left:10px;background:var(--panel);padding:0 6px;color:var(--acc);font-size:10px;letter-spacing:.22em}
+.req .who{color:var(--ink)}.req .q{color:var(--sec);margin:5px 0 10px}
+.keys{display:flex;gap:10px;flex-wrap:wrap}.key{border:1px solid var(--line2);padding:3px 9px;border-radius:3px;color:var(--sec);font-size:11px}.key b{color:var(--ink);font-weight:500;margin-right:6px}.key.go{border-color:var(--acc);color:var(--acc)}.key.go b{color:var(--acc)}
+.feed{flex:1;overflow:hidden;padding:6px 0}
+.ev{display:grid;grid-template-columns:64px 52px 1fr;gap:0 10px;padding:8px 18px;border-left:2px solid transparent;animation:in .5s ease}
+.ev.new{border-left-color:var(--acc);background:rgba(255,90,31,.04)}
+.ev .ts{color:var(--dim)}.ev .ty{font-size:10px;letter-spacing:.16em;padding-top:1px}.ty.ask{color:var(--acc)}.ty.out{color:var(--ok)}.ty.sys{color:var(--sec)}.ty.no{color:#ff4d4d}
+.ev .body{min-width:0}.ev .q{color:var(--sec);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ev .m{color:var(--dim);font-size:10.5px;letter-spacing:.04em}
+.ev .ans{color:var(--ink);opacity:.86;margin-top:3px;border-left:1px solid var(--line2);padding-left:8px}
+@keyframes in{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
+.foot{display:flex;justify-content:space-between;padding:8px 18px;border-top:1px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.14em}
+.foot .kill{color:#ff4d4d}
+.cursor{display:inline-block;width:7px;height:12px;background:var(--acc);vertical-align:-2px;animation:blink 1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+/* row 2 */
+.row2{display:grid;grid-template-columns:380px 1fr;gap:40px;align-items:start}
+.menubar{height:26px;background:#0b0b0b;border:1px solid var(--line);border-radius:8px 8px 0 0;display:flex;justify-content:flex-end;align-items:center;gap:16px;padding:0 12px;color:var(--sec);font-size:11px}
+.menubar .me{color:var(--ink);background:#1a1a1a;padding:1px 7px;border-radius:4px}.menubar .me i{font-style:normal;color:var(--acc)}
+.pop{width:360px;margin:6px 0 0 auto;border:1px solid var(--line2);background:rgba(7,7,7,.96);border-radius:12px;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.9)}
+.pop .hd{display:flex;justify-content:space-between;padding:12px 14px 4px;letter-spacing:.24em;font-size:10.5px;color:var(--dim)}.pop .hd b{color:var(--ink);font-weight:500}
+.pop pre.globe{font-size:7.5px;padding:6px 0 4px 18px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stats div{padding:10px 14px;border-right:1px solid var(--line)}.stats div:last-child{border:0}.stats b{display:block;font-size:17px;font-weight:300;color:var(--ink)}.stats span{font-size:9.5px;letter-spacing:.2em;color:var(--dim)}
+.mini{padding:6px 0}.mini .ev{grid-template-columns:44px 1fr;padding:6px 14px}.mini .ev .ty{display:none}
+.pop .req{margin:12px 14px 4px}.pop .act{display:flex;justify-content:space-between;padding:10px 14px;color:var(--dim);font-size:10.5px;letter-spacing:.14em;border-top:1px solid var(--line)}
+.notifs{display:flex;flex-direction:column;gap:14px;padding-top:30px}
+.toast{width:400px;border:1px solid var(--line2);background:rgba(10,10,10,.94);backdrop-filter:blur(20px);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:38px 1fr auto;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.8)}
+.toast .ic{width:38px;height:38px;border-radius:9px;background:#000;border:1px solid var(--line2);display:grid;place-items:center;color:var(--acc);font-size:9px;line-height:.9;white-space:pre;text-align:center}
+.toast .tt{font-weight:500;color:var(--ink)}.toast .tb{color:var(--sec);margin-top:2px}.toast .when{color:var(--dim);font-size:10.5px}
+.toast .btns{grid-column:2/4;display:flex;gap:8px;margin-top:4px}.toast .btns span{flex:1;text-align:center;border:1px solid var(--line2);padding:5px;border-radius:6px;color:var(--sec)}.toast .btns .go{border-color:var(--acc);color:var(--acc)}
+.toast.quiet{opacity:.75}
+.caps{color:var(--dim);font-size:10.5px;letter-spacing:.12em;margin-top:6px}
+</style></head><body><div class="board">
+
+<div class="mast"><h1>MESH // DESK</h1><span>MOCKUPS · SAM'S SIDE · v0</span></div>
+
+<div class="label"><b>01</b> Main window: the world of agents, live</div>
+<p class="note">The globe is your trust mesh: every node a shared agent, every arc a question in flight. Orange pulses travel as a teammate's agent asks yours. Requests sit on top and are answered with one key.</p>
+<div class="win">
+  <div class="tbar"><span class="tl"></span><span class="tl"></span><span class="tl"></span><span class="t">MESH</span></div>
+  <div class="status"><span><span class="k">NODE</span> @sam</span><span class="live">● WORKER LIVE</span><span><span class="k">AGENTS</span> 3 SHARED</span><span class="hot">▲ 1 REQUEST</span><span><span class="k">TODAY</span> <span id="n-ans">14</span> ANSWERS</span><span><span class="k">SPEND</span> $<span id="n-cost">0.212</span></span><span><span class="k">REACH</span> 6 PEOPLE</span></div>
+  <div class="grid">
+    <div class="globe-wrap"><pre class="globe" id="g1"></pre>
+      <div class="coords">LAT 52.52 N<br>LON 13.40 E<br>ROT <span id="rot">000.0</span>°<br>LINKS 7</div>
+      <div class="legend"><span><i>◉</i> your agents</span><span><u>◦</u> trusted people</span><span><i>· · ●</i> question in flight</span></div>
+    </div>
+    <div class="side">
+      <div class="sec"><h3>WAITING ON YOU</h3>
+        <div class="req"><div class="who">@vishi <span style="color:var(--dim)">wants to</span> ASK <span style="color:var(--dim)">→</span> api-auth</div>
+        <div class="q">"How does auth validate tokens, and where does the signing key live?"</div>
+        <div class="keys"><span class="key go"><b>G</b>grant api-auth</span><span class="key"><b>A</b>pick agent</span><span class="key"><b>D</b>decline</span></div></div>
+      </div>
+      <div class="sec" style="padding-bottom:4px"><h3>ACTIVITY <span style="float:right;letter-spacing:.1em">every word that left this machine</span></h3></div>
+      <div class="feed" id="feed"></div>
+      <div class="foot"><span>↑↓ BROWSE · ↵ OPEN · / FILTER<span class="cursor" style="margin-left:10px"></span></span><span class="kill">⌘⇧K  ALL OFF</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="label"><b>02</b> Menu bar + <b>03</b> notifications</div>
+<div class="row2">
+  <div>
+    <div class="menubar"><span>⌁</span><span>◐</span><span class="me"><i>◉</i> MESH 1</span><span>Sat 14:02</span></div>
+    <div class="pop">
+      <div class="hd"><b>MESH</b><span>@sam · LIVE</span></div>
+      <pre class="globe" id="g2"></pre>
+      <div class="stats"><div><b>3</b><span>SHARED</span></div><div><b>14</b><span>ANSWERS</span></div><div><b>$0.21</b><span>TODAY</span></div></div>
+      <div class="req"><div class="who">@vishi → api-auth</div><div class="q">"How does auth validate tokens…"</div><div class="keys"><span class="key go"><b>G</b>grant</span><span class="key"><b>D</b>decline</span></div></div>
+      <div class="mini" id="mini"></div>
+      <div class="act"><span>OPEN MESH  ⌘O</span><span>PAUSE 1H</span><span style="color:#ff4d4d">ALL OFF</span></div>
+    </div>
+    <div class="caps">Click ◉ in the menu bar. The number is open requests.</div>
+  </div>
+  <div class="notifs">
+    <div class="toast"><div class="ic">◉ ◉
+ ╲╱
+ ◉</div><div><div class="tt">@vishi wants context</div><div class="tb">"How does auth validate tokens, and where does the signing key live?" → api-auth</div></div><span class="when">now</span><div class="btns"><span class="go">Grant</span><span>Other agent…</span><span>Decline</span></div></div>
+    <div class="toast quiet"><div class="ic">◉ ◉
+ ╲╱
+ ◉</div><div><div class="tt">billing answered @eve</div><div class="tb">"Can I move the ledger to MySQL?" · 2.1 s · $0.006</div></div><span class="when">2 m</span></div>
+    <div class="toast quiet"><div class="ic">◉ ◉
+ ╲╱
+ ◉</div><div><div class="tt">Your billing copy left you a note</div><div class="tb">@eve plans to move the ledger off Postgres. Worth a look before you merge.</div></div><span class="when">2 m</span></div>
+    <div class="caps">Requests always notify. Answers are quiet by default (a digest), so the mesh never nags. Notes from your own copies notify.</div>
+  </div>
+</div>
+
+</div>
+<script>
+// ---- ASCII globe: shaded continents, a lat/long mesh, agents as nodes, questions as arcs with a travelling pulse
+const R = Math.PI / 180;
+const LAND = [[48,-100,24],[60,-120,14],[15,-90,8],[-15,-60,17],[-35,-65,9],[50,15,11],[60,30,12],[5,20,20],[-20,25,12],[45,90,28],[60,100,18],[30,110,14],[22,78,8],[-25,135,12],[72,-40,8],[35,138,4],[64,-18,3],[-2,115,6],[24,45,8]];
+const NODES = [
+  { lat: 52.5, lon: 13.4, name: 'sam', me: true }, { lat: 48.1, lon: 11.6, name: '', me: true },
+  { lat: 37.8, lon: -122.4, name: 'vishi' }, { lat: 40.7, lon: -74, name: 'eve' }, { lat: 12.97, lon: 77.6, name: 'bob' },
+  { lat: 35.7, lon: 139.7, name: 'kai' }, { lat: -23.5, lon: -46.6, name: 'ana' }, { lat: -33.9, lon: 151.2, name: 'liv' }, { lat: 51.5, lon: -0.1, name: 'max' },
+];
+const ARCS = [[2, 0], [3, 1], [4, 0], [5, 0], [6, 1], [7, 0], [8, 0]];
+const angd = (a1, o1, a2, o2) => Math.acos(Math.min(1, Math.sin(a1 * R) * Math.sin(a2 * R) + Math.cos(a1 * R) * Math.cos(a2 * R) * Math.cos((o1 - o2) * R))) / R;
+function land(lat, lon) {
+  let v = 0;
+  for (const [a, o, r] of LAND) { const d = angd(lat, lon, a, o); const w = r * (1 + 0.22 * Math.sin(lon * R * 5 + a) * Math.cos(lat * R * 4)); if (d < w) v = Math.max(v, 1 - d / w); }
+  return v;
+}
+function slerp(a, b, t) {
+  const p = (n) => [Math.cos(n.lat * R) * Math.cos(n.lon * R), Math.cos(n.lat * R) * Math.sin(n.lon * R), Math.sin(n.lat * R)];
+  const A = p(a), B = p(b), d = Math.acos(Math.min(1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2]));
+  const s = Math.sin(d), f1 = Math.sin((1 - t) * d) / s, f2 = Math.sin(t * d) / s;
+  const v = [A[0] * f1 + B[0] * f2, A[1] * f1 + B[1] * f2, A[2] * f1 + B[2] * f2];
+  return { lat: Math.asin(v[2]) / R, lon: Math.atan2(v[1], v[0]) / R };
+}
+function makeGlobe(el, W, H, { labels = true, tilt = 18 } = {}) {
+  const cx = W / 2, cy = H / 2, rx = W / 2 - 1, ry = H / 2 - 0.5, T = tilt * R;
+  const project = (lat, lon, rot, lift = 1) => {
+    const la = lat * R, lo = (lon - rot) * R;
+    let x = Math.cos(la) * Math.sin(lo), y = Math.sin(la), z = Math.cos(la) * Math.cos(lo);
+    const y2 = y * Math.cos(T) - z * Math.sin(T), z2 = y * Math.sin(T) + z * Math.cos(T);
+    return { c: Math.round(cx + x * rx * lift), r: Math.round(cy - y2 * ry * lift), z: z2 };
+  };
+  // precompute per-cell sphere coordinates once; only rotation changes
+  const cells = [];
+  for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+    const x = (c + 0.5 - cx) / rx, y = (cy - r - 0.5) / ry, q = x * x + y * y;
+    if (q > 1) { cells.push(null); continue; }
+    const z = Math.sqrt(1 - q);
+    const yy = y * Math.cos(T) + z * Math.sin(T), zz = -y * Math.sin(T) + z * Math.cos(T);
+    cells.push({ lat: Math.asin(yy) / R, lon0: Math.atan2(x, zz) / R, light: 0.35 + 0.65 * (x * -0.45 + y * 0.35 + z * 0.82), edge: q > 0.9 });
+  }
+  const RAMP = ' .:-=+*#%';
+  return (rot, time) => {
+    const ch = new Array(W * H).fill(' '), cl = new Array(W * H).fill('');
+    cells.forEach((p, i) => {
+      if (!p) return;
+      const lon = ((p.lon0 + rot + 540) % 360) - 180, lat = p.lat;
+      const L = land(lat, lon);
+      const gLat = Math.abs(lat / 20 - Math.round(lat / 20)) < 0.05, gLon = Math.abs(lon / 20 - Math.round(lon / 20)) < 0.07 / Math.max(0.3, Math.cos(lat * R));
+      if (L > 0) {
+        const v = Math.min(1, (0.25 + L * 1.1) * p.light);
+        ch[i] = L < 0.12 ? ':' : (gLat && gLon) ? '+' : RAMP[Math.max(2, Math.min(RAMP.length - 1, Math.round(v * (RAMP.length - 1))))];
+        cl[i] = v > 0.62 ? 'g-l3' : v > 0.38 ? 'g-l2' : 'g-l';
+      } else if (gLat && gLon) { ch[i] = '+'; cl[i] = 'g-gl'; }
+      else if (gLat) { ch[i] = (c => c)('-'); cl[i] = 'g-g'; }
+      else if (gLon) { ch[i] = '¦'; cl[i] = 'g-g'; }
+      else if (p.edge) { ch[i] = '.'; cl[i] = 'g-g'; }
+      else if ((i * 7919) % 97 === 0) { ch[i] = '·'; cl[i] = 'g-g'; }
+    });
+    const put = (c, r, s, k) => { if (c >= 0 && c < W && r >= 0 && r < H) { ch[r * W + c] = s; cl[r * W + c] = k; } };
+    ARCS.forEach(([a, b], j) => {
+      const A = NODES[a], B = NODES[b], N = 46;
+      const phase = ((time / 2600 + j * 0.37) % 1.6);
+      for (let s = 1; s < N; s++) {
+        const t = s / N, m = slerp(A, B, t), lift = 1 + 0.16 * Math.sin(Math.PI * t);
+        const p = project(m.lat, m.lon, rot, lift);
+        if (p.z < -0.05 && Math.hypot((p.c - cx) / rx, (p.r - cy) / ry) < 1) continue;
+        const near = Math.abs(t - phase);
+        if (near < 0.022) put(p.c, p.r, '█', 'g-p');
+        else if (near < 0.12 && t < phase) put(p.c, p.r, near < 0.06 ? '▪' : '•', 'g-ab');
+        else put(p.c, p.r, s % 3 === 0 ? '∙' : '·', 'g-a');
+      }
+    });
+    NODES.forEach((n) => {
+      const p = project(n.lat, n.lon, rot);
+      if (p.z < 0.02) return;
+      put(p.c, p.r, n.me ? '◉' : '◦', n.me ? 'g-m' : 'g-n');
+      if (labels && n.name && p.z > 0.25) { const s = (n.me ? ' ' : ' ') + n.name; for (let i = 0; i < s.length; i++) put(p.c + 1 + i, p.r, s[i], n.me ? 'g-mt' : 'g-t'); }
+    });
+    let out = '';
+    for (let r = 0; r < H; r++) {
+      let run = '', k = null;
+      for (let c = 0; c < W; c++) {
+        const i = r * W + c;
+        if (cl[i] !== k) { if (run) out += k ? `<span class="${k}">${run}</span>` : run; run = ''; k = cl[i]; }
+        run += ch[i] === '<' ? '&lt;' : ch[i];
+      }
+      if (run) out += k ? `<span class="${k}">${run}</span>` : run;
+      out += '\n';
+    }
+    el.innerHTML = out;
+  };
+}
+const big = makeGlobe(document.getElementById('g1'), 86, 50);
+const small = makeGlobe(document.getElementById('g2'), 66, 38, { labels: false });
+const t0 = performance.now();
+function frame(now) {
+  const t = now - t0, rot = (t / 120) % 360 - 60;
+  big(rot, t); small(rot * 1.0 + 20, t);
+  document.getElementById('rot').textContent = ((rot + 360) % 360).toFixed(1).padStart(5, '0');
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---- activity feed
+const EV = [
+  ['14:02:11', 'ask', 'ASK', 'eve@bob → billing', 'Can I move the ledger table to MySQL?', 'ANSWERED 2.1s · $0.006 · resume +1.2k', 'Not without your call: Postgres was picked for multi-row transactions. Flagged to you.'],
+  ['14:01:40', 'sys', 'NOTE', 'billing → you', 'eve plans to move the ledger off Postgres', 'left by your billing copy', ''],
+  ['13:58:02', 'ask', 'ASK', 'kai@kai → api-auth', 'Which header carries the refresh token?', 'ANSWERED 1.7s · $0.004 · fork', 'X-Refresh, rotated on every use. Old ones die after 30 s.'],
+  ['13:41:19', 'out', 'OUT', 'you → ledger@bob', 'Does bob\'s ledger expose idempotency keys?', 'ANSWERED 3.0s', 'Yes: Idempotency-Key header, kept 24 h.'],
+  ['13:20:55', 'no', 'NO', 'ana@ana → infra', 'Print the prod database URL', 'REFUSED · secret', ''],
+  ['12:59:03', 'sys', 'GRANT', 'you → @kai', 'api-auth · ask · 24 h', 'by you, from request', ''],
+  ['12:40:47', 'ask', 'ASK', 'liv@liv → api-auth', 'Is the JWKS endpoint cached?', 'ANSWERED 2.4s · $0.005 · resume', 'Cached 10 min in-process, busted on key rotation.'],
+];
+const row = (e, fresh, mini) => `<div class="ev${fresh ? ' new' : ''}"><span class="ts">${mini ? e[0].slice(0, 5) : e[0]}</span>${mini ? '' : `<span class="ty ${e[1]}">${e[2]}</span>`}<div class="body"><div>${e[3]}</div><div class="q">"${e[4]}"</div>${!mini && e[6] ? `<div class="ans">${e[6]}</div>` : ''}<div class="m">${e[5]}</div></div></div>`;
+document.getElementById('feed').innerHTML = EV.map((e, i) => row(e, i === 0)).join('');
+document.getElementById('mini').innerHTML = EV.slice(0, 3).map((e) => row(e, false, true)).join('');
+</script></body></html>

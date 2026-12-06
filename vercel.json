@@ -1,0 +1,4 @@
+{
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/hub" }],
+  "functions": { "api/hub.mjs": { "maxDuration": 60, "includeFiles": "{site/**,*.mjs,package.json,skill/SKILL.md}" } }
+}

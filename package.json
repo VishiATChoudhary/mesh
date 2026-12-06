@@ -1,0 +1,24 @@
+{
+  "name": "synapse-mesh",
+  "version": "0.1.0",
+  "description": "Share coding-agent context across teams: a hub service, a background worker, and a skill. Background copies of sessions answer for them, so sessions never interfere.",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "mesh": "cli.mjs"
+  },
+  "files": [
+    "*.mjs",
+    "skill/",
+    "bench/*.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "hub": "node hub.mjs",
+    "test": "node --test test/*.test.mjs",
+    "bench": "node bench/shadowqa.mjs"
+  }
+}

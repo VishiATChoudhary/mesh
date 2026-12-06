@@ -1,0 +1,43 @@
+{
+  "model": "haiku",
+  "results": [
+    {
+      "mode": "sync",
+      "rows": [
+        {
+          "mode": "sync",
+          "scenario": "unknown",
+          "tag": "unknown",
+          "question": "Which cloud region do you deploy this to?",
+          "answer": "No region yet. Nothing is deployed. So far this is a local Rust CLI (clap + tantivy) for log search, with no cloud component. Tell cli@bob that and say region gets picked if and when a hosted piece is planned.",
+          "pass": false,
+          "fails": [
+            "none of 1 expected phrasings"
+          ],
+          "latencyMs": 4739,
+          "parentUntouched": true,
+          "how": "fork",
+          "deltaChars": 0,
+          "cost": 0.01196312
+        },
+        {
+          "mode": "sync",
+          "scenario": "unknown",
+          "tag": "recall",
+          "question": "Which crates does it use?",
+          "answer": "So far only two: `clap` (CLI parsing) and `tantivy` (search index). No `Cargo.toml` checked yet, so transitive deps and any extras not listed.",
+          "pass": true,
+          "fails": [],
+          "latencyMs": 2805,
+          "parentUntouched": true,
+          "how": "resume",
+          "deltaChars": 0,
+          "cost": 0.01243923
+        }
+      ],
+      "parentTurns": 1,
+      "parentTurnsOk": 1,
+      "notes": []
+    }
+  ]
+}

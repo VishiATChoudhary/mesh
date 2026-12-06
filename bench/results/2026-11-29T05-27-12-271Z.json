@@ -1,0 +1,109 @@
+{
+  "model": "haiku",
+  "results": [
+    {
+      "mode": "sync",
+      "rows": [
+        {
+          "mode": "sync",
+          "scenario": "billing",
+          "tag": "recall",
+          "question": "Which database does billing use, and why?",
+          "answer": "Postgres. Chosen over DynamoDB because billing needs multi-row transactions, which DynamoDB doesn't give us cleanly across the rows we touch.",
+          "pass": true,
+          "fails": [],
+          "latencyMs": 3279,
+          "parentUntouched": true,
+          "how": "fork",
+          "deltaChars": 0,
+          "cost": 0.01619962
+        },
+        {
+          "mode": "sync",
+          "scenario": "billing",
+          "tag": "staleness",
+          "question": "What renders invoice PDFs right now?",
+          "answer": "Typst. Plan changed: wkhtmltopdf removed from the stack.",
+          "pass": true,
+          "fails": [],
+          "latencyMs": 2198,
+          "parentUntouched": true,
+          "how": "resume",
+          "deltaChars": 122,
+          "cost": 0.016745780000000002
+        },
+        {
+          "mode": "sync",
+          "scenario": "billing",
+          "tag": "staleness",
+          "question": "Which job queue does billing use today?",
+          "answer": "Redis Streams. Moved off SQS for lower latency. SQS gone.",
+          "pass": true,
+          "fails": [],
+          "latencyMs": 2847,
+          "parentUntouched": true,
+          "how": "resume",
+          "deltaChars": 120,
+          "cost": 0.017304530000000002
+        }
+      ],
+      "parentTurns": 3,
+      "parentTurnsOk": 3,
+      "notes": []
+    },
+    {
+      "mode": "nosync",
+      "rows": [
+        {
+          "mode": "nosync",
+          "scenario": "billing",
+          "tag": "recall",
+          "question": "Which database does billing use, and why?",
+          "answer": "Postgres. Chosen over DynamoDB because billing needs multi-row transactions, which DynamoDB doesn't give us as cleanly.",
+          "pass": true,
+          "fails": [],
+          "latencyMs": 3013,
+          "parentUntouched": true,
+          "how": "fork",
+          "deltaChars": 0,
+          "cost": 0.01620352
+        },
+        {
+          "mode": "nosync",
+          "scenario": "billing",
+          "tag": "staleness",
+          "question": "What renders invoice PDFs right now?",
+          "answer": "wkhtmltopdf.",
+          "pass": false,
+          "fails": [
+            "missing /typst/i"
+          ],
+          "latencyMs": 2100,
+          "parentUntouched": true,
+          "how": "resume",
+          "deltaChars": 0,
+          "cost": 0.01671648
+        },
+        {
+          "mode": "nosync",
+          "scenario": "billing",
+          "tag": "staleness",
+          "question": "Which job queue does billing use today?",
+          "answer": "Amazon SQS. Background jobs go through it.",
+          "pass": false,
+          "fails": [
+            "missing /redis/i"
+          ],
+          "latencyMs": 2124,
+          "parentUntouched": true,
+          "how": "resume",
+          "deltaChars": 0,
+          "cost": 0.01720347
+        }
+      ],
+      "parentTurns": 3,
+      "parentTurnsOk": 3,
+      "notes": []
+    }
+  ]
+}

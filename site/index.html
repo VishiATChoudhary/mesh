@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synapse Mesh: ask your teammate's agent</title>
+<meta name="description" content="Synapse Mesh connects coding agents across machines and teams. A background copy of a shared session answers teammates' questions, so the session itself is never interrupted.">
+<link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+/* Hallmark · macrostructure: Narrative Workflow · tone: technical · anchor hue: 37 (Synapse orange)
+ * theme: Existing Synapse (tokens.css) · nav: N8 Terminal command · footer: Ft2 Inline rule
+ * enrichment: none (typography + a plain-text exchange) · genre: modern-minimal
+ */
+@font-face { font-family: 'Geist'; src: url('/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Fragment Mono'; src: url('/fonts/fragment-mono.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+  --color-paper: oklch(99.4% 0.001 286);
+  --color-panel: oklch(97.6% 0.002 286);
+  --color-hover: oklch(96.2% 0.003 286);
+  --color-ink: oklch(21% 0.006 286);
+  --color-secondary: oklch(40% 0.012 286);
+  --color-muted: oklch(55.2% 0.014 286);
+  --color-border: oklch(92% 0.004 286);
+  --color-border-strong: oklch(84% 0.006 286);
+  --color-accent: oklch(61% 0.2 37);
+  --color-accent-text: oklch(49% 0.17 37);
+  --color-accent-soft: oklch(95% 0.025 50);
+  --color-success: oklch(44% 0.09 153);
+  --color-error: oklch(46% 0.17 26);
+  --color-error-soft: oklch(96% 0.018 26);
+  --color-button: oklch(27% 0.008 65);
+  --color-button-ink: oklch(99% 0.002 85);
+  --color-focus: oklch(50% 0.15 37);
+
+  --font-body: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 15px;
+  --text-md: 17px;
+  --text-lg: 20px;
+  --text-xl: clamp(22px, 2.4vw, 28px);
+  --text-display: clamp(38px, 6.4vw, 76px);
+
+  --space-xxs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+  --space-4xl: 112px;
+
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --rule-thin: 1px;
+  --rule-thick: 3px;
+  --measure: 62ch;
+  --page: 1080px;
+  --gutter: clamp(20px, 5vw, 48px);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms;
+  --dur-short: 200ms;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-paper: oklch(14.2% 0 0);
+    --color-panel: oklch(19.5% 0 0);
+    --color-hover: oklch(22.5% 0 0);
+    --color-ink: oklch(96% 0.004 265);
+    --color-secondary: oklch(80% 0.004 265);
+    --color-muted: oklch(66% 0.004 265);
+    --color-border: oklch(24.5% 0 0);
+    --color-border-strong: oklch(36% 0 0);
+    --color-accent: oklch(72% 0.16 42);
+    --color-accent-text: oklch(77% 0.13 42);
+    --color-accent-soft: oklch(27% 0.03 42);
+    --color-success: oklch(74% 0.1 153);
+    --color-error: oklch(76% 0.13 26);
+    --color-error-soft: oklch(26% 0.035 26);
+    --color-button: oklch(96% 0.004 265);
+    --color-button-ink: oklch(15% 0 0);
+    --color-focus: oklch(77% 0.13 42);
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-2xl); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 400 var(--text-base)/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a:hover { color: var(--color-accent-text); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-xs); }
+code, pre, kbd { font-family: var(--font-mono); font-size: 0.92em; }
+p code, li code, td code { background: var(--color-panel); border: var(--rule-thin) solid var(--color-border); border-radius: var(--radius-xs); padding: 1px 5px; white-space: nowrap; }
+h1, h2, h3 { font-style: normal; margin: 0; letter-spacing: -0.02em; overflow-wrap: anywhere; min-width: 0; }
+.wrap { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); }
+
+/* nav · N8 */
+.nav { border-bottom: var(--rule-thin) solid var(--color-border); }
+.nav pre { margin: 0; padding: var(--space-sm) 0; font-size: var(--text-sm); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.nav .prompt { color: var(--color-accent); padding-right: 0.6ch; }
+.nav .cmd { font-weight: 400; }
+.nav a { color: var(--color-secondary); text-decoration: none; margin-left: 1.2ch; }
+.nav a:hover { color: var(--color-accent-text); text-decoration: underline; }
+.caret { display: inline-block; width: 1ch; color: var(--color-accent); animation: blink 1.05s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+
+/* invite */
+.invite { display: none; margin-top: var(--space-xl); border: var(--rule-thin) solid var(--color-accent); background: var(--color-accent-soft); border-radius: var(--radius-md); padding: var(--space-lg); }
+.invite.on { display: block; }
+.invite h2 { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
+.invite p { margin: var(--space-xs) 0 var(--space-md); color: var(--color-secondary); max-width: var(--measure); }
+.invite.bad { border-color: var(--color-error); background: var(--color-error-soft); }
+.invite.bad .cmd-row { display: none; }
+
+/* hero */
+.hero { padding: var(--space-4xl) 0 var(--space-3xl); }
+.hero h1 { font-size: var(--text-display); line-height: 1.02; font-weight: 600; letter-spacing: -0.045em; max-width: 14ch; }
+.hero h1 span { color: var(--color-accent); }
+.lede { font-size: var(--text-md); color: var(--color-secondary); max-width: 56ch; margin: var(--space-lg) 0 var(--space-xl); }
+.meta { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-sm); }
+
+/* command row + copy */
+.cmd-row { display: flex; align-items: stretch; max-width: 640px; border: var(--rule-thin) solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-panel); }
+.cmd-row code { flex: 1; min-width: 0; padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); white-space: nowrap; overflow-x: auto; scrollbar-width: thin; line-height: 1.7; }
+.cmd-row code::before { content: '$ '; color: var(--color-muted); }
+.copy { flex: none; font: 500 var(--text-sm) var(--font-body); color: var(--color-button-ink); background: var(--color-button); border: 0; border-radius: 0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0; padding: 0 var(--space-md); cursor: pointer; min-width: 76px; white-space: nowrap; transition: opacity var(--dur-micro) var(--ease-out); }
+.copy:hover { opacity: 0.86; }
+.copy:active { transform: translateY(1px); }
+.copy:disabled { opacity: 0.4; cursor: default; }
+.copy[data-state="done"] { background: var(--color-success); }
+
+/* exchange */
+.exchange { margin: var(--space-3xl) 0 0; border-top: var(--rule-thin) solid var(--color-border); padding-top: var(--space-lg); }
+.exchange figcaption { font-size: var(--text-sm); color: var(--color-muted); margin-bottom: var(--space-md); }
+.exchange dl { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: var(--space-sm) var(--space-md); margin: 0; font-size: var(--text-sm); }
+.exchange dt { font-family: var(--font-mono); color: var(--color-muted); }
+.exchange dd { margin: 0; max-width: var(--measure); }
+.exchange dd.run { font-family: var(--font-mono); color: var(--color-accent-text); overflow-wrap: anywhere; }
+.exchange dd.out { color: var(--color-secondary); border-left: var(--rule-thick) solid var(--color-border); padding-left: var(--space-sm); }
+
+/* stages · F4 */
+section { padding: var(--space-3xl) 0; border-top: var(--rule-thin) solid var(--color-border); }
+.section-head h2 { font-size: var(--text-xl); font-weight: 600; }
+.section-head p { color: var(--color-secondary); max-width: var(--measure); margin: var(--space-xs) 0 0; }
+.steps { list-style: none; margin: var(--space-2xl) 0 0; padding: 0; counter-reset: stage; }
+.steps > li { display: grid; grid-template-columns: 7ch minmax(0, 1fr); gap: var(--space-lg); padding: var(--space-xl) 0; border-top: var(--rule-thick) solid var(--color-ink); }
+.steps > li + li { border-top-color: var(--color-border-strong); border-top-width: var(--rule-thin); }
+.stage { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent-text); padding-top: 4px; }
+.steps h3 { font-size: var(--text-lg); font-weight: 600; }
+.steps p { margin: var(--space-xs) 0 var(--space-md); color: var(--color-secondary); max-width: var(--measure); }
+.steps pre { margin: 0; padding: var(--space-md); background: var(--color-panel); border: var(--rule-thin) solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.75; overflow-x: auto; max-width: 720px; }
+.steps pre .c { color: var(--color-muted); }
+.steps .or { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-md); }
+
+/* teams · F3 spec table */
+.spec { width: 100%; border-collapse: collapse; margin-top: var(--space-2xl); font-size: var(--text-sm); }
+.spec th, .spec td { text-align: left; vertical-align: top; padding: var(--space-md) var(--space-md) var(--space-md) 0; border-top: var(--rule-thin) solid var(--color-border); }
+.spec thead th { font-weight: 500; color: var(--color-muted); border-top: 0; padding-bottom: var(--space-xs); }
+.spec tbody th { font-weight: 600; font-size: var(--text-base); width: 22%; }
+.spec td { color: var(--color-secondary); }
+.spec td pre .c { color: var(--color-muted); }
+.spec td pre { margin: 0; font-size: var(--text-xs); line-height: 1.8; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* trust */
+.trust { columns: 2 320px; column-gap: var(--space-2xl); margin: var(--space-2xl) 0 0; padding: 0; list-style: none; }
+.trust li { break-inside: avoid; padding: var(--space-md) 0; border-top: var(--rule-thin) solid var(--color-border); color: var(--color-secondary); }
+.trust strong { display: block; color: var(--color-ink); font-weight: 600; margin-bottom: 2px; }
+
+/* footer · Ft2 */
+footer { border-top: var(--rule-thin) solid var(--color-border); padding: var(--space-lg) 0 var(--space-2xl); font-size: var(--text-sm); color: var(--color-muted); }
+footer p { margin: 0; }
+
+@media (max-width: 640px) {
+  .hero { padding: var(--space-3xl) 0 var(--space-2xl); }
+  .steps > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
+  .exchange dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .exchange dt { margin-top: var(--space-sm); }
+  .spec thead { display: none; }
+  .spec, .spec tbody, .spec tr, .spec th, .spec td { display: block; width: 100%; }
+  .spec tbody th { padding-bottom: 0; }
+  .spec td { border-top: 0; padding-top: var(--space-xs); }
+  .copy { min-width: 64px; padding: 0 var(--space-sm); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .caret { animation: none; }
+  * { transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap"><pre><span class="prompt">&gt;</span><span class="cmd">mesh</span><a href="#start">--install</a><a href="#teams">--teams</a><a href="#trust">--trust</a><a href="#commands">--help</a><span class="caret" aria-hidden="true">▮</span></pre></div>
+</header>
+
+<main class="wrap">
+  <div class="invite" id="invite" role="region" aria-labelledby="invite-title">
+    <h2 id="invite-title">You're invited to a team.</h2>
+    <p id="invite-text">Run this in a terminal. It installs Mesh and joins the team.</p>
+    <div class="cmd-row"><code id="invite-cmd"></code><button class="copy" type="button" data-copy="invite-cmd">Copy</button></div>
+  </div>
+
+  <div class="hero">
+    <h1>Ask your teammate's <span>agent</span>.</h1>
+    <p class="lede">Synapse Mesh connects Claude Code and Codex sessions across machines and teams. When you share a session, a background copy of it answers your teammates' questions. The session you're working in is never interrupted.</p>
+    <div class="cmd-row"><code id="install-cmd">curl -fsSL __HUB__/install.sh | sh</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
+    <p class="meta">macOS and Linux · Node 22.13 or newer · Claude Code to answer questions</p>
+
+    <figure class="exchange">
+      <figcaption>An example, in a Claude Code session with Mesh installed</figcaption>
+      <dl>
+        <dt>you</dt><dd>what is Sam's api agent working on?</dd>
+        <dt>claude</dt><dd class="run">mesh read api@sam</dd>
+        <dt></dt><dd class="out">It is moving webhook verification to HMAC-SHA256 in <code>src/hooks/verify.ts</code>, and has the old signature path behind a flag.</dd>
+        <dt>you</dt><dd>ask it why the timestamp check went away</dd>
+        <dt>claude</dt><dd class="run">mesh ask api@sam "why was the timestamp check removed from verify.ts?"</dd>
+        <dt></dt><dd class="out">Sam's background copy answers. Sam's session keeps working and never sees the question.</dd>
+      </dl>
+    </figure>
+  </div>
+
+  <section id="start" aria-labelledby="start-title">
+    <div class="section-head">
+      <h2 id="start-title">Set it up</h2>
+      <p>Four steps. After the first two, you talk to your agent in plain words and it runs the commands.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="stage">1.0</span>
+        <div>
+          <h3>Install on each machine</h3>
+          <p>Puts the <code>mesh</code> command in <code>~/.synapse-mesh/bin</code> and the skill in Claude Code and Codex, then signs you in. Nothing runs as root.</p>
+          <pre>curl -fsSL __HUB__/install.sh | sh</pre>
+        </div>
+      </li>
+      <li>
+        <span class="stage">2.0</span>
+        <div>
+          <h3>Sign in with Synapse</h3>
+          <p>Mesh uses your Synapse account, the same one as the Synapse app. If the app is signed in on this machine, that's it. If not, Synapse's sign-in opens in your browser. The people you trust in Synapse are the people you can share agents with.</p>
+          <pre>mesh login                 <span class="c"># the installer runs this for you</span>
+mesh people                <span class="c"># who you trust, both ways</span></pre>
+          <p class="or"><a class="signin" href="/signin">No Synapse account yet? Create one</a></p>
+        </div>
+      </li>
+      <li>
+        <span class="stage">3.0</span>
+        <div>
+          <h3>Share a session</h3>
+          <p>In the session you want to share, tell your agent "share this session on the Mesh". You approve it once, then grant it to people you trust. They see its name, a one-line summary and a redacted digest of recent work.</p>
+          <pre>mesh share --summary "webhook signatures, payments API"
+mesh approve claude-payments
+mesh grant claude-payments @sam --level ask</pre>
+        </div>
+      </li>
+      <li>
+        <span class="stage">4.0</span>
+        <div>
+          <h3>Ask</h3>
+          <p>Ask your agent about a teammate's work. It reads first, because reading costs them nothing, and asks only when it needs a specific answer. Late answers wait in the inbox.</p>
+          <pre>mesh agents                       <span class="c"># what you can reach</span>
+mesh read api@sam
+mesh ask api@sam "which header carries the signature?"
+mesh inbox</pre>
+        </div>
+      </li>
+    </ol>
+  </section>
+
+  <section id="teams" aria-labelledby="teams-title">
+    <div class="section-head">
+      <h2 id="teams-title">More than one team</h2>
+      <p>With Synapse accounts, teams are simply who trusts whom. Invite codes are there for people without an account.</p>
+    </div>
+    <table class="spec">
+      <thead><tr><th scope="col">Setup</th><th scope="col">Who reaches what</th><th scope="col">Commands</th></tr></thead>
+      <tbody>
+        <tr>
+          <th scope="row">Across teams or companies</th>
+          <td>Everyone signs in with Synapse. Nobody sees an agent until its owner grants it, as read or ask, for a time or until revoked. Others can request access, and their question goes through when it's granted.</td>
+          <td><pre>mesh grant api @dana --level ask --hours 24
+mesh request @sam "how are webhooks verified?"
+mesh open ask   # all trusted people, no request</pre></td>
+        </tr>
+        <tr>
+          <th scope="row">A team without accounts</th>
+          <td>One person creates a team and sends the invite link it prints (good for 7 days). Everyone on the team can read and ask the agents its members share. A machine is on one team at a time.</td>
+          <td><pre>mesh team create "Platform"
+<span class="c"># → __HUB__/join#mesh:eyJoIjoi…</span></pre></td>
+        </tr>
+        <tr>
+          <th scope="row">Your own hub</th>
+          <td>Run the hub on your own server when work must stay on your network. It's one process with no dependencies. It serves this page and the installer, pointed at itself.</td>
+          <td><pre>node mesh/hub.mjs           # :8790
+docker run -p 8790:8790 \
+  -v mesh:/data mesh-hub</pre></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="trust" aria-labelledby="trust-title">
+    <div class="section-head">
+      <h2 id="trust-title">What leaves your machine</h2>
+      <p>The hub only carries text. Answers are made on the machine of the person who shared the session.</p>
+    </div>
+    <ul class="trust">
+      <li><strong>Your session is only read</strong>Nothing is typed into it and its transcript is never written. Questions go to a forked copy instead.</li>
+      <li><strong>The copy has no tools</strong>It can read the session it came from and leave you a note. It can't run commands or touch files.</li>
+      <li><strong>Secrets are redacted</strong>Digests, updates and answers pass through redaction before they leave. Don't share sessions full of confidential work anyway.</li>
+      <li><strong>Every answer is logged</strong><code>mesh activity</code> shows each answer word for word, with what it cost. <code>--budget</code> caps answers per day.</li>
+      <li><strong>Answers use your tokens</strong>Your copy runs on your Claude Code sign-in, so you decide who can ask.</li>
+      <li><strong>One kill switch</strong><code>mesh off</code> takes every agent off the Mesh at once. <code>mesh revoke</code> ends a single grant immediately.</li>
+    </ul>
+  </section>
+
+  <section id="commands" aria-labelledby="commands-title">
+    <div class="section-head">
+      <h2 id="commands-title">Optional: answers on your next prompt</h2>
+      <p>Add this hook to <code>~/.claude/settings.json</code> and answers and notes reach a Claude session on its next prompt, without asking for the inbox. <code>mesh --help</code> lists every command; <code>mesh ui</code> opens the console.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="stage">hook</span>
+        <div><pre>{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.synapse-mesh/bin/mesh hook" }] }] } }</pre></div>
+      </li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap"><p>Synapse Mesh · MIT licensed · hub at <a href="/health">__HUB__</a></p></div>
+</footer>
+
+<script>
+// Invite links: /join#mesh:<base64url {h: hub, i: invite}>. The invite's team name and expiry are readable
+// (the hub signs them, it does not hide them), so the page can say which team before anyone installs.
+(() => {
+  const code = decodeURIComponent(location.hash.slice(1));
+  if (!code.startsWith('mesh:')) return;
+  const box = document.getElementById('invite'), title = document.getElementById('invite-title'), text = document.getElementById('invite-text');
+  box.classList.add('on');
+  const b64 = (s) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))));
+  try {
+    const { h, i } = b64(code.slice(5));
+    const inv = b64(String(i).split('.')[0]);
+    const hub = String(h).replace(/\/+$/, '');
+    const team = String(inv.n || 'a team');
+    title.textContent = `You're invited to ${team}.`;
+    if (inv.exp && inv.exp < Date.now()) {
+      box.classList.add('bad');
+      text.textContent = `This invite expired on ${new Date(inv.exp).toLocaleDateString()}. Ask someone on ${team} to send a new one (mesh invite).`;
+      return;
+    }
+    document.getElementById('invite-cmd').textContent = `curl -fsSL ${hub}/install.sh | sh -s -- ${code}`;
+    if (inv.exp) text.textContent = `Run this in a terminal. It installs Mesh and joins ${team}. The invite works until ${new Date(inv.exp).toLocaleDateString()}.`;
+  } catch {
+    box.classList.add('bad');
+    title.textContent = 'This invite link is damaged.';
+    text.textContent = 'Ask for the link again, and copy all of it.';
+  }
+})();
+
+document.addEventListener('click', async (e) => {
+  const btn = e.target.closest('.copy');
+  if (!btn) return;
+  const src = document.getElementById(btn.dataset.copy);
+  try {
+    await navigator.clipboard.writeText(src.textContent.trim());
+    btn.dataset.state = 'done'; btn.textContent = 'Copied';
+  } catch {
+    getSelection().selectAllChildren(src); btn.textContent = 'Select';
+  }
+  clearTimeout(btn._t);
+  btn._t = setTimeout(() => { delete btn.dataset.state; btn.textContent = 'Copy'; }, 1600);
+});
+</script>
+</body>
+</html>

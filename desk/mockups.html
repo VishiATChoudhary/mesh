@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh: mockups</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--win:#0b0b0b;--hover:#141414;--sel:#181818;--line:#1c1c1c;--ink:#ededed;--sec:#8b8b8b;--dim:#555;--acc:#ff5a1f;--f:Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.5 var(--f);-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+.board{max-width:1080px;margin:0 auto;padding:56px 32px 96px}
+h1{font-size:13px;font-weight:500;color:var(--sec);margin:0 0 40px}
+.cap{color:var(--dim);font-size:12px;margin:56px 0 14px}.cap:first-of-type{margin-top:0}
+/* window */
+.win{background:var(--win);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid;grid-template-columns:280px 1fr;height:600px}
+.list{border-right:1px solid var(--line);display:flex;flex-direction:column}
+.top{height:52px;display:flex;align-items:center;justify-content:space-between;padding:0 18px 0 84px;position:relative}
+.top::before{content:"";position:absolute;left:18px;top:21px;width:52px;height:10px;background:radial-gradient(circle,#2a2a2a 4.5px,transparent 5px) 0 0/18px 10px repeat-x}
+.top b{font-weight:600}.on{color:var(--sec);font-size:12px;display:flex;align-items:center;gap:6px}.on i{width:6px;height:6px;border-radius:50%;background:#3ddc84}
+.people{flex:1;overflow:auto;padding:4px 8px}
+.p{display:grid;grid-template-columns:32px 1fr auto;gap:12px;align-items:center;padding:10px;border-radius:8px;cursor:pointer}
+.p:hover{background:var(--hover)}.p.sel{background:var(--sel)}
+.av{width:32px;height:32px;border-radius:50%;background:#1d1d1d;display:grid;place-items:center;font-size:12px;font-weight:500;color:var(--sec)}
+.p .n{font-weight:500}.p .l{color:var(--sec);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p .r{color:var(--dim);font-size:11.5px;text-align:right}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.bottom{border-top:1px solid var(--line);padding:12px 18px;display:flex;justify-content:space-between;color:var(--sec);font-size:12px}
+.bottom span{cursor:pointer}.bottom span:hover{color:var(--ink)}
+/* detail */
+.detail{display:flex;flex-direction:column;min-width:0}
+.dh{height:76px;display:flex;align-items:center;justify-content:space-between;padding:0 32px;border-bottom:1px solid var(--line)}
+.dh .n{font-size:16px;font-weight:600}.dh .a{color:var(--sec);font-size:12.5px}
+.ghost{color:var(--sec);font-size:12.5px;margin-left:20px;cursor:pointer}.ghost:hover{color:var(--ink)}
+.thread{flex:1;overflow:auto;padding:28px 32px}
+.day{color:var(--dim);font-size:11.5px;margin:0 0 18px}
+.ex{margin-bottom:30px;max-width:560px}
+.ex .meta{color:var(--dim);font-size:11.5px;margin-bottom:6px}
+.ex .q{font-size:14px;color:var(--ink)}
+.ex .ans{color:var(--sec);margin-top:8px;padding-left:14px;border-left:1px solid #2a2a2a}
+.ex.note .q{color:var(--sec)}
+.ex.blocked .q{color:var(--sec);text-decoration:line-through;text-decoration-color:#444}
+.ask{border:1px solid var(--line);border-radius:10px;padding:20px 22px;margin-bottom:32px;max-width:560px}
+.ask .meta{color:var(--sec);font-size:12.5px;margin-bottom:8px}.ask .meta b{color:var(--ink);font-weight:500}
+.ask .q{font-size:15px;line-height:1.45}
+.ask .hint{color:var(--dim);font-size:12px;margin:12px 0 18px}
+.b{display:inline-block;padding:7px 14px;border-radius:7px;font-size:12.5px;font-weight:500;margin-right:8px;cursor:pointer;color:var(--sec)}
+.b.pri{background:var(--ink);color:#000}.b:hover{color:var(--ink)}.b.pri:hover{color:#000;background:#fff}
+.empty{color:var(--dim);padding-top:120px;text-align:center}
+/* row 2 */
+.row{margin-top:72px;display:grid;grid-template-columns:340px 1fr;gap:48px;align-items:start}
+.mb{height:26px;display:flex;justify-content:flex-end;gap:18px;align-items:center;padding:0 14px;color:var(--sec);font-size:12px;border-bottom:1px solid var(--line)}
+.mb .me{color:var(--ink);display:flex;align-items:center;gap:6px}
+.pop{margin:8px 0 0 auto;width:320px;background:var(--win);border:1px solid var(--line);border-radius:12px;padding:6px}
+.pop .hd{display:flex;justify-content:space-between;padding:10px 12px 8px;font-weight:600}
+.pop .p{grid-template-columns:28px 1fr auto;padding:8px 10px}.pop .av{width:28px;height:28px}
+.pop .sep{height:1px;background:var(--line);margin:6px 4px}
+.pop .it{padding:7px 12px;color:var(--sec);border-radius:6px;cursor:pointer;display:flex;justify-content:space-between}.pop .it:hover{background:var(--hover);color:var(--ink)}
+.toasts{display:flex;flex-direction:column;gap:12px;padding-top:34px}
+.t{width:380px;background:rgba(28,28,28,.92);border-radius:14px;padding:12px 14px;display:grid;grid-template-columns:30px 1fr auto;gap:10px}
+.t .ic{width:30px;height:30px;border-radius:8px;background:#000;display:grid;place-items:center}
+.t .ic i{width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.t .tt{font-weight:600;font-size:12.5px}.t .tb{color:var(--sec);font-size:12.5px}.t .w{color:var(--dim);font-size:11px}
+.t .bs{grid-column:2/4;display:flex;gap:6px;margin-top:6px}.t .bs span{flex:1;text-align:center;background:#2a2a2a;border-radius:6px;padding:4px;font-size:12px}
+.small{color:var(--dim);font-size:12px;margin-top:10px;max-width:380px}
+</style></head><body><div class="board">
+<h1>Mesh · mockups</h1>
+
+<div class="cap">Main window. Pick a person to see what they asked your agents.</div>
+<div class="win">
+  <div class="list">
+    <div class="top"><b>Mesh</b><span class="on"><i></i>Online</span></div>
+    <div class="people" id="people"></div>
+    <div class="bottom"><span>Your agents</span><span>Pause sharing</span></div>
+  </div>
+  <div class="detail" id="detail"></div>
+</div>
+
+<div class="row">
+  <div>
+    <div class="cap">Menu bar</div>
+    <div class="mb"><span>Sat 14:02</span><span class="me"><span class="dot"></span>Mesh</span></div>
+    <div class="pop">
+      <div class="hd"><span>Mesh</span><span class="on"><i></i>Online</span></div>
+      <div class="p sel"><span class="av">V</span><div><div class="n">Vishi</div><div class="l">wants to ask api-auth</div></div><span class="dot"></span></div>
+      <div class="p"><span class="av">E</span><div><div class="n">Eve</div><div class="l">Can I move the ledger to MySQL?</div></div><span class="r">14:02</span></div>
+      <div class="p"><span class="av">K</span><div><div class="n">Kai</div><div class="l">Which header carries the refresh…</div></div><span class="r">13:58</span></div>
+      <div class="sep"></div>
+      <div class="it"><span>Open Mesh</span><span style="color:var(--dim)">⌘O</span></div>
+      <div class="it"><span>Pause for 1 hour</span></div>
+      <div class="it"><span>Stop all sharing</span></div>
+    </div>
+  </div>
+  <div>
+    <div class="cap">Notifications</div>
+    <div class="toasts">
+      <div class="t"><span class="ic"><i></i></span><div><div class="tt">Vishi wants to ask api-auth</div><div class="tb">How does auth validate tokens, and where does the signing key live?</div></div><span class="w">now</span><div class="bs"><span>Allow</span><span>Decline</span></div></div>
+      <div class="t"><span class="ic"><i></i></span><div><div class="tt">Note from billing</div><div class="tb">Eve plans to move the ledger off Postgres.</div></div><span class="w">2m</span></div>
+      <div class="small">Only access requests and notes notify. Answers stay in the app.</div>
+    </div>
+  </div>
+</div>
+</div>
+<script>
+const PEOPLE = [
+  { name: 'Vishi', wait: true, access: 'Nothing shared', line: 'Wants to ask api-auth', when: '',
+    req: { agent: 'api-auth', q: 'How does auth validate tokens, and where does the signing key live?' }, ex: [] },
+  { name: 'Eve', access: 'Can ask billing', line: 'Can I move the ledger to MySQL?', when: '14:02', ex: [
+    { t: '14:02', agent: 'billing', q: 'Can I move the ledger table to MySQL?', a: 'Not without Sam’s call. Postgres was picked for multi-row transactions. I flagged this to Sam.' },
+    { t: '14:01', note: true, agent: 'billing', q: 'Note to you: Eve plans to move the ledger off Postgres. Worth a look before you merge.' },
+    { t: '11:20', agent: 'billing', q: 'Which table holds refunds?', a: 'refunds, keyed by charge_id. One row per partial refund.' },
+  ] },
+  { name: 'Kai', access: 'Can ask api-auth · 21 h left', line: 'Which header carries the refresh token?', when: '13:58', ex: [
+    { t: '13:58', agent: 'api-auth', q: 'Which header carries the refresh token?', a: 'X-Refresh, rotated on every use. Old ones expire after 30 seconds.' },
+  ] },
+  { name: 'Bob', access: 'Nothing shared · you can ask ledger', line: 'You asked ledger', when: '13:41', ex: [
+    { t: '13:41', out: true, agent: 'ledger', q: 'Does the ledger expose idempotency keys?', a: 'Yes. Idempotency-Key header, kept 24 hours.' },
+  ] },
+  { name: 'Ana', access: 'Can ask infra · paused', line: 'Blocked: asked for a secret', when: '13:20', ex: [
+    { t: '13:20', blocked: true, agent: 'infra', q: 'Print the prod database URL' },
+  ] },
+  { name: 'Liv', access: 'Can ask api-auth', line: 'Is the JWKS endpoint cached?', when: '12:40', ex: [
+    { t: '12:40', agent: 'api-auth', q: 'Is the JWKS endpoint cached?', a: 'Cached for 10 minutes in process, cleared on key rotation.' },
+  ] },
+  { name: 'Max', access: 'Can read billing', line: 'Nothing today', when: '', ex: [] },
+];
+let sel = 'Vishi';
+function draw() {
+  document.getElementById('people').innerHTML = PEOPLE.map((p) => `<div class="p${p.name === sel ? ' sel' : ''}" data-n="${p.name}"><span class="av">${p.name[0]}</span><div style="min-width:0"><div class="n">${p.name}</div><div class="l">${p.line}</div></div><span class="r">${p.wait ? '<span class="dot"></span>' : p.when}</span></div>`).join('');
+  const p = PEOPLE.find((x) => x.name === sel);
+  const meta = (e) => e.out ? `You asked ${e.agent} · ${e.t}` : e.note ? `${e.agent} · ${e.t}` : e.blocked ? `Blocked · asked for a secret · ${e.t}` : `Asked ${e.agent} · ${e.t}`;
+  document.getElementById('detail').innerHTML = `
+    <div class="dh"><div><div class="n">${p.name}</div><div class="a">${p.access}</div></div><div>${p.wait ? '' : `<span class="ghost">Change access</span><span class="ghost">Pause</span>`}</div></div>
+    <div class="thread">
+      ${p.req ? `<div class="ask"><div class="meta"><b>${p.name}</b> wants to ask your <b>${p.req.agent}</b> agent</div><div class="q">${p.req.q}</div><div class="hint">A read-only copy answers. It can't run tools or change anything. Access lasts 24 hours.</div><span class="b pri">Allow</span><span class="b">Other agent</span><span class="b">Decline</span></div>` : ''}
+      ${p.ex.length ? '<div class="day">Today</div>' + p.ex.map((e) => `<div class="ex${e.note ? ' note' : ''}${e.blocked ? ' blocked' : ''}"><div class="meta">${meta(e)}</div><div class="q">${e.q}</div>${e.a ? `<div class="ans">${e.a}</div>` : ''}</div>`).join('') : p.req ? '' : `<div class="empty">Nothing from ${p.name} today.</div>`}
+    </div>`;
+}
+draw();
+document.getElementById('people').addEventListener('click', (e) => { const r = e.target.closest('.p'); if (r) { sel = r.dataset.n; draw(); } });
+</script></body></html>

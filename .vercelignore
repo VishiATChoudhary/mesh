@@ -1,0 +1,6 @@
+test
+bench
+desk
+node_modules
+*.db
+*.db-*
