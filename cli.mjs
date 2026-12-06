@@ -6,7 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
-import { currentSession, locate } from './transcript.mjs';
+import { detectSession, parentAgent, locate, KINDS } from './transcript.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the hub this copy was installed from (install.sh writes it), else a local one
@@ -72,11 +72,24 @@ function flags(argv) {
 }
 
 const defaultName = () => (os.userInfo().username || 'someone').toLowerCase();
+// The agent session this command runs in (Claude Code, Codex CLI or app, OpenCode, Gemini CLI, Antigravity,
+// Cursor's agent; T3 and other apps run Claude or Codex underneath), found once per command.
+let detected;
 const me = (f = {}) => {
-  if (f.session) return { kind: f.kind || 'claude', sessionId: f.session };
-  const s = currentSession();
-  if (!s) throw new Error('Cannot tell which agent session this is. Run it from your agent, or pass --session <id> [--kind claude|codex].');
-  return s;
+  if (f.session) {
+    const kind = KINDS.includes(f.kind) ? f.kind : 'claude';
+    return { kind, sessionId: String(f.session), transcript: locate(kind, String(f.session)) };
+  }
+  if (detected === undefined) detected = detectSession();
+  if (!detected) throw new Error(`Cannot tell which agent session this is. Run it from your agent, or pass --session <id> --kind ${KINDS.join('|')}.`);
+  return detected;
+};
+// Who is asking, for the inbox where late answers land: the agent session when there is one, otherwise the tool
+// and folder this runs in (a terminal, an agent Mesh cannot read), so `mesh inbox` from the same folder finds them.
+const caller = (f = {}) => {
+  try { const s = me(f); return { key: s.sessionId, session: s, from: shares().find((x) => x.local === s.sessionId)?.name || `${s.kind}-${path.basename(process.cwd())}` }; } catch {}
+  const tool = parentAgent()?.kind || String(process.env.TERM_PROGRAM || 'shell').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'shell';
+  return { key: `${tool}:${process.cwd()}`, session: null, from: `${tool}-${path.basename(process.cwd())}` };
 };
 const need = () => { const c = config(); if (!c?.token) throw new Error(NOT_CONNECTED); return c; };
 const where = (c) => `"${c.team.name}"`;
@@ -142,13 +155,13 @@ const COMMANDS = {
     const r = await call('join', { invite, name: f.as || defaultName() }, { hub });
     saveMembership(hub, r);
     ensureDaemon();
-    return `Joined "${r.team.name}" as @${r.member.name}.\n\nNext, in a Claude Code or Codex session: "share this session on the Mesh". ${ACCESS_HINT}`;
+    return `Joined "${r.team.name}" as @${r.member.name}.\n\nNext, in any agent (Claude Code, Codex, OpenCode, Gemini, Antigravity, ...): "share this session on the Mesh". ${ACCESS_HINT}`;
   },
 
   async share({ f }) {
     need();
     const s = me(f);
-    const transcript = f.transcript || locate(s.kind, s.sessionId);
+    const transcript = f.transcript || s.transcript || locate(s.kind, s.sessionId);
     if (!transcript) throw new Error(`Cannot find the transcript of ${s.kind} session ${s.sessionId}.`);
     const cwd = process.cwd();
     const name = String(f.name || `${s.kind}-${path.basename(cwd)}`).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
@@ -204,11 +217,9 @@ const COMMANDS = {
     const [agent, ...rest] = pos;
     const question = rest.join(' ').trim();
     if (!agent || !question) throw new Error('usage: mesh ask <agent> <question>');
-    let s = null;
-    try { s = me(f); } catch {}
-    const from = shares().find((x) => x.local === s?.sessionId)?.name || (s ? `${s.kind}-${path.basename(process.cwd())}` : 'cli');
-    const r = await call('ask', { agent, question, from, conv: f.conv });
-    if (s) update(FILES.pending, {}, (p) => { p[r.id] = { session: s.sessionId, agent: r.agent, question: question.slice(0, 300), at: Date.now() }; });
+    const who = caller(f);
+    const r = await call('ask', { agent, question, from: who.from, conv: f.conv });
+    update(FILES.pending, {}, (p) => { p[r.id] = { session: who.key, agent: r.agent, question: question.slice(0, 300), at: Date.now() }; });
     ensureDaemon(); // files the answer into this session's inbox if it comes late
     const wait = f['no-wait'] ? 0 : Math.min(Number(f.wait) || 90, 600) * 1000;
     const until = Date.now() + wait;
@@ -221,7 +232,7 @@ const COMMANDS = {
   },
 
   async inbox({ f }) {
-    const items = inboxTake(me(f).sessionId, { peek: !!f.peek });
+    const items = inboxTake(caller(f).key, { peek: !!f.peek });
     return items.length ? showInbox(items) : 'Nothing new.';
   },
 
@@ -258,19 +269,36 @@ const COMMANDS = {
 
   async daemon() { const d = await import('./daemon.mjs'); await d.main(); return ''; },
 
+  // The skill goes to ~/.agents/skills (read by Codex CLI and app, OpenCode, Gemini CLI, Antigravity, Cursor and
+  // others) and ~/.claude/skills (Claude Code; T3 and similar apps run Claude Code or Codex underneath). Copies an
+  // earlier Mesh put in a tool's own skills folder are refreshed, never added, so no agent sees the skill twice.
   async 'install-skill'() {
     const src = path.join(HERE, 'skill', 'SKILL.md');
     const bin = path.join(HOME, 'bin');
     fs.mkdirSync(bin, { recursive: true });
     const shim = path.join(bin, 'mesh');
     fs.writeFileSync(shim, `#!/bin/sh\nexec "${process.execPath}" "${path.join(HERE, 'cli.mjs')}" "$@"\n`, { mode: 0o755 });
-    const out = [];
-    for (const dir of [path.join(os.homedir(), '.claude', 'skills', 'mesh'), path.join(os.homedir(), '.codex', 'skills', 'mesh')]) {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.writeFileSync(path.join(dir, 'SKILL.md'), fs.readFileSync(src, 'utf8').replaceAll('$MESH_BIN', shim));
-      out.push(dir);
+    const home = os.homedir(), text = fs.readFileSync(src, 'utf8').replaceAll('$MESH_BIN', shim), out = [];
+    const put = (dir) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'SKILL.md'), text); out.push(dir); };
+    put(path.join(home, '.agents', 'skills', 'mesh'));
+    put(path.join(home, '.claude', 'skills', 'mesh'));
+    for (const d of ['.codex/skills', '.config/opencode/skills', '.config/opencode/skill', '.gemini/skills', '.gemini/antigravity/skills', '.cursor/skills', '.copilot/skills', '.factory/skills']) {
+      const dir = path.join(home, d, 'mesh');
+      if (fs.existsSync(path.join(dir, 'SKILL.md'))) put(dir);
     }
-    return `Installed the mesh skill:\n${out.map((d) => `  ${d}`).join('\n')}\nCLI: ${shim}`;
+    // Codex (CLI, app, T3) runs commands with the network off; this rule lets the asking side of mesh through.
+    // Owner decisions (grant, open, accept, approve, remove, revoke) still ask for approval in Codex.
+    const notes = [];
+    if (fs.existsSync(path.join(home, '.codex'))) {
+      const rules = path.join(home, '.codex', 'rules');
+      fs.mkdirSync(rules, { recursive: true });
+      const subs = ['ask', 'agents', 'read', 'request', 'requests', 'inbox', 'share', 'unshare', 'people', 'status', 'activity', 'help'];
+      const heads = [...new Set([shim, 'mesh', '~/.mesh/bin/mesh'])];
+      const lines = heads.flatMap((h) => subs.map((c) => `prefix_rule(pattern=[${JSON.stringify(h)}, ${JSON.stringify(c)}], decision="allow")`));
+      fs.writeFileSync(path.join(rules, 'mesh.rules'), `# Written by Mesh (mesh install-skill): lets agents reach the Mesh hub from Codex's sandbox.\n${lines.join('\n')}\n`);
+      notes.push(`Codex: ${path.join(rules, 'mesh.rules')} lets mesh reach the hub from Codex's sandbox.`);
+    }
+    return `Installed the mesh skill:\n${out.map((d) => `  ${d}`).join('\n')}\nCLI: ${shim}${notes.length ? `\n${notes.join('\n')}` : ''}`;
   },
 };
 Object.assign(COMMANDS, {
@@ -370,15 +398,13 @@ Object.assign(COMMANDS, {
     const [who, ...rest] = pos;
     const about = rest.join(' ').trim();
     if (!who || !about) throw new Error('usage: mesh request <@person> <what you need> [--agent NAME] [--level ask|read]');
-    let s = null;
-    try { s = me(f); } catch {}
+    const asker = caller(f), s = asker.session;
     const level = f.level === 'read' ? 'read' : 'ask';
     const agent = typeof f.agent === 'string' ? f.agent.replace(/@.*$/, '') : null;
     const { request: r } = await call('request', { to: who, about, level, ...(agent ? { agent } : {}) });
-    const from = shares().find((x) => x.local === s?.sessionId)?.name || (s ? `${s.kind}-${path.basename(process.cwd())}` : 'cli');
-    if (s) update(FILES.requests, {}, (q) => { q[r.id] = { session: s.sessionId, from, at: Date.now() }; });
+    update(FILES.requests, {}, (q) => { q[r.id] = { session: asker.key, from: asker.from, at: Date.now() }; });
     ensureDaemon();
-    return `Asked @${r.to.handle} for ${agent ? `${agent}` : 'context'} (request ${r.id}). Nothing was sent to their chat: their agents and Mesh console show it.\n${s ? (level === 'ask' ? 'When they grant it, your request goes to that agent as a question and the answer lands in this session\'s inbox.' : 'When they grant it, this session\'s inbox says so.') : '`mesh requests` shows the answer.'}`;
+    return `Asked @${r.to.handle} for ${agent ? `${agent}` : 'context'} (request ${r.id}). Nothing was sent to their chat: their agents and Mesh console show it.\n${level === 'ask' ? `When they grant it, your request goes to that agent as a question and the answer lands in ${s ? 'this session\'s' : 'this folder\'s'} inbox (\`mesh inbox\`).` : `When they grant it, ${s ? 'this session\'s' : 'this folder\'s'} inbox says so.`}`;
   },
 
   async requests({ f }) {

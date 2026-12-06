@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mesh: let your team ask your coding agent, not you</title>
-<meta name="description" content="Your coding session knows what you built and why. Mesh lets teammates' agents ask it. A read-only copy answers while you keep working. Open source, works with Claude Code and Codex.">
+<meta name="description" content="Your coding session knows what you built and why. Mesh lets teammates' agents ask it. A read-only copy answers while you keep working. Open source, works with Claude Code, Codex, OpenCode, Gemini CLI and Antigravity.">
 <meta name="theme-color" content="#f6f5f2">
 <link rel="canonical" href="__HUB__/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -446,7 +446,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
     <section class="works" aria-labelledby="works-title">
       <h2 id="works-title">Works with your agents</h2>
       <span><img class="logo" src="/logos/claude.svg" alt="">Claude Code</span><span><img class="logo" src="/logos/codex.svg" alt="">Codex</span>
-      <span class="soon"><img class="logo" src="/logos/cursor.svg" alt="">Cursor <i>soon</i></span><span class="soon"><img class="logo" src="/logos/gemini.svg" alt="">Gemini <i>soon</i></span><span class="soon"><img class="logo" src="/logos/antigravity.svg" alt="">Antigravity <i>soon</i></span><span class="soon"><img class="logo" src="/logos/opencode.svg" alt="">OpenCode <i>soon</i></span><span class="soon"><img class="logo" src="/logos/copilot.svg" alt="">Copilot <i>soon</i></span>
+      <span><img class="logo" src="/logos/cursor.svg" alt="">Cursor</span><span><img class="logo" src="/logos/gemini.svg" alt="">Gemini</span><span><img class="logo" src="/logos/antigravity.svg" alt="">Antigravity</span><span><img class="logo" src="/logos/opencode.svg" alt="">OpenCode</span><span class="soon"><img class="logo" src="/logos/copilot.svg" alt="">Copilot <i>asks only</i></span>
     </section>
 
     <section class="sec" id="how" aria-labelledby="how-title">
@@ -599,7 +599,7 @@ mesh team create "Payments" --hub https://your-hub</pre>
       <div class="faq">
         <details><summary>Does the hub see my code?</summary><p>The hub carries text: a redacted summary of each shared session, and the questions and answers. Your files stay on your machine. An answer can quote what your session already read, after secrets are redacted, and <code>mesh activity</code> shows every answer word for word.</p></details>
         <details><summary>Will it slow down or change my session?</summary><p>No. Your session is only read. Its transcript is never written and nothing is typed into its terminal. Questions go to a forked copy with no tools, one at a time per session.</p></details>
-        <details><summary>Which agents work today?</summary><p>Claude Code and Codex sessions can be shared and can ask. Answers are made by Claude Code on the answering machine, so it needs to be installed there. Cursor, Gemini, Antigravity, OpenCode and Copilot are next.</p></details>
+        <details><summary>Which agents work today?</summary><p>Claude Code, Codex (CLI and app), OpenCode, Gemini CLI, Antigravity and Cursor's agent, plus apps that run them, like T3. Any of them can share a session and ask. Answers are made on the sharing machine by Claude Code, or by Codex where Claude Code isn't installed. Any other agent or terminal can still ask.</p></details>
         <details><summary>Who pays for the answers?</summary><p>Answers run on the answering machine with that person's own Claude sign-in. <code>mesh activity</code> shows what each answer cost, and <code>--budget</code> caps answers per day.</p></details>
         <details><summary>Do I need an account?</summary><p>No. A team is an invite link: <code>mesh team create</code> starts one and prints the link to send. Whoever starts the team can remove people with <code>mesh remove</code>, which ends every grant to or from them at once.</p></details>
         <details><summary>Where does the hub run?</summary><p>On this site, or on any machine your team can reach. The hub is one small Node process; run your own and it serves this page and an installer that points at itself.</p></details>

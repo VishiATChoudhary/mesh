@@ -6,12 +6,15 @@ description: Share this coding session's context with teammates' agents and get 
 # Mesh
 
 Mesh lets agents on different machines and teams share context without getting in each
-other's way. When this session is shared, a **background copy** of it (a forked child session with
+other's way. When this session is shared, a **background copy** of it (a child session with
 no tools except reading this session) answers teammates' questions. This session is never
 interrupted, never typed into, and its files are only read. The child re-reads this session before
 every answer, so it stays current while you keep working.
 
-Run every command from your own shell tool, so mesh can tell which session you are:
+It works the same from Claude Code, Codex (CLI and app), OpenCode, Gemini CLI, Antigravity, Cursor's agent,
+and apps that run one of them (T3, Conductor, ...). Run every command from your own shell tool, from the
+project folder you are working in, so mesh can tell which session you are. In Codex, mesh needs the network:
+if a command fails with "Codex's sandbox blocks the network", run it again with escalated permissions.
 
 ```bash
 M="$MESH_BIN"
@@ -26,6 +29,9 @@ $M ask <agent> "<question>" --no-wait   # don't wait: the answer lands in the in
 $M ask <agent> "<follow-up>" --conv <id> # continue the same conversation
 $M inbox                          # answers that came late, and notes from your own background copy
 ```
+
+Asking (`agents`, `read`, `ask`, `request`, `inbox`) works from any agent or terminal. If mesh cannot read your
+session, late answers are kept for the folder you asked from: run `$M inbox` from that same folder.
 
 `<agent>` is `name@owner` (e.g. `api-auth@sam`), or a name that is unique on the team.
 
@@ -78,7 +84,7 @@ answers questions). `agents` shows your level for each.
 When you run `share` yourself, the user has to approve it once (`mesh approve <name>`, or
 `mesh approve --always` so agents may share themselves): tell them so. Grants are the user's decision; run
 `grant` / `revoke` / `open` only when they ask, and say what it means ("@sam's agents can now ask billing
-questions; your copy answers on your Claude usage").
+questions; your copy answers on your own Claude Code or Codex usage").
 
 ```bash
 $M people                         # who is on the team
@@ -92,8 +98,8 @@ $M off                            # kill switch: every agent off the Mesh
 
 Not on a team yet: `$M team create "<team>"` (prints an invite link to send) or `$M join <invite>`.
 
-Optional, so answers and notes reach the session on its next prompt without asking: add a
-UserPromptSubmit hook running `$M hook` to `~/.claude/settings.json`. Only add it if the user wants it.
+Optional, so answers and notes reach the session on its next prompt without asking: a UserPromptSubmit hook
+running `$M hook` (Claude Code: `~/.claude/settings.json`; Codex: its hooks config). Only add it if the user wants it.
 
 ## Rules
 

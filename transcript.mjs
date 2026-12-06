@@ -3,21 +3,146 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 
 const HOME = os.homedir();
 export const CLAUDE_HOME = process.env.MESH_CLAUDE_HOME || path.join(HOME, '.claude');
 export const CODEX_HOME = process.env.MESH_CODEX_HOME || path.join(HOME, '.codex');
+export const OPENCODE_DB = process.env.MESH_OPENCODE_DB || path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'opencode', 'opencode.db');
+export const GEMINI_HOME = process.env.MESH_GEMINI_HOME || path.join(HOME, '.gemini');
+export const CURSOR_HOME = process.env.MESH_CURSOR_HOME || path.join(HOME, '.cursor');
+const AGY_HOMES = () => ['antigravity-cli', 'antigravity', 'antigravity-ide'].map((d) => path.join(GEMINI_HOME, d));
+// Every kind of agent whose sessions Mesh can share. Claude sessions are forked; the others are replayed.
+export const KINDS = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor'];
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 // ---------------------------------------------------------------- locating
 
-// The session the current shell belongs to: Claude Code and Codex both export their id to tool shells.
-export function currentSession(env = process.env) {
-  if (env.CLAUDE_CODE_SESSION_ID) return { kind: 'claude', sessionId: env.CLAUDE_CODE_SESSION_ID };
+// The session the current shell belongs to. Claude Code, Codex (CLI, app, and the apps that run it, like T3) and
+// OpenCode export their session id to the commands they run. Gemini CLI, Antigravity and Cursor's agent do not, so
+// for those the agent is found among this command's parent processes and its newest session in this folder is taken.
+export function currentSession(env = process.env, nearest = null) {
+  const found = [];
+  if (env.CLAUDE_CODE_SESSION_ID) found.push({ kind: 'claude', sessionId: env.CLAUDE_CODE_SESSION_ID });
   const codex = env.CODEX_THREAD_ID || env.CODEX_SESSION_ID;
-  if (codex) return { kind: 'codex', sessionId: codex };
+  if (codex) found.push({ kind: 'codex', sessionId: codex });
+  if (env.OPENCODE_SESSION_ID) found.push({ kind: 'opencode', sessionId: env.OPENCODE_SESSION_ID });
+  if (found.length < 2) return found[0] || null;
+  // One agent started from another's terminal inherits its session id too: the nearest agent up the process
+  // tree is the one running this command.
+  const kind = (nearest || parentAgent)()?.kind;
+  return found.find((s) => s.kind === kind) || found[0];
+}
+
+// The agent this command runs under, from the process tree: { kind, pid, cwd } or null.
+const AGENT_PROGRAMS = [
+  ['opencode', /(^|\/)\.?opencode(\s|$)/],
+  ['antigravity', /(^|\/)(agy|antigravity)(\s|$)|antigravity-cli|Antigravity\.app|language_server_macos/i],
+  ['gemini', /(^|\/)gemini(\s|$)|@google\/gemini-cli|gemini-cli\/(dist|bundle)/],
+  ['cursor', /(^|\/)cursor-agent(\s|$)|cursor-agent\/|\.local\/share\/cursor-agent/],
+  ['codex', /(^|\/)codex(\s|$)|@openai\/codex/],
+  ['claude', /(^|\/)claude(\s|$)|@anthropic-ai\/claude-code/],
+];
+export function parentAgent(pid = process.pid) {
+  let rows;
+  try { rows = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 8 << 20, timeout: 3000 }); } catch { return null; }
+  const procs = new Map();
+  for (const l of rows.split('\n')) { const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l); if (m) procs.set(+m[1], { ppid: +m[2], args: m[3] }); }
+  for (let p = procs.get(pid)?.ppid, hops = 0; p > 1 && hops < 30; p = procs.get(p)?.ppid, hops++) {
+    const args = procs.get(p)?.args || '';
+    const hit = AGENT_PROGRAMS.find(([, re]) => re.test(args));
+    if (hit) return { kind: hit[0], pid: p, cwd: cwdOf(p) };
+  }
   return null;
+}
+function cwdOf(pid) {
+  try {
+    const out = execFileSync('lsof', ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'], { encoding: 'utf8', timeout: 3000 });
+    return out.split('\n').find((l) => l.startsWith('n'))?.slice(1) || null;
+  } catch { return null; }
+}
+function openFiles(pid) {
+  try { return execFileSync('lsof', ['-p', String(pid), '-Fn'], { encoding: 'utf8', timeout: 4000, maxBuffer: 8 << 20 }).split('\n').filter((l) => l.startsWith('n')).map((l) => l.slice(1)); } catch { return []; }
+}
+
+// The session of the agent this command runs under, with its transcript: { kind, sessionId, transcript } or null.
+export function detectSession(env = process.env, cwd = process.cwd()) {
+  const s = currentSession(env);
+  if (s) return { ...s, transcript: locate(s.kind, s.sessionId, cwd) };
+  const agent = parentAgent();
+  if (!agent || agent.kind === 'claude' || agent.kind === 'codex') return null;
+  const dirs = [...new Set([cwd, agent.cwd, gitRoot(cwd)].filter(Boolean))];
+  const found = newestSession(agent.kind, dirs, agent.pid);
+  return found ? { kind: agent.kind, ...found } : null;
+}
+function gitRoot(cwd) {
+  try { return execFileSync('git', ['-C', cwd, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { return null; }
+}
+const mtime = (f) => { let m = 0; for (const x of [f, `${f}-wal`]) { try { m = Math.max(m, fs.statSync(x).mtimeMs); } catch {} } return m; };
+
+// The newest session of a kind in one of these folders.
+export function newestSession(kind, dirs, pid) {
+  if (kind === 'opencode') {
+    const db = openDb(OPENCODE_DB);
+    if (!db) return null;
+    let best = null;
+    try {
+      for (const table of ['session_v2', 'session']) for (const d of dirs) {
+        try {
+          const row = db.prepare(`SELECT id, time_updated FROM ${table} WHERE directory = ? AND parent_id IS NULL ORDER BY time_updated DESC LIMIT 1`).get(d);
+          if (row && (!best || row.time_updated > best.time_updated)) best = row;
+        } catch {}
+      }
+    } finally { try { db.close(); } catch {} }
+    return best ? { sessionId: best.id, transcript: `${OPENCODE_DB}#${best.id}` } : null;
+  }
+  if (kind === 'gemini') {
+    let best = null;
+    const projects = readJsonFile(path.join(GEMINI_HOME, 'projects.json'))?.projects || {};
+    for (const d of dirs) for (const n of [crypto.createHash('sha256').update(d).digest('hex'), projects[d]].filter(Boolean)) {
+      const dir = path.join(GEMINI_HOME, 'tmp', n, 'chats');
+      let files = [];
+      try { files = fs.readdirSync(dir).filter((f) => /^session-.*\.jsonl?$/.test(f)); } catch { continue; }
+      for (const f of files) { const p = path.join(dir, f), m = mtime(p); if (!best || m > best.m) best = { p, m }; }
+    }
+    return best ? { sessionId: geminiId(best.p), transcript: best.p } : null;
+  }
+  if (kind === 'antigravity') {
+    // agy holds presence/<conversation>.lock while a conversation is open; the IDE: its newest conversation
+    const lock = pid && openFiles(pid).map((f) => /antigravity[\w-]*\/presence\/([\w-]+)\.lock$/.exec(f)).find(Boolean);
+    if (lock) { const p = locate('antigravity', lock[1]); if (p) return { sessionId: lock[1], transcript: p }; }
+    let best = null;
+    for (const home of AGY_HOMES()) {
+      const dir = path.join(home, 'conversations');
+      let files = [];
+      try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.db')); } catch { continue; }
+      for (const f of files) { const p = path.join(dir, f), m = mtime(p); if (!best || m > best.m) best = { p, m }; }
+    }
+    return best ? { sessionId: path.basename(best.p, '.db'), transcript: best.p } : null;
+  }
+  if (kind === 'cursor') {
+    let best = null;
+    for (const d of dirs) {
+      const dir = path.join(CURSOR_HOME, 'chats', crypto.createHash('md5').update(d).digest('hex'));
+      let ids = [];
+      try { ids = fs.readdirSync(dir); } catch { continue; }
+      for (const id of ids) { const p = path.join(dir, id, 'store.db'), m = mtime(p); if (m && (!best || m > best.m)) best = { p, m, id }; }
+    }
+    return best ? { sessionId: best.id, transcript: best.p } : null;
+  }
+  return null;
+}
+const geminiId = (file) => {
+  try { const first = fs.readFileSync(file, 'utf8').slice(0, 4000); const m = /"sessionId"\s*:\s*"([\w-]+)"/.exec(first); if (m) return m[1]; } catch {}
+  return path.basename(file).replace(/\.jsonl?$/, '');
+};
+const readJsonFile = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+
+// When the transcript last changed (SQLite stores write to their -wal file first).
+export function transcriptMtime(transcript) {
+  return mtime(String(transcript || '').replace(/#[^/]*$/, ''));
 }
 
 export function locate(kind, sessionId, cwd = process.cwd()) {
@@ -35,6 +160,28 @@ export function locate(kind, sessionId, cwd = process.cwd()) {
     return null;
   }
   if (kind === 'codex') return findFile(path.join(CODEX_HOME, 'sessions'), (n) => n.endsWith(`${sessionId}.jsonl`), 4);
+  if (kind === 'opencode') {
+    const db = openDb(OPENCODE_DB);
+    if (!db) return null;
+    try {
+      for (const table of ['session_v2', 'session']) { try { if (db.prepare(`SELECT 1 FROM ${table} WHERE id = ?`).get(sessionId)) return `${OPENCODE_DB}#${sessionId}`; } catch {} }
+    } finally { try { db.close(); } catch {} }
+    return null;
+  }
+  if (kind === 'antigravity') {
+    for (const home of AGY_HOMES()) { const p = path.join(home, 'conversations', `${sessionId}.db`); if (fs.existsSync(p)) return p; }
+    return null;
+  }
+  if (kind === 'gemini') {
+    const short = sessionId.slice(0, 8);
+    return findFile(path.join(GEMINI_HOME, 'tmp'), (n) => /^session-.*\.jsonl?$/.test(n) && n.includes(short), 2);
+  }
+  if (kind === 'cursor') {
+    let dirs = [];
+    try { dirs = fs.readdirSync(path.join(CURSOR_HOME, 'chats')); } catch { return null; }
+    for (const d of dirs) { const p = path.join(CURSOR_HOME, 'chats', d, sessionId, 'store.db'); if (fs.existsSync(p)) return p; }
+    return null;
+  }
   return null;
 }
 
@@ -52,7 +199,7 @@ function findFile(dir, match, depth) {
 
 // ---------------------------------------------------------------- parsing
 
-const NOISE = /^(<command-name>|<local-command-stdout>|<system-reminder>|Caveat:|\[Request interrupted|<environment_context>|<user_instructions>|# AGENTS\.md|<permissions instructions>)/;
+const NOISE = /^(<command-name>|<local-command-stdout>|<system-reminder>|Caveat:|\[Request interrupted|<environment_context>|<user_instructions>|# AGENTS\.md|<permissions instructions>|<session_context>)/;
 
 function toolLine(name, input) {
   const i = typeof input === 'object' && input ? input : { command: String(input || '') };
@@ -98,8 +245,148 @@ export function codexMessage(e) {
 
 const PARSERS = { claude: claudeMessage, codex: codexMessage };
 
-// Messages from byte `from` to the last complete line. Returns the new offset so the caller can resume.
+// SQLite stores (OpenCode, Antigravity, Cursor) open read-only through node:sqlite, no dependency.
+function openDb(file) {
+  try { return fs.existsSync(file) ? new (process.getBuiltinModule('node:sqlite').DatabaseSync)(file, { readOnly: true }) : null; } catch { return null; }
+}
+const fromIndex = (all, from) => ({ messages: all.slice(Math.min(from || 0, all.length)), end: all.length });
+
+// OpenCode: one opencode.db for every session; the transcript is "<db>#<session id>". Version 2 keeps typed
+// messages with their content inline (session_message), version 1 splits messages and parts.
+function readOpenCode(transcript, from) {
+  const at = transcript.lastIndexOf('#');
+  const file = transcript.slice(0, at), id = transcript.slice(at + 1);
+  const db = at > 0 ? openDb(file) : null;
+  if (!db) return { messages: [], end: from, missing: true };
+  const all = [];
+  try {
+    let v2 = false;
+    try { v2 = !!db.prepare('SELECT 1 FROM session_v2 WHERE id = ?').get(id); } catch {}
+    const parts = new Map();
+    if (!v2) for (const r of db.prepare('SELECT message_id, data FROM part WHERE session_id = ? ORDER BY time_created, id').all(id)) {
+      if (!parts.has(r.message_id)) parts.set(r.message_id, []);
+      try { parts.get(r.message_id).push(JSON.parse(r.data)); } catch {}
+    }
+    const rows = db.prepare(v2
+      ? 'SELECT type, time_created, data FROM session_message WHERE session_id = ? ORDER BY seq'
+      : 'SELECT id, time_created, data FROM message WHERE session_id = ? ORDER BY time_created, id').all(id);
+    for (const r of rows) {
+      let d; try { d = JSON.parse(r.data); } catch { continue; }
+      const role = v2 ? r.type : d.role;
+      const ps = v2 ? d.content || [] : parts.get(r.id) || [];
+      const text = (v2 && role === 'user' ? d.text || '' : ps.filter((x) => x.type === 'text' && !x.synthetic && !x.ignored).map((x) => x.text || '').join('\n')).trim();
+      const ts = new Date(r.time_created).toISOString();
+      if (role === 'user') { if (text && !NOISE.test(text)) all.push({ role, text, ts }); continue; }
+      if (role !== 'assistant') continue;
+      const tools = ps.filter((x) => x.type === 'tool').map((x) => toolLine(v2 ? x.name : x.tool, x.state?.input));
+      if (text || tools.length) all.push({ role, text: [text, ...tools].filter(Boolean).join('\n'), ts });
+    }
+  } catch {} finally { try { db.close(); } catch {} }
+  return fromIndex(all, from);
+}
+
+// Gemini CLI: a chat is JSON lines (newer: a header, messages, and "$set" updates; a message streamed in is written
+// again under the same id) or one JSON document with a messages list (older).
+function readGemini(file, from) {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch { return { messages: [], end: from, missing: true }; }
+  let msgs = [];
+  try { msgs = JSON.parse(text).messages || []; } catch {
+    const byId = new Map();
+    for (const l of text.split('\n')) {
+      let e; try { e = JSON.parse(l); } catch { continue; }
+      if (e && e.type && e.id) byId.set(e.id, e); // a later line with the same id replaces the earlier one, in place
+    }
+    msgs = [...byId.values()];
+  }
+  const all = [];
+  for (const m of msgs) {
+    const t = (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => x.text || '').join('\n') : '').trim();
+    if (m.type === 'user' && t && !NOISE.test(t)) all.push({ role: 'user', text: t, ts: m.timestamp });
+    else if (m.type === 'gemini') {
+      const tools = (m.toolCalls || []).map((c) => toolLine(c.name, c.args));
+      if (t || tools.length) all.push({ role: 'assistant', text: [t, ...tools].filter(Boolean).join('\n'), ts: m.timestamp });
+    }
+  }
+  return fromIndex(all, from);
+}
+
+// Antigravity keeps each conversation as SQLite of protobuf steps. Step 14 is a prompt (text at 19.2), step 15 the
+// model's turn (reply at 20.1, tool calls at 20.7: name 2, JSON arguments 3); a step's time is at metadata 1.1.
+function pbFields(buf) {
+  const out = []; let i = 0;
+  const varint = () => { let r = 0, m = 1; for (;;) { const b = buf[i++]; if (b === undefined) throw new Error('pb'); r += (b & 0x7f) * m; m *= 128; if (!(b & 0x80)) return r; } };
+  try {
+    while (i < buf.length) {
+      const key = varint(), f = Math.floor(key / 8), wt = key & 7;
+      if (wt === 0) out.push([f, varint()]);
+      else if (wt === 2) { const n = varint(); out.push([f, buf.subarray(i, i + n)]); i += n; }
+      else if (wt === 1) i += 8; else if (wt === 5) i += 4; else break;
+    }
+  } catch {}
+  return out;
+}
+const pbAt = (buf, ...fields) => {
+  let level = [buf];
+  for (const f of fields) level = level.flatMap((b) => (Buffer.isBuffer(b) ? pbFields(b).filter(([n]) => n === f).map(([, v]) => v) : []));
+  return level;
+};
+const pbText = (buf, ...fields) => { const v = pbAt(buf, ...fields)[0]; return Buffer.isBuffer(v) ? v.toString('utf8') : ''; };
+function agyTool(call) {
+  let a = {}; try { a = JSON.parse(pbText(call, 3) || '{}'); } catch {}
+  return toolLine(pbText(call, 2) || 'tool', { command: a.CommandLine, file_path: a.AbsolutePath || a.TargetFile || a.File, url: a.Url, pattern: a.Query || a.Pattern, description: a.toolSummary });
+}
+function readAntigravity(file, from) {
+  const db = openDb(file);
+  if (!db) return { messages: [], end: from, missing: true };
+  try {
+    const all = [];
+    for (const r of db.prepare('SELECT idx, step_type, metadata, step_payload FROM steps WHERE step_type IN (14, 15) ORDER BY idx').all()) {
+      const body = Buffer.from(r.step_payload || []), secs = pbAt(Buffer.from(r.metadata || []), 1, 1)[0];
+      const ts = typeof secs === 'number' ? new Date(secs * 1000).toISOString() : undefined;
+      if (r.step_type === 14) { const t = pbText(body, 19, 2).trim(); if (t) all.push({ role: 'user', text: t, ts }); continue; }
+      const t = pbText(body, 20, 1).trim(), tools = pbAt(body, 20, 7).map(agyTool);
+      if (t || tools.length) all.push({ role: 'assistant', text: [t, ...tools].filter(Boolean).join('\n'), ts });
+    }
+    return fromIndex(all, from);
+  } catch { return { messages: [], end: from }; } finally { try { db.close(); } catch {} }
+}
+
+// Cursor's agent: each chat is a store.db of content-addressed blobs. meta holds (hex JSON) the root blob, whose
+// protobuf starts with the 32-byte ids of the message blobs in order; each message is JSON.
+function readCursor(file, from) {
+  const db = openDb(file);
+  if (!db) return { messages: [], end: from, missing: true };
+  const all = [];
+  try {
+    const meta = JSON.parse(Buffer.from(db.prepare('SELECT value FROM meta LIMIT 1').get().value, 'hex').toString());
+    const get = db.prepare('SELECT data FROM blobs WHERE id = ?');
+    const root = get.get(meta.latestRootBlobId)?.data;
+    const refs = [];
+    for (let i = 0; root && i + 34 <= root.length && root[i] === 0x0a && root[i + 1] === 32; i += 34) refs.push(Buffer.from(root.subarray(i + 2, i + 34)).toString('hex'));
+    for (const ref of refs) {
+      let m; try { m = JSON.parse(Buffer.from(get.get(ref).data).toString()); } catch { continue; }
+      const parts = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : Array.isArray(m.content) ? m.content : [];
+      const t = parts.filter((x) => x.type === 'text').map((x) => x.text || '').join('\n').trim();
+      if (m.role === 'user') {
+        const q = /<user_query>([\s\S]*?)<\/user_query>/.exec(t)?.[1].trim();
+        const u = q ?? (t.startsWith('<') ? '' : t);
+        if (u) all.push({ role: 'user', text: u });
+      } else if (m.role === 'assistant') {
+        const tools = parts.filter((x) => x.type === 'tool-call').map((x) => toolLine(x.toolName, x.args));
+        if (t || tools.length) all.push({ role: 'assistant', text: [t, ...tools].filter(Boolean).join('\n') });
+      }
+    }
+  } catch {} finally { try { db.close(); } catch {} }
+  return fromIndex(all, from);
+}
+
+const READERS = { opencode: readOpenCode, gemini: readGemini, antigravity: readAntigravity, cursor: readCursor };
+
+// Messages from position `from` on. JSON-lines transcripts (Claude, Codex) count positions in bytes and stop at the
+// last complete line; the others count messages. Returns the new position so the caller can resume.
 export function readSince(file, kind, from = 0, maxBytes = 8 << 20) {
+  if (READERS[kind]) return READERS[kind](file, from);
   let fd;
   try { fd = fs.openSync(file, 'r'); } catch { return { messages: [], end: from, missing: true }; }
   try {

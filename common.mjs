@@ -59,12 +59,20 @@ export async function call(route, body = {}, { cfg = config(), hub, timeout } = 
   if (!base) throw new Error(NOT_CONNECTED);
   if (!hub && cfg?.mode === 'cloud') throw new Error(`This copy of Mesh was set up with an older sign-in that Mesh no longer uses. ${NOT_CONNECTED.replace(/^Not connected yet: /, '')}`);
   const bearer = hub ? null : cfg?.token;
-  const r = await fetch(`${base}/v1/${route}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(timeout || ((Number(body.wait) || 0) + 10_000)),
-  });
+  let r;
+  try {
+    r = await fetch(`${base}/v1/${route}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeout || ((Number(body.wait) || 0) + 10_000)),
+    });
+  } catch (e) {
+    // Codex runs commands in a sandbox without network unless a rule or an approval lets them out
+    if (process.env.CODEX_SANDBOX_NETWORK_DISABLED === '1') throw new Error("Codex's sandbox blocks the network for this command. Run it again with escalated permissions (outside the sandbox), or run `mesh install-skill` once so Codex lets mesh through.");
+    if (e.name === 'TimeoutError') throw e;
+    throw new Error(`Cannot reach the Mesh hub at ${base} (${e.cause?.code || e.message}).`);
+  }
   const out = await r.json().catch(() => ({}));
   // a refusal may only mean my token predates a new grant: fetch a fresh one once and try again
   if (!r.ok) throw Object.assign(new Error(out.error || `hub answered ${r.status}`), { status: r.status });
@@ -113,7 +121,7 @@ export function markTaken(askId) {
 
 // The environment a background process gets: nothing that ties it to the session that started it.
 // A child that kept CLAUDE_CODE_MESSAGING_SOCKET could write into the parent's conversation.
-const SESSION_ENV = /^(CLAUDECODE|CLAUDE_CODE_(SESSION_ID|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|CHILD_SESSION|SESSION_ATTENDED|CHILD_NOTES_DIR|EXECPATH)|CLAUDE_PID|CLAUDE_EFFORT|CODEX_(THREAD_ID|SESSION_ID|COMPANION_SESSION_ID)|SYNAPSE_SESSION|SYNAPSE_AGENT|AI_AGENT)$/;
+const SESSION_ENV = /^(CLAUDECODE|CLAUDE_CODE_(SESSION_ID|ENTRYPOINT|MESSAGING_SOCKET|MESSAGING_TOKEN|CHILD_SESSION|SESSION_ATTENDED|CHILD_NOTES_DIR|EXECPATH)|CLAUDE_PID|CLAUDE_EFFORT|CODEX_(THREAD_ID|SESSION_ID|COMPANION_SESSION_ID|SANDBOX|SANDBOX_NETWORK_DISABLED|TOOL_CALL_ID|CI)|OPENCODE_SESSION_ID|SYNAPSE_SESSION|SYNAPSE_AGENT|AI_AGENT)$/;
 export function detachedEnv(env = process.env) {
   return Object.fromEntries(Object.entries(env).filter(([k]) => !SESSION_ENV.test(k)));
 }

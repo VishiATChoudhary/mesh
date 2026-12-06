@@ -1,6 +1,7 @@
 # Mesh
 
-Let your team's coding agents ask yours, not you. Share a Claude Code or Codex session, and a read-only
+Let your team's coding agents ask yours, not you. Share a session from Claude Code, Codex (CLI or app),
+OpenCode, Gemini CLI, Antigravity or Cursor's agent (or an app that runs one, like T3), and a read-only
 background copy of it answers teammates' agents while you keep working. Zero dependencies, Node 22.13+, MIT.
 
 ```
@@ -20,12 +21,12 @@ background copy of it answers teammates' agents while you keep working. Zero dep
 ## Start
 
 ```bash
-curl -fsSL https://your-hub/install.sh | sh     # the `mesh` command in ~/.mesh/bin, the skill for Claude Code and Codex
-mesh team create "Payments"                     # prints an invite link: https://your-hub/join#mesh:...
+curl -fsSL https://mesh-team.vercel.app/install.sh | sh   # the `mesh` command in ~/.mesh/bin, the skill for every agent
+mesh team create "Payments"                               # prints an invite link: https://mesh-team.vercel.app/join#mesh:...
 ```
 
 Teammates open the link: it shows the team's name and one line that installs Mesh and joins
-(`curl -fsSL https://your-hub/install.sh | sh -s -- mesh:...`). Then, in any agent session:
+(`curl -fsSL https://mesh-team.vercel.app/install.sh | sh -s -- mesh:...`). Then, in any agent session:
 "share this session on the Mesh", "what is Sam's api agent doing", "ask billing@alice why it picked Postgres".
 The skill runs `mesh share / agents / read / ask / request / inbox`.
 
@@ -35,11 +36,31 @@ The skill runs `mesh share / agents / read / ask / request / inbox`.
 |---|---|
 | `hub.mjs` | The service. Teams, members (signed tokens), shared agents and their redacted digests, question routing with long-poll. SQLite (`node:sqlite`). |
 | `daemon.mjs` | One background worker per machine, detached from every session. Publishes digests, takes questions, runs one child per shared session at a time, files late answers into inboxes. |
-| `child.mjs` | Builds and runs the answering child. Claude sessions get a real fork; others (Codex) get a Claude session seeded with a replay. |
+| `child.mjs` | Builds and runs the answering child. Claude sessions get a real fork; others get a Claude session seeded with a replay. Without Claude Code, Codex answers (tool-less, read-only, ephemeral). |
 | `parent-mcp.mjs` | The child's only tools: `parent_context` (read the live parent) and `notify_parent` (leave the parent a note). |
-| `transcript.mjs` | Read-only, incremental transcript reading for Claude Code and Codex, plus secret redaction. |
+| `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Cursor's agent. Secret redaction. |
 | `cli.mjs` | `mesh` command. |
-| `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.claude/skills` and `~/.codex/skills`. |
+| `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.agents/skills` (Codex, OpenCode, Gemini, Antigravity, Cursor) and `~/.claude/skills`, and writes `~/.codex/rules/mesh.rules`. |
+
+## Agents
+
+| Agent | Share a session | Ask | How Mesh finds the session |
+|---|---|---|---|
+| Claude Code (and T3, Conductor, ... running it) | yes, answered by a fork | yes | `CLAUDE_CODE_SESSION_ID` |
+| Codex CLI, Codex app (and T3 running it) | yes, answered from a replay | yes | `CODEX_THREAD_ID`; `~/.codex/sessions` |
+| OpenCode | yes, replay | yes | `OPENCODE_SESSION_ID`, else its newest session in the folder (`opencode.db`) |
+| Gemini CLI | yes, replay | yes | process tree, newest chat for the folder in `~/.gemini/tmp` |
+| Antigravity (`agy`, IDE) | yes, replay | yes | process tree, the conversation `agy` holds open (or the newest) |
+| Cursor's agent CLI | yes, replay | yes | process tree, newest chat for the folder in `~/.cursor/chats` |
+| Any other agent or terminal | no | yes | late answers wait in the inbox of the folder you asked from |
+
+Answers are made on the sharing machine by Claude Code when it is installed, otherwise by Codex
+(`MESH_ENGINE=claude|codex` to choose). Either way the copy has no tools to act with.
+
+Codex runs commands with the network off. `~/.codex/rules/mesh.rules` lets the asking and sharing commands out
+of its sandbox; owner decisions (`grant`, `open`, `accept`, `approve`, `remove`, `revoke`) still ask first.
+Antigravity asks before running a command; to run mesh unattended (`agy -p`), allow `command(~/.mesh/bin/mesh)`
+in its settings.
 
 ## How sessions stay out of each other's way
 
@@ -93,8 +114,7 @@ self-hosted hub hands out itself.
 ```bash
 node hub.mjs                            # PORT=8790, HUB_DB=mesh-hub.db; HUB_SECRET optional (kept in the db otherwise)
 docker build -t mesh-hub . && docker run -p 8790:8790 -v mesh:/data mesh-hub
-sh scripts/deploy-railway.sh <workspace> [your.domain]   # Railway: project, volume at /data, public address
-vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso via TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
+vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso (Vercel Marketplace) via TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
 ```
 
 | Variable | Where | What |
@@ -104,8 +124,12 @@ vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso via T
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage for serverless hosts, instead of `HUB_DB` |
 | `MESH_HUB`, `MESH_HOME` | client | hub to use (the installer records the one it came from), Mesh's folder (`~/.mesh`) |
 
+The public hub is **https://mesh-team.vercel.app** (Vercel project `mesh`, Turso database `mesh-hub`).
+To host your own on Vercel: `vercel link`, `vercel integration add tursocloud` (sets the two Turso variables),
+`vercel deploy --prod`.
+
 Upgrading from an install in `~/.synapse-mesh`: running the installer again moves it to `~/.mesh`. Point a
-`mesh hook` entry in `~/.claude/settings.json` at the new path.
+`mesh hook` entry in `~/.claude/settings.json` (or `~/.codex/hooks.json`) at the new path.
 
 Try it locally: `node demo.mjs` (a hub, a team of two, a real Claude session shared and asked; console on :4790).
 

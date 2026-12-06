@@ -97,11 +97,14 @@ function libsqlStore(url, token) {
     : { type: 'text', value: String(v) };
   const dec = (c) => c.type === 'null' ? null : c.type === 'integer' ? Number(c.value) : c.type === 'float' ? Number(c.value) : c.type === 'blob' ? Buffer.from(c.base64, 'base64') : c.value;
   async function pipeline(stmts) {
-    const r = await fetch(`${base}/v2/pipeline`, {
-      method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ requests: [...stmts.map(([sql, args = []]) => ({ type: 'execute', stmt: { sql, args: args.map(enc) } })), { type: 'close' }] }),
-      signal: AbortSignal.timeout(15_000),
-    });
+    const body = JSON.stringify({ requests: [...stmts.map(([sql, args = []]) => ({ type: 'execute', stmt: { sql, args: args.map(enc) } })), { type: 'close' }] });
+    let r;
+    for (let attempt = 0; ; attempt++) { // a database waking up can drop or stall the first request: try once more
+      try {
+        r = await fetch(`${base}/v2/pipeline`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(attempt ? 15_000 : 8_000) });
+        if (r.status < 500 || attempt) break;
+      } catch (e) { if (attempt) throw e; }
+    }
     if (!r.ok) throw new Error(`database answered ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const out = await r.json();
     return out.results.slice(0, stmts.length).map((x) => {
@@ -147,8 +150,11 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     CREATE INDEX IF NOT EXISTS requests_from ON requests (from_member, created);
     CREATE TABLE IF NOT EXISTS open_access (member TEXT PRIMARY KEY, level TEXT); -- standing access for the whole team
   `;
-  // opened on the first request: a serverless function starts cold for each new instance
-  const ready = (async () => {
+  // opened on the first request: a serverless function starts cold for each new instance. A start that failed
+  // (the database slow to wake) is tried again on the next request instead of leaving the instance broken.
+  let starting = null;
+  const ready = () => (starting ||= start().catch((e) => { starting = null; throw e; }));
+  async function start() {
     db = libsql?.url ? libsqlStore(libsql.url, libsql.token) : await sqliteStore(file);
     await db.script(SCHEMA);
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
@@ -161,7 +167,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         secret = (await db.get("SELECT v FROM meta WHERE k = 'secret'")).v; // two cold starts at once agree on one
       }
     }
-  })();
+  }
+  ready().catch(() => {});
 
   const b64 = (s) => Buffer.from(s).toString('base64url');
   const mac = (s) => crypto.createHmac('sha256', secret).update(s).digest('base64url');
@@ -502,7 +509,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'mesh-hub' });
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
-    try { await ready; } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
+    try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
     if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });
     try {
@@ -522,7 +529,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     }
   };
   const server = http.createServer(listener);
-  server.on('close', () => { for (const k of [...waiters.keys()]) wake(k); ready.then(() => db.close()).catch(() => {}); });
+  server.on('close', () => { for (const k of [...waiters.keys()]) wake(k); ready().then(() => db.close()).catch(() => {}); });
   return { server, listener, ready };
 }
 

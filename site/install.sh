@@ -2,8 +2,9 @@
 # Mesh installer.
 #   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh team create "<team>")
 #   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite
-# Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin and the skill in
-# ~/.claude/skills/mesh and ~/.codex/skills/mesh. Nothing runs as root, nothing outside those folders changes.
+# Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin, the skill in ~/.agents/skills/mesh (Codex,
+# OpenCode, Gemini CLI, Antigravity, Cursor, ...) and ~/.claude/skills/mesh (Claude Code), and, with Codex
+# installed, ~/.codex/rules/mesh.rules so mesh can reach the hub from Codex's sandbox. Nothing runs as root.
 set -eu
 
 HUB="${MESH_HUB:-__HUB__}"
@@ -59,8 +60,11 @@ node "$APP/cli.mjs" install-skill >/dev/null
 say ""
 bold "Installed."
 say "  command  $BIN"
-say "  skill    ~/.claude/skills/mesh, ~/.codex/skills/mesh"
-command -v claude >/dev/null 2>&1 || say "  note     Claude Code is not installed: you can ask other agents, but yours need it to answer."
+say "  skill    ~/.agents/skills/mesh (Codex, OpenCode, Gemini, Antigravity, Cursor), ~/.claude/skills/mesh (Claude Code)"
+[ -d "$HOME/.codex" ] && say "  codex    ~/.codex/rules/mesh.rules lets mesh reach the hub from Codex's sandbox"
+if command -v claude >/dev/null 2>&1; then :
+elif command -v codex >/dev/null 2>&1; then say "  answers  your shared sessions are answered with Codex (Claude Code is not installed)"
+else say "  note     neither Claude Code nor Codex is installed: you can ask teammates' agents, but yours need one of them to answer."; fi
 
 say ""
 if [ -n "$INVITE" ]; then
@@ -76,7 +80,7 @@ case ":$PATH:" in
 esac
 
 say ""
-[ -n "$INVITE" ] || say "Next, in a Claude Code or Codex session:  \"share this session on the Mesh\""
-say "Optional, so answers reach a session on its next prompt: add a UserPromptSubmit hook running"
+[ -n "$INVITE" ] || say "Next, in any agent (Claude Code, Codex, OpenCode, Gemini, Antigravity, ...):  \"share this session on the Mesh\""
+say "Optional, so answers reach a session on its next prompt: a UserPromptSubmit hook running"
 say "  $BIN hook"
-say "to ~/.claude/settings.json. More: $HUB"
+say "in ~/.claude/settings.json or ~/.codex/hooks.json. More: $HUB"

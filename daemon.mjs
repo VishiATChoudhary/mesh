@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { FILES, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
-import { readSince, format } from './transcript.mjs';
+import { readSince, format, transcriptMtime } from './transcript.mjs';
 import * as child from './child.mjs';
 
 export const TIMING = { publishMs: Number(process.env.MESH_TICK_MS) || 15_000, pollWaitMs: 25_000, maxRunning: 2, idleExitMs: 10 * 60_000 };
@@ -18,8 +18,7 @@ export async function publish({ force = false } = {}) {
   const list = shares().filter((s) => !s.pending); // an agent that shared itself waits for its owner
   const agents = [];
   for (const s of list) {
-    let mtime = 0;
-    try { mtime = fs.statSync(s.transcript).mtimeMs; } catch {}
+    const mtime = transcriptMtime(s.transcript);
     const changed = force || seen.get(s.local) !== mtime;
     const a = { local: s.local, name: s.name, kind: s.kind, project: s.project, summary: s.summary || '' };
     if (changed) {
@@ -92,7 +91,7 @@ async function answer(ask) {
   }
   update(FILES.state, {}, (st) => {
     st.convs = st.convs || {};
-    st.convs[key] = { ...conv, fork: cmd.session, synced: p.end, lastAt: Date.now(), turns: [...conv.turns, { q: ask.question, a: r.answer }].slice(-10) };
+    st.convs[key] = { ...conv, fork: cmd.session || null, synced: p.end, lastAt: Date.now(), turns: [...conv.turns, { q: ask.question, a: r.answer }].slice(-10) };
   });
   record(share, ask, { answer: r.answer, cost: r.cost, ms: r.ms, how: p.fresh ? (p.replay ? 'replay' : 'fork') : 'resume' });
   await call('answer', { id: ask.id, answer: r.answer });
