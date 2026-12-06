@@ -31,8 +31,9 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
 export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'package.json', 'skill/SKILL.md'];
-const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2' };
+const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
+const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'gemini.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
 const SIGNIN_CLOUD = (process.env.HUB_CLOUD_URL || 'https://app.heysynapse.dev').replace(/\/+$/, '');
 
 // GET pages and files. The hub's own address goes into the page and installer, so a self-hosted hub hands out itself.
@@ -45,12 +46,13 @@ function serveStatic(req, res, p) {
   else if (p === '/install.sh') { file = 'site/install.sh'; fill = true; }
   else if (p.startsWith('/dl/') && CLIENT_FILES.includes(p.slice(4))) file = p.slice(4);
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
+  else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
   if (!file) return false;
   let body;
   try { body = fs.readFileSync(path.join(HERE, file)); } catch { return false; }
   if (fill) body = body.toString('utf8').replaceAll('__HUB__', origin);
-  const font = file.endsWith('.woff2');
-  res.writeHead(200, { 'content-type': font ? TYPES['.woff2'] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': font ? 'public, max-age=31536000, immutable' : 'public, max-age=60' });
+  const font = file.endsWith('.woff2') || file.endsWith('.svg');
+  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : file.endsWith('.svg') ? 'public, max-age=86400' : 'public, max-age=60' });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }

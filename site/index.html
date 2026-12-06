@@ -144,6 +144,7 @@ nav .pill { margin-left: auto; }
 .works h2 { font-size: clamp(22px, 2.2vw, 28px); letter-spacing: -0.03em; margin-right: 12px; }
 .works span { display: inline-flex; align-items: center; gap: 8px; color: var(--ink-2); font-size: 15px; }
 .works span.soon { color: var(--muted); }
+.works span.soon .logo { opacity: 0.55; filter: grayscale(1); }
 .works i { font-style: normal; font: 400 10.5px var(--font-mono); padding: 2px 6px; border-radius: 5px; background: var(--chip); color: var(--muted); }
 
 /* section head: headline left, note right */
@@ -183,7 +184,7 @@ nav .pill { margin-left: auto; }
 .flow li[aria-current="step"] b::before { color: var(--accent); }
 .board-wrap { display: grid; place-items: center; padding: clamp(18px, 3vw, 40px); min-height: 440px; }
 .board { position: relative; width: 100%; container-type: inline-size; }
-.board svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.board > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .wire { fill: none; stroke: oklch(100% 0 0 / 0.16); stroke-width: 2; stroke-dasharray: 4 7; transition: stroke 400ms var(--ease); }
 .wire.on { stroke: oklch(72% 0.17 42 / 0.8); }
 .wire.sync { stroke-dasharray: 2 6; }
@@ -216,6 +217,26 @@ nav .pill { margin-left: auto; }
 .bub.a small { display: block; color: var(--muted); font-size: 0.82em; margin-top: 0.4em; }
 .tagline { position: absolute; font: 400 calc(11.5 * 100cqw / var(--W)) var(--font-mono); color: oklch(100% 0 0 / 0.5); white-space: nowrap; transition: color 400ms var(--ease); }
 .tagline.on { color: oklch(100% 0 0 / 0.85); }
+
+/* logos */
+.logo { width: 1.25em; height: 1.25em; flex: none; display: inline-block; }
+.lg { width: 2em; height: 2em; border-radius: 0.55em; background: var(--chip); display: grid; place-items: center; flex: none; }
+.lg img { width: 1.15em; height: 1.15em; }
+.row .lg { width: 30px; height: 30px; border-radius: 9px; }
+.row .lg img { width: 17px; height: 17px; }
+
+.who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; margin: 12px 0 4px; }
+.who .lg { width: 22px; height: 22px; border-radius: 6px; }
+.who .lg img { width: 13px; height: 13px; }
+
+/* guardrail gates on the wires */
+.gate { position: absolute; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 0.45em; padding: 0.42em 0.75em 0.42em 0.55em; border-radius: 99px;
+  font: 500 calc(11.5 * 100cqw / var(--W)) var(--font-body); white-space: nowrap; color: oklch(100% 0 0 / 0.75); background: oklch(26% 0 0); box-shadow: inset 0 0 0 1px oklch(100% 0 0 / 0.14);
+  transition: background 300ms var(--ease), color 300ms var(--ease), box-shadow 300ms var(--ease), transform 300ms var(--ease); }
+.gate svg { width: 1.15em; height: 1.15em; flex: none; }
+.gate.pass { background: oklch(62% 0.15 150); color: var(--white); box-shadow: 0 0 0 4px oklch(62% 0.15 150 / 0.25); transform: translate(-50%, -50%) scale(1.06); }
+.sq .lock { display: inline-flex; align-items: center; gap: 0.35em; font-size: 0.78em; color: var(--ink-2); background: var(--chip); padding: 0.2em 0.55em; border-radius: 99px; align-self: flex-start; margin-top: 0.2em; }
+.sq .lock svg { width: 1em; height: 1em; }
 
 /* privacy list */
 .privacy { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
@@ -266,6 +287,10 @@ footer .muted { color: var(--muted); margin-top: 10px; }
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-shield" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6L12 3z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M8.8 12.2l2.2 2.2 4.2-4.4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></g></symbol>
+  <symbol id="i-eyeoff" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3 3.8M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></g></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
   <symbol id="i-mesh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.2 7.1l3.6 8.7M16.8 7.1l-3.6 8.7M7.4 6h9.2"/></g></symbol>
 </svg>
 
@@ -302,10 +327,10 @@ footer .muted { color: var(--muted); margin-top: 10px; }
       <div class="card app" aria-hidden="true">
         <aside>
           <h4>Shared with Maya</h4>
-          <div class="ag" aria-current="true"><span class="av" style="background:var(--accent)">Y</span><div><b>payments</b><small>Claude Code</small></div><i class="dot busy"></i></div>
-          <div class="ag"><span class="av" style="background:var(--blue)">S</span><div><b>checkout</b><small>Codex</small></div><i class="dot"></i></div>
-          <div class="ag"><span class="av" style="background:var(--violet)">J</span><div><b>alerts</b><small>Claude Code</small></div><i class="dot"></i></div>
-          <div class="ag"><span class="av" style="background:var(--green)">R</span><div><b>dashboards</b><small>Codex</small></div><i class="dot off"></i></div>
+          <div class="ag" aria-current="true"><span class="lg" style="width:22px;height:22px;border-radius:6px"><img src="/logos/claude.svg" alt="" style="width:13px;height:13px"></span><div><b>payments</b><small>yours · Claude Code</small></div><i class="dot busy"></i></div>
+          <div class="ag"><span class="lg" style="width:22px;height:22px;border-radius:6px"><img src="/logos/codex.svg" alt="" style="width:13px;height:13px"></span><div><b>checkout</b><small>Sam · Codex</small></div><i class="dot"></i></div>
+          <div class="ag"><span class="lg" style="width:22px;height:22px;border-radius:6px"><img src="/logos/cursor.svg" alt="" style="width:13px;height:13px"></span><div><b>alerts</b><small>Jo · Cursor</small></div><i class="dot"></i></div>
+          <div class="ag"><span class="lg" style="width:22px;height:22px;border-radius:6px"><img src="/logos/gemini.svg" alt="" style="width:13px;height:13px"></span><div><b>dashboards</b><small>Ravi · Gemini</small></div><i class="dot off"></i></div>
         </aside>
         <div class="thread">
           <header><b>payments</b><span>· your agent</span><span class="tag"><i class="dot busy"></i>Working</span></header>
@@ -323,8 +348,8 @@ footer .muted { color: var(--muted); margin-top: 10px; }
 
     <section class="works" aria-labelledby="works-title">
       <h2 id="works-title">Works with your agents</h2>
-      <span>Claude Code</span><span>Codex</span>
-      <span class="soon">Cursor <i>soon</i></span><span class="soon">Gemini <i>soon</i></span><span class="soon">OpenCode <i>soon</i></span>
+      <span><img class="logo" src="/logos/claude.svg" alt="">Claude Code</span><span><img class="logo" src="/logos/codex.svg" alt="">Codex</span>
+      <span class="soon"><img class="logo" src="/logos/cursor.svg" alt="">Cursor <i>soon</i></span><span class="soon"><img class="logo" src="/logos/gemini.svg" alt="">Gemini <i>soon</i></span><span class="soon"><img class="logo" src="/logos/antigravity.svg" alt="">Antigravity <i>soon</i></span><span class="soon"><img class="logo" src="/logos/opencode.svg" alt="">OpenCode <i>soon</i></span><span class="soon"><img class="logo" src="/logos/copilot.svg" alt="">Copilot <i>soon</i></span>
     </section>
 
     <section class="sec" id="how" aria-labelledby="how-title">
@@ -336,8 +361,8 @@ footer .muted { color: var(--muted); margin-top: 10px; }
         <article class="feat">
           <div class="stage" aria-hidden="true">
             <div class="card mini">
-              <div class="row"><span class="av" style="background:var(--ink)">C</span><div><b>payments</b><small>webhook signatures, retries</small></div><span class="sw"></span></div>
-              <div class="row"><span class="av" style="background:var(--muted)">Cx</span><div><b>infra</b><small>not shared</small></div><span class="sw off"></span></div>
+              <div class="row"><span class="lg"><img src="/logos/claude.svg" alt=""></span><div><b>payments</b><small>webhook signatures, retries</small></div><span class="sw"></span></div>
+              <div class="row"><span class="lg"><img src="/logos/codex.svg" alt=""></span><div><b>infra</b><small>not shared</small></div><span class="sw off"></span></div>
               <div class="row"><span class="av" style="background:var(--blue)">M</span><div><b>Maya</b><small>can ask payments</small></div><span class="seg"><span class="on">Ask</span><span>Read</span></span></div>
             </div>
           </div>
@@ -348,9 +373,9 @@ footer .muted { color: var(--muted); margin-top: 10px; }
         <article class="feat">
           <div class="stage" aria-hidden="true">
             <div class="card mini">
-              <div class="who" style="margin-top:0"><span class="av" style="background:var(--blue)">M</span>Maya's agent</div>
+              <div class="who" style="margin-top:0"><span class="lg"><img src="/logos/codex.svg" alt=""></span>Maya's agent</div>
               <p style="font-size:13px;color:var(--ink-2)">How are Stripe webhooks verified?</p>
-              <div class="who"><span class="av" style="background:var(--accent)">Y</span>payments, your copy</div>
+              <div class="who"><span class="lg"><img src="/logos/claude.svg" alt=""></span>payments, your copy</div>
               <p style="font-size:13px;color:var(--ink-2)">HMAC on the raw body, checked before any parsing. See <code style="font-size:11.5px">verify.ts</code>.</p>
             </div>
           </div>
@@ -365,10 +390,10 @@ footer .muted { color: var(--muted); margin-top: 10px; }
       <div class="head"><h2 id="ask-title">From a question to an answer.</h2><p>Your agent never stops. A copy of it does the talking.</p></div>
       <div class="flow">
         <ol id="flow-steps">
-          <li aria-current="step"><b>Maya's agent asks yours</b><span>A question leaves Maya's session for your agent. Your session is never typed into.</span></li>
-          <li><b>Your agent spawns a copy</b><span>A forked child of your session, read only, with no tools.</span></li>
+          <li aria-current="step"><b>Maya's agent asks yours</b><span>Only if you granted her access. Anyone else is stopped, or has to ask you first.</span></li>
+          <li><b>Your agent spawns a copy</b><span>A forked child of your session. Read only, no tools: it can't run commands or touch files.</span></li>
           <li><b>The copy stays in sync</b><span>It re-reads your session before every answer, so it knows what you did a minute ago.</span></li>
-          <li><b>The copy answers</b><span>Maya gets her answer. You never stopped working.</span></li>
+          <li><b>The copy answers</b><span>Secrets are redacted and every answer is logged. You never stopped working.</span></li>
         </ol>
         <div class="stage dark board-wrap">
           <div class="board" id="board" role="img" aria-label="Diagram: Maya's agent sends a question to your agent. Your agent forks a copy, which syncs with your session and sends the answer back to Maya, while your agent keeps working.">
@@ -378,22 +403,25 @@ footer .muted { color: var(--muted); margin-top: 10px; }
               <circle class="pk sync" id="ps1" r="4"/><circle class="pk sync" id="ps2" r="4"/><circle class="pk sync" id="ps3" r="4"/>
             </svg>
             <div class="sq a" id="sq-a" aria-hidden="true">
-              <div class="hd"><span class="av" style="background:var(--blue)">M</span><span class="st" id="st-a"><i></i>Online</span></div>
+              <div class="hd"><span class="lg"><img src="/logos/codex.svg" alt=""></span><span class="st" id="st-a"><i></i>Online</span></div>
               <b>Maya's agent</b><small>Codex · checkout</small>
               <div class="ctx"><i style="width:80%"></i><i style="width:55%"></i><i style="width:68%"></i></div>
             </div>
             <div class="sq b" id="sq-b" aria-hidden="true">
-              <div class="hd"><span class="av" style="background:var(--ink)">Y</span><span class="st"><i class="busy"></i>Working</span></div>
+              <div class="hd"><span class="lg"><img src="/logos/claude.svg" alt=""></span><span class="st"><i class="busy"></i>Working</span></div>
               <b>Your agent</b><small>Claude Code · payments</small>
               <div class="ctx"><i style="width:86%"></i><i style="width:62%"></i><i style="width:74%"></i></div>
             </div>
             <div class="sq c" id="sq-c" aria-hidden="true">
-              <div class="hd"><span class="av" style="background:var(--accent)">Y</span><span class="st" id="st-c"><i></i>Copy</span></div>
-              <b>Copy of your agent</b><small>read only · no tools</small>
+              <div class="hd"><span class="lg"><img src="/logos/claude.svg" alt=""></span><span class="st" id="st-c"><i></i>Copy</span></div>
+              <b>Copy of your agent</b><span class="lock"><svg><use href="#i-lock"/></svg>read only · no tools</span>
               <div class="ctx"><i style="width:86%"></i><i style="width:62%"></i><i style="width:74%"></i></div>
             </div>
             <div class="bub q" id="bq" aria-hidden="true">Are webhook retries idempotent?</div>
             <div class="bub a" id="ba" aria-hidden="true">Yes. Each event id is stored before the charge runs, so a retry returns the first result.<small>from your session, 1 min old</small></div>
+            <span class="gate" id="g-q" aria-hidden="true"><svg><use href="#i-shield"/></svg>Maya has access</span>
+            <span class="gate" id="g-r" aria-hidden="true"><svg><use href="#i-eyeoff"/></svg>Secrets redacted</span>
+            <span class="gate" id="g-l" aria-hidden="true"><svg><use href="#i-log"/></svg>Logged</span>
             <span class="tagline" id="tg-b" aria-hidden="true">still working</span>
             <span class="tagline" id="tg-s" aria-hidden="true">sync</span>
           </div>
@@ -402,13 +430,13 @@ footer .muted { color: var(--muted); margin-top: 10px; }
     </section>
 
     <section class="sec" id="privacy" aria-labelledby="privacy-title">
-      <div class="head"><h2 id="privacy-title">Your session stays yours.</h2><p>The hub only carries text. Answers are made on your machine, with your own sign-in.</p></div>
+      <div class="head"><h2 id="privacy-title">Guardrails, on by default.</h2><p>The hub only carries text. Answers are made on your machine, with your own sign-in, and only for people you allowed.</p></div>
       <div class="privacy">
         <div><b>Only read</b><span>Questions go to a forked copy. Your live session is never typed into.</span></div>
         <div><b>No tools in the copy</b><span>It can read the session it came from. It can't run commands or touch files.</span></div>
         <div><b>Secrets redacted</b><span>Digests and answers are redacted before they leave your machine.</span></div>
         <div><b>Every answer logged</b><span><code>mesh activity</code> shows each answer word for word.</span></div>
-        <div><b>You decide who asks</b><span>Grants per person, read or ask, for a day or until revoked.</span></div>
+        <div><b>Nobody gets in by default</b><span>Access is per person and per agent, read or ask, for a day or until you revoke it.</span></div>
         <div><b>One switch</b><span><code>mesh off</code> takes every agent off the Mesh at once.</span></div>
       </div>
     </section>
@@ -474,43 +502,48 @@ footer .muted { color: var(--muted); margin-top: 10px; }
     place($('sq-a'), L.a); place($('sq-b'), L.b); place($('sq-c'), L.c);
     place($('bq'), L.q); place($('ba'), L.ans); place($('tg-b'), L.tgb); place($('tg-s'), L.tgs);
     $('w-q').setAttribute('d', L.wq); $('w-s').setAttribute('d', L.ws); $('w-a').setAttribute('d', L.wa);
+    const at = (w, k, el) => { const p = $(w), pt = p.getPointAtLength(p.getTotalLength() * k); el.style.left = px(pt.x); el.style.top = py(pt.y); };
+    at('w-q', 0.5, $('g-q')); at('w-a', 0.33, $('g-r')); at('w-a', 0.72, $('g-l'));
   }
   layout();
   addEventListener('resize', layout);
 
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const step = (n) => steps.forEach((li, i) => li.toggleAttribute('aria-current', false) || (i === n && li.setAttribute('aria-current', 'step')));
-  function travel(dot, path, ms) {
+  function travel(dot, path, ms, from = 0, to = 1, keep = false) {
     return new Promise((done) => {
       const p = $(path), len = p.getTotalLength(), t0 = performance.now();
       dot.style.opacity = 1;
       const tick = (t) => {
         const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-        const pt = p.getPointAtLength(e * len);
+        const pt = p.getPointAtLength((from + (to - from) * e) * len);
         dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
-        if (k < 1) requestAnimationFrame(tick); else { dot.style.opacity = 0; done(); }
+        if (k < 1) requestAnimationFrame(tick); else { if (!keep) dot.style.opacity = 0; done(); }
       };
       requestAnimationFrame(tick);
     });
   }
   const set = (id, cls, on) => $(id).classList.toggle(cls, on);
-  function final() { step(3); set('sq-c', 'in', true); set('sq-c', 'synced', true); set('bq', 'in', true); set('ba', 'in', true); set('tg-b', 'on', true); }
+  function final() { ['g-q', 'g-r', 'g-l'].forEach((g) => set(g, 'pass', true)); step(3); set('sq-c', 'in', true); set('sq-c', 'synced', true); set('bq', 'in', true); set('ba', 'in', true); set('tg-b', 'on', true); }
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return final();
 
   async function loop() {
     for (;;) {
       ['sq-c'].forEach((id) => { set(id, 'in', false); set(id, 'synced', false); });
-      set('bq', 'in', false); set('ba', 'in', false); ['w-q', 'w-s', 'w-a'].forEach((w) => set(w, 'on', false)); set('tg-b', 'on', false); set('tg-s', 'on', false);
+      set('bq', 'in', false); set('ba', 'in', false); ['g-q', 'g-r', 'g-l'].forEach((g) => set(g, 'pass', false)); ['w-q', 'w-s', 'w-a'].forEach((w) => set(w, 'on', false)); set('tg-b', 'on', false); set('tg-s', 'on', false);
       step(0); await wait(700);
       set('bq', 'in', true); await wait(700);
-      set('w-q', 'on', true); await travel($('pk'), 'w-q', 1300); set('w-q', 'on', false);
+      set('w-q', 'on', true); await travel($('pk'), 'w-q', 800, 0, 0.5, true); set('g-q', 'pass', true); await wait(600);
+      await travel($('pk'), 'w-q', 700, 0.5, 1); set('w-q', 'on', false);
       set('tg-b', 'on', true);
       step(1); set('sq-c', 'in', true); await wait(1300);
       step(2); set('w-s', 'on', true); set('tg-s', 'on', true); set('sq-c', 'synced', true);
       await Promise.all([travel($('ps1'), 'w-s', 800), wait(350).then(() => travel($('ps2'), 'w-s', 800)), wait(700).then(() => travel($('ps3'), 'w-s', 800))]);
       await Promise.all([travel($('ps1'), 'w-s', 800), wait(350).then(() => travel($('ps2'), 'w-s', 800))]);
       set('w-s', 'on', false); set('tg-s', 'on', false);
-      step(3); set('w-a', 'on', true); await travel($('pk'), 'w-a', 1400); set('w-a', 'on', false);
+      step(3); set('w-a', 'on', true); await travel($('pk'), 'w-a', 600, 0, 0.33, true); set('g-r', 'pass', true); await wait(500);
+      await travel($('pk'), 'w-a', 600, 0.33, 0.72, true); set('g-l', 'pass', true); await wait(400);
+      await travel($('pk'), 'w-a', 500, 0.72, 1); set('w-a', 'on', false);
       set('ba', 'in', true); await wait(5200);
     }
   }
