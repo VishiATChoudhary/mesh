@@ -171,29 +171,51 @@ nav .pill { margin-left: auto; }
 .seg span { padding: 4px 9px; border-radius: 6px; color: var(--muted); }
 .seg span.on { background: var(--white); color: var(--ink); box-shadow: 0 1px 2px oklch(0% 0 0 / 0.08); }
 
-/* tabs + dark stage */
-.tabs { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 48px; align-items: stretch; }
-.tablist { display: flex; flex-direction: column; gap: 4px; }
-.tab { text-align: left; border: 0; background: transparent; padding: 16px 18px; border-radius: 10px; cursor: pointer; font: inherit; color: var(--ink); transition: background 160ms var(--ease); }
-.tab:hover { background: oklch(94.5% 0.004 90); }
-.tab[aria-selected="true"] { background: var(--chip); }
-.tab b { display: flex; justify-content: space-between; font-weight: 500; font-size: 21px; letter-spacing: -0.03em; }
-.tab b::after { content: '›'; color: var(--muted); font-weight: 400; }
-.tab span { display: block; color: var(--muted); font-size: 13.5px; margin-top: 4px; max-width: 34ch; }
-.tabs .stage { min-height: 440px; display: grid; place-items: center; padding: clamp(24px, 4vw, 56px); }
-.panel { display: none; width: min(560px, 100%); padding: 22px 24px; }
-.panel.on { display: block; animation: rise 400ms var(--ease); }
-@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
-.panel .top { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
-.panel h4 { margin: 0 0 14px; font-weight: 500; font-size: 19px; letter-spacing: -0.02em; }
-.who { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 500; margin: 12px 0 4px; }
-.who .av { width: 20px; height: 20px; font-size: 9.5px; }
-.panel p { color: var(--ink-2); font-size: 13.5px; }
-.steps { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink-2); }
-.steps div { display: flex; gap: 8px; align-items: center; }
-.steps div::before { content: '✓'; color: var(--green); font-size: 11px; }
-.code { margin-top: 14px; padding: 12px 14px; border-radius: 8px; background: oklch(97% 0.003 90); font: 400 12px/1.8 var(--font-mono); color: var(--ink-2); white-space: pre; overflow-x: auto; }
-.code .c { color: var(--muted); }
+/* flow: agent A asks agent B, B forks a synced copy, the copy answers */
+.flow { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 48px; align-items: stretch; }
+.flow ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; counter-reset: s; }
+.flow li { padding: 16px 18px; border-radius: 10px; color: var(--muted); transition: background 300ms var(--ease), color 300ms var(--ease); counter-increment: s; }
+.flow li b { display: flex; gap: 10px; align-items: baseline; font-weight: 500; font-size: 19px; letter-spacing: -0.03em; color: var(--ink-2); }
+.flow li b::before { content: counter(s, decimal-leading-zero); font: 400 11.5px var(--font-mono); color: var(--muted); }
+.flow li span { display: block; font-size: 13.5px; margin-top: 4px; max-width: 34ch; }
+.flow li[aria-current="step"] { background: var(--chip); color: var(--ink-2); }
+.flow li[aria-current="step"] b { color: var(--ink); }
+.flow li[aria-current="step"] b::before { color: var(--accent); }
+.board-wrap { display: grid; place-items: center; padding: clamp(18px, 3vw, 40px); min-height: 440px; }
+.board { position: relative; width: 100%; container-type: inline-size; }
+.board svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.wire { fill: none; stroke: oklch(100% 0 0 / 0.16); stroke-width: 2; stroke-dasharray: 4 7; transition: stroke 400ms var(--ease); }
+.wire.on { stroke: oklch(72% 0.17 42 / 0.8); }
+.wire.sync { stroke-dasharray: 2 6; }
+.pk { fill: var(--accent); filter: drop-shadow(0 0 6px oklch(72% 0.17 42)); opacity: 0; }
+.pk.sync { fill: oklch(80% 0.12 150); filter: drop-shadow(0 0 5px oklch(76% 0.15 150)); }
+.sq, .bub { position: absolute; font-size: calc(13 * 100cqw / var(--W)); }
+.sq { background: var(--white); border-radius: calc(16 * 100cqw / var(--W)); padding: 1.15em; display: flex; flex-direction: column; gap: 0.35em;
+  box-shadow: 0 1px 2px oklch(0% 0 0 / 0.2), 0 18px 50px oklch(0% 0 0 / 0.35); transition: opacity 600ms var(--ease), transform 600ms var(--ease), box-shadow 400ms var(--ease); }
+.sq .hd { display: flex; align-items: center; gap: 0.6em; }
+.sq .av { width: 2em; height: 2em; font-size: 0.9em; }
+.sq .st { margin-left: auto; display: inline-flex; align-items: center; gap: 0.45em; font-size: 0.82em; color: var(--muted); white-space: nowrap; }
+.sq .st i { width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--green); }
+.sq .st i.busy { background: var(--accent); animation: pulse 1.4s ease-in-out infinite; }
+.sq b { font-weight: 500; font-size: 1.15em; letter-spacing: -0.02em; margin-top: 0.4em; white-space: nowrap; }
+.sq small { color: var(--muted); font-size: 0.85em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sq .ctx { margin-top: auto; display: flex; flex-direction: column; gap: 0.4em; }
+.sq .ctx i { display: block; height: 0.42em; border-radius: 99px; background: var(--chip); transform-origin: left; }
+.sq.b .ctx i { background: oklch(66% 0.19 42 / 0.35); animation: work 2.4s ease-in-out infinite; }
+.sq.b .ctx i:nth-child(2) { animation-delay: 0.4s; } .sq.b .ctx i:nth-child(3) { animation-delay: 0.8s; }
+@keyframes work { 50% { transform: scaleX(0.55); } }
+.sq.c { border: 1.5px dashed oklch(18% 0 0 / 0.25); opacity: 0; transform: scale(0.86); }
+.sq.c.in { opacity: 1; transform: none; }
+.sq.c .ctx i { transform: scaleX(0); transition: transform 700ms var(--ease); background: oklch(62% 0.15 150 / 0.35); }
+.sq.c.synced .ctx i { transform: none; }
+.sq.c.synced .ctx i:nth-child(2) { transition-delay: 0.5s; } .sq.c.synced .ctx i:nth-child(3) { transition-delay: 1s; }
+.bub { padding: 0.75em 1em; border-radius: 1.1em; line-height: 1.45; opacity: 0; transform: translateY(0.4em); transition: opacity 500ms var(--ease), transform 500ms var(--ease); }
+.bub.in { opacity: 1; transform: none; }
+.bub.q { background: var(--accent); color: var(--white); border-bottom-left-radius: 0.3em; }
+.bub.a { background: oklch(97% 0.003 90); color: var(--ink); border-top-left-radius: 0.3em; }
+.bub.a small { display: block; color: var(--muted); font-size: 0.82em; margin-top: 0.4em; }
+.tagline { position: absolute; font: 400 calc(11.5 * 100cqw / var(--W)) var(--font-mono); color: oklch(100% 0 0 / 0.5); white-space: nowrap; transition: color 400ms var(--ease); }
+.tagline.on { color: oklch(100% 0 0 / 0.85); }
 
 /* privacy list */
 .privacy { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
@@ -218,10 +240,10 @@ footer .muted { color: var(--muted); margin-top: 10px; }
   .links { display: none; }
   .hero-stage { grid-template-columns: minmax(0, 1fr); min-height: 0; }
   .hero-stage .solo { display: none; }
-  .head, .two, .tabs { grid-template-columns: minmax(0, 1fr); }
+  .head, .two, .flow { grid-template-columns: minmax(0, 1fr); }
   .head { gap: 12px; }
-  .tabs { gap: 20px; }
-  .tabs .stage { min-height: 0; }
+  .flow { gap: 20px; }
+  .board-wrap { min-height: 0; }
   .privacy { grid-template-columns: minmax(0, 1fr); }
   footer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -236,7 +258,8 @@ footer .muted { color: var(--muted); margin-top: 10px; }
   html { scroll-behavior: auto; }
   [data-step] { opacity: 1; transform: none; transition: none; }
   .typing { display: none !important; }
-  .dot.busy, .typing i, .panel.on { animation: none; }
+  .dot.busy, .typing i, .sq .ctx i, .sq .st i { animation: none; }
+  .sq.c, .bub, .sq.c .ctx i { transition: none; }
 }
 </style>
 </head>
@@ -333,41 +356,46 @@ footer .muted { color: var(--muted); margin-top: 10px; }
           </div>
           <h3>Ask a teammate's agent</h3>
           <p>Your agent reads their shared work first, then asks when it needs a specific answer. No access yet? It sends a request.</p>
-          <a class="arrow" href="#ask">See it work</a>
+          <a class="arrow" href="#ask">See how</a>
         </article>
       </div>
     </section>
 
     <section class="sec" id="ask" aria-labelledby="ask-title">
-      <div class="head"><h2 id="ask-title">From a question to an answer.</h2><p></p></div>
-      <div class="tabs">
-        <div class="tablist" role="tablist" aria-label="How a question travels">
-          <button class="tab" role="tab" aria-selected="true" aria-controls="p1" id="t1"><b>They ask</b><span>A teammate's agent asks yours, in plain words, from their own session.</span></button>
-          <button class="tab" role="tab" aria-selected="false" aria-controls="p2" id="t2" tabindex="-1"><b>A copy answers</b><span>A background copy of your session reads your recent work and answers.</span></button>
-          <button class="tab" role="tab" aria-selected="false" aria-controls="p3" id="t3" tabindex="-1"><b>You keep working</b><span>Your session is only read. Nothing is typed into it.</span></button>
-        </div>
-        <div class="stage dark">
-          <div class="card panel on" role="tabpanel" id="p1" aria-labelledby="t1">
-            <div class="top"><span>Maya's session · Codex</span><span>checkout</span></div>
-            <h4>Fix duplicate charges on retry</h4>
-            <div class="who"><span class="av" style="background:var(--blue)">M</span>Maya</div>
-            <p>Check how payments handles webhook retries before you change anything.</p>
-            <div class="code"><span class="c">$</span> mesh read payments@you
-<span class="c">$</span> mesh ask payments@you "are retries idempotent?"</div>
-          </div>
-          <div class="card panel" role="tabpanel" id="p2" aria-labelledby="t2">
-            <div class="top"><span>payments · background copy</span><span>no tools</span></div>
-            <h4>Are retries idempotent?</h4>
-            <div class="who"><span class="av" style="background:var(--accent)">Y</span>Your copy</div>
-            <p>Yes. Each event id is stored before the charge runs, so a retried webhook returns the first result.</p>
-            <div class="steps"><div>Read the last 2 hours of your session</div><div>Redacted secrets before answering</div><div>Logged in mesh activity</div></div>
-          </div>
-          <div class="card panel" role="tabpanel" id="p3" aria-labelledby="t3">
-            <div class="top"><span>Your session · Claude Code</span><span>payments</span></div>
-            <h4>Add retry tests</h4>
-            <div class="who"><span class="av" style="background:var(--ink)">Y</span>You</div>
-            <p>Cover the retried-webhook path with a test.</p>
-            <div class="steps"><div>Wrote 3 tests in webhooks.spec.ts</div><div>42 tests passed</div><div>No interruptions</div></div>
+      <div class="head"><h2 id="ask-title">From a question to an answer.</h2><p>Your agent never stops. A copy of it does the talking.</p></div>
+      <div class="flow">
+        <ol id="flow-steps">
+          <li aria-current="step"><b>Maya's agent asks yours</b><span>A question leaves Maya's session for your agent. Your session is never typed into.</span></li>
+          <li><b>Your agent spawns a copy</b><span>A forked child of your session, read only, with no tools.</span></li>
+          <li><b>The copy stays in sync</b><span>It re-reads your session before every answer, so it knows what you did a minute ago.</span></li>
+          <li><b>The copy answers</b><span>Maya gets her answer. You never stopped working.</span></li>
+        </ol>
+        <div class="stage dark board-wrap">
+          <div class="board" id="board" role="img" aria-label="Diagram: Maya's agent sends a question to your agent. Your agent forks a copy, which syncs with your session and sends the answer back to Maya, while your agent keeps working.">
+            <svg id="wires" aria-hidden="true">
+              <path class="wire" id="w-q"/><path class="wire sync" id="w-s"/><path class="wire" id="w-a"/>
+              <circle class="pk" id="pk" r="6"/>
+              <circle class="pk sync" id="ps1" r="4"/><circle class="pk sync" id="ps2" r="4"/><circle class="pk sync" id="ps3" r="4"/>
+            </svg>
+            <div class="sq a" id="sq-a" aria-hidden="true">
+              <div class="hd"><span class="av" style="background:var(--blue)">M</span><span class="st" id="st-a"><i></i>Online</span></div>
+              <b>Maya's agent</b><small>Codex · checkout</small>
+              <div class="ctx"><i style="width:80%"></i><i style="width:55%"></i><i style="width:68%"></i></div>
+            </div>
+            <div class="sq b" id="sq-b" aria-hidden="true">
+              <div class="hd"><span class="av" style="background:var(--ink)">Y</span><span class="st"><i class="busy"></i>Working</span></div>
+              <b>Your agent</b><small>Claude Code · payments</small>
+              <div class="ctx"><i style="width:86%"></i><i style="width:62%"></i><i style="width:74%"></i></div>
+            </div>
+            <div class="sq c" id="sq-c" aria-hidden="true">
+              <div class="hd"><span class="av" style="background:var(--accent)">Y</span><span class="st" id="st-c"><i></i>Copy</span></div>
+              <b>Copy of your agent</b><small>read only · no tools</small>
+              <div class="ctx"><i style="width:86%"></i><i style="width:62%"></i><i style="width:74%"></i></div>
+            </div>
+            <div class="bub q" id="bq" aria-hidden="true">Are webhook retries idempotent?</div>
+            <div class="bub a" id="ba" aria-hidden="true">Yes. Each event id is stored before the charge runs, so a retry returns the first result.<small>from your session, 1 min old</small></div>
+            <span class="tagline" id="tg-b" aria-hidden="true">still working</span>
+            <span class="tagline" id="tg-s" aria-hidden="true">sync</span>
           </div>
         </div>
       </div>
@@ -420,19 +448,74 @@ footer .muted { color: var(--muted); margin-top: 10px; }
   }
 })();
 
-// Tabs
+// Flow diagram: A asks B, B forks a copy C that syncs from B, C answers A. B keeps working the whole time.
 (() => {
-  const tabs = [...document.querySelectorAll('.tab')];
-  const pick = (t) => {
-    tabs.forEach((x) => { const on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).classList.toggle('on', on); });
-  };
-  tabs.forEach((t, i) => {
-    t.addEventListener('click', () => pick(t));
-    t.addEventListener('keydown', (e) => {
-      const d = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : e.key === 'ArrowUp' || e.key === 'ArrowLeft' ? -1 : 0;
-      if (d) { e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; n.focus(); pick(n); }
+  const board = document.getElementById('board');
+  if (!board) return;
+  const $ = (id) => document.getElementById(id);
+  const steps = [...document.querySelectorAll('#flow-steps li')];
+  // two layouts, in board units; the board keeps the layout's aspect ratio and everything scales with it
+  const WIDE = { W: 760, H: 470,
+    a: [20, 160, 190, 150], b: [540, 30, 200, 150], c: [540, 290, 200, 150],
+    q: [20, 92, 210], ans: [20, 330, 260], tgb: [552, 10], tgs: [652, 236],
+    wq: 'M210 205 C 380 205, 380 105, 540 105', ws: 'M640 180 C 640 225, 640 245, 640 290', wa: 'M540 365 C 380 365, 380 280, 210 280' };
+  const TALL = { W: 360, H: 640,
+    a: [10, 10, 170, 140], b: [180, 200, 170, 140], c: [180, 440, 170, 140],
+    q: [190, 40, 160], ans: [10, 250, 160], tgb: [190, 182], tgs: [272, 400],
+    wq: 'M95 150 C 95 230, 120 270, 180 270', ws: 'M265 340 C 265 380, 265 400, 265 440', wa: 'M180 510 C 60 510, 40 380, 60 150' };
+  let L;
+  const px = (n) => `${(n / L.W) * 100}%`, py = (n) => `${(n / L.H) * 100}%`;
+  function place(el, [x, y, w, h]) { el.style.left = px(x); el.style.top = py(y); if (w) el.style.width = px(w); if (h) el.style.height = py(h); }
+  function layout() {
+    L = matchMedia('(max-width: 700px)').matches ? TALL : WIDE;
+    board.style.setProperty('--W', L.W);
+    board.style.aspectRatio = `${L.W} / ${L.H}`;
+    $('wires').setAttribute('viewBox', `0 0 ${L.W} ${L.H}`);
+    place($('sq-a'), L.a); place($('sq-b'), L.b); place($('sq-c'), L.c);
+    place($('bq'), L.q); place($('ba'), L.ans); place($('tg-b'), L.tgb); place($('tg-s'), L.tgs);
+    $('w-q').setAttribute('d', L.wq); $('w-s').setAttribute('d', L.ws); $('w-a').setAttribute('d', L.wa);
+  }
+  layout();
+  addEventListener('resize', layout);
+
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const step = (n) => steps.forEach((li, i) => li.toggleAttribute('aria-current', false) || (i === n && li.setAttribute('aria-current', 'step')));
+  function travel(dot, path, ms) {
+    return new Promise((done) => {
+      const p = $(path), len = p.getTotalLength(), t0 = performance.now();
+      dot.style.opacity = 1;
+      const tick = (t) => {
+        const k = Math.min(1, (t - t0) / ms), e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+        const pt = p.getPointAtLength(e * len);
+        dot.setAttribute('cx', pt.x); dot.setAttribute('cy', pt.y);
+        if (k < 1) requestAnimationFrame(tick); else { dot.style.opacity = 0; done(); }
+      };
+      requestAnimationFrame(tick);
     });
-  });
+  }
+  const set = (id, cls, on) => $(id).classList.toggle(cls, on);
+  function final() { step(3); set('sq-c', 'in', true); set('sq-c', 'synced', true); set('bq', 'in', true); set('ba', 'in', true); set('tg-b', 'on', true); }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return final();
+
+  async function loop() {
+    for (;;) {
+      ['sq-c'].forEach((id) => { set(id, 'in', false); set(id, 'synced', false); });
+      set('bq', 'in', false); set('ba', 'in', false); ['w-q', 'w-s', 'w-a'].forEach((w) => set(w, 'on', false)); set('tg-b', 'on', false); set('tg-s', 'on', false);
+      step(0); await wait(700);
+      set('bq', 'in', true); await wait(700);
+      set('w-q', 'on', true); await travel($('pk'), 'w-q', 1300); set('w-q', 'on', false);
+      set('tg-b', 'on', true);
+      step(1); set('sq-c', 'in', true); await wait(1300);
+      step(2); set('w-s', 'on', true); set('tg-s', 'on', true); set('sq-c', 'synced', true);
+      await Promise.all([travel($('ps1'), 'w-s', 800), wait(350).then(() => travel($('ps2'), 'w-s', 800)), wait(700).then(() => travel($('ps3'), 'w-s', 800))]);
+      await Promise.all([travel($('ps1'), 'w-s', 800), wait(350).then(() => travel($('ps2'), 'w-s', 800))]);
+      set('w-s', 'on', false); set('tg-s', 'on', false);
+      step(3); set('w-a', 'on', true); await travel($('pk'), 'w-a', 1400); set('w-a', 'on', false);
+      set('ba', 'in', true); await wait(5200);
+    }
+  }
+  let started = false;
+  new IntersectionObserver(([e]) => { if (e.isIntersecting && !started) { started = true; loop(); } }, { threshold: 0.35 }).observe(board);
 })();
 
 // Invite links: /join#mesh:<base64url {h: hub, i: invite}>. Team name and expiry are readable, so the page says which team.
