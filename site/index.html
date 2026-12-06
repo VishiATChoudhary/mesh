@@ -5,342 +5,442 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Synapse Mesh: ask your teammate's agent</title>
 <meta name="description" content="Synapse Mesh connects coding agents across machines and teams. A background copy of a shared session answers teammates' questions, so the session itself is never interrupted.">
+<meta name="theme-color" content="#0b0b0b">
 <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <style>
-/* Hallmark · macrostructure: Narrative Workflow · tone: technical · anchor hue: 37 (Synapse orange)
- * theme: Existing Synapse (tokens.css) · nav: N8 Terminal command · footer: Ft2 Inline rule
- * enrichment: none (typography + a plain-text exchange) · genre: modern-minimal
+/* Hallmark · redesign · macrostructure: Product stage + bento · genre: modern-minimal, dark
+ * theme: Mesh web (bencho vocabulary: near-black page, #1a1a1a cards r28, white pill primary, round icon buttons)
+ * nav: floating pill bar · footer: inline rule · enrichment: product composition built from real Mesh UI parts
+ * pre-emit critique: P4 H5 E4 S5 R4 V4
  */
 @font-face { font-family: 'Geist'; src: url('/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: 'Fragment Mono'; src: url('/fonts/fragment-mono.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 
 :root {
-  color-scheme: light dark;
-  --color-paper: oklch(99.4% 0.001 286);
-  --color-panel: oklch(97.6% 0.002 286);
-  --color-hover: oklch(96.2% 0.003 286);
-  --color-ink: oklch(21% 0.006 286);
-  --color-secondary: oklch(40% 0.012 286);
-  --color-muted: oklch(55.2% 0.014 286);
-  --color-border: oklch(92% 0.004 286);
-  --color-border-strong: oklch(84% 0.006 286);
-  --color-accent: oklch(61% 0.2 37);
-  --color-accent-text: oklch(49% 0.17 37);
-  --color-accent-soft: oklch(95% 0.025 50);
-  --color-success: oklch(44% 0.09 153);
-  --color-error: oklch(46% 0.17 26);
-  --color-error-soft: oklch(96% 0.018 26);
-  --color-button: oklch(27% 0.008 65);
-  --color-button-ink: oklch(99% 0.002 85);
-  --color-focus: oklch(50% 0.15 37);
+  color-scheme: dark;
+  --page: oklch(13% 0 0);
+  --card: oklch(19% 0 0);
+  --card-2: oklch(22.5% 0 0);
+  --wash: oklch(27% 0 0);
+  --line: oklch(100% 0 0 / 0.08);
+  --line-2: oklch(100% 0 0 / 0.14);
+  --ink: oklch(97% 0 0);
+  --ink-2: oklch(84% 0 0);
+  --muted: oklch(64% 0 0);
+  --accent: oklch(72% 0.17 42);
+  --accent-soft: oklch(72% 0.17 42 / 0.14);
+  --green: oklch(76% 0.15 150);
+  --blue: oklch(70% 0.13 250);
+  --violet: oklch(72% 0.13 300);
+  --amber: oklch(82% 0.13 80);
+  --on-light: oklch(15% 0 0);
+  --claude: oklch(85% 0.09 50);
+  --codex: oklch(94% 0 0);
 
   --font-body: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'Fragment Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-base: 15px;
-  --text-md: 17px;
-  --text-lg: 20px;
-  --text-xl: clamp(22px, 2.4vw, 28px);
-  --text-display: clamp(38px, 6.4vw, 76px);
-
-  --space-xxs: 4px;
-  --space-xs: 8px;
-  --space-sm: 12px;
-  --space-md: 16px;
-  --space-lg: 24px;
-  --space-xl: 32px;
-  --space-2xl: 48px;
-  --space-3xl: 64px;
-  --space-4xl: 112px;
-
-  --radius-xs: 5px;
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --rule-thin: 1px;
-  --rule-thick: 3px;
-  --measure: 62ch;
-  --page: 1080px;
-  --gutter: clamp(20px, 5vw, 48px);
-
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  --dur-micro: 120ms;
-  --dur-short: 200ms;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-paper: oklch(14.2% 0 0);
-    --color-panel: oklch(19.5% 0 0);
-    --color-hover: oklch(22.5% 0 0);
-    --color-ink: oklch(96% 0.004 265);
-    --color-secondary: oklch(80% 0.004 265);
-    --color-muted: oklch(66% 0.004 265);
-    --color-border: oklch(24.5% 0 0);
-    --color-border-strong: oklch(36% 0 0);
-    --color-accent: oklch(72% 0.16 42);
-    --color-accent-text: oklch(77% 0.13 42);
-    --color-accent-soft: oklch(27% 0.03 42);
-    --color-success: oklch(74% 0.1 153);
-    --color-error: oklch(76% 0.13 26);
-    --color-error-soft: oklch(26% 0.035 26);
-    --color-button: oklch(96% 0.004 265);
-    --color-button-ink: oklch(15% 0 0);
-    --color-focus: oklch(77% 0.13 42);
-  }
+  --r-card: 28px;
+  --r-inner: 20px;
+  --r-pill: 999px;
+  --max: 1160px;
+  --gutter: clamp(16px, 4vw, 40px);
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html, body { overflow-x: clip; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: var(--space-2xl); }
-body { margin: 0; background: var(--color-paper); color: var(--color-ink); font: 400 var(--text-base)/1.6 var(--font-body); -webkit-font-smoothing: antialiased; }
-a { color: inherit; text-underline-offset: 3px; text-decoration-thickness: 1px; }
-a:hover { color: var(--color-accent-text); }
-:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-xs); }
-code, pre, kbd { font-family: var(--font-mono); font-size: 0.92em; }
-p code, li code, td code { background: var(--color-panel); border: var(--rule-thin) solid var(--color-border); border-radius: var(--radius-xs); padding: 1px 5px; white-space: nowrap; }
-h1, h2, h3 { font-style: normal; margin: 0; letter-spacing: -0.02em; overflow-wrap: anywhere; min-width: 0; }
-.wrap { max-width: var(--page); margin: 0 auto; padding: 0 var(--gutter); }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 96px; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 15px/1.6 var(--font-body); -webkit-font-smoothing: antialiased; position: relative; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 10px; }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { font-style: normal; letter-spacing: -0.03em; font-weight: 500; overflow-wrap: anywhere; min-width: 0; }
+code, pre { font-family: var(--font-mono); }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
 
-/* nav · N8 */
-.nav { border-bottom: var(--rule-thin) solid var(--color-border); }
-.nav pre { margin: 0; padding: var(--space-sm) 0; font-size: var(--text-sm); white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
-.nav .prompt { color: var(--color-accent); padding-right: 0.6ch; }
-.nav .cmd { font-weight: 400; }
-.nav a { color: var(--color-secondary); text-decoration: none; margin-left: 1.2ch; }
-.nav a:hover { color: var(--color-accent-text); text-decoration: underline; }
-.caret { display: inline-block; width: 1ch; color: var(--color-accent); animation: blink 1.05s steps(2) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
+.glow { position: absolute; top: -140px; left: 0; right: 0; height: 760px; pointer-events: none; z-index: 0;
+  background: radial-gradient(46% 50% at 50% 20%, oklch(72% 0.17 42 / 0.22), transparent 70%),
+              radial-gradient(28% 38% at 84% 46%, oklch(70% 0.13 250 / 0.10), transparent 70%); }
+main, footer { position: relative; z-index: 1; }
 
-/* invite */
-.invite { display: none; margin-top: var(--space-xl); border: var(--rule-thin) solid var(--color-accent); background: var(--color-accent-soft); border-radius: var(--radius-md); padding: var(--space-lg); }
-.invite.on { display: block; }
-.invite h2 { font-size: var(--text-lg); font-weight: 600; letter-spacing: -0.01em; }
-.invite p { margin: var(--space-xs) 0 var(--space-md); color: var(--color-secondary); max-width: var(--measure); }
-.invite.bad { border-color: var(--color-error); background: var(--color-error-soft); }
-.invite.bad .cmd-row { display: none; }
+/* nav */
+.nav { position: sticky; top: 14px; z-index: 20; display: flex; justify-content: center; padding: 0 var(--gutter); }
+.bar { display: flex; align-items: center; gap: 6px; width: 100%; max-width: 860px; padding: 6px 6px 6px 18px; border-radius: var(--r-pill);
+  background: oklch(19% 0 0 / 0.78); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: inset 0 0 0 1px var(--line); }
+.brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; letter-spacing: -0.02em; margin-right: auto; white-space: nowrap; }
+.brand span { color: var(--muted); font-weight: 400; }
+.bar .links { display: flex; gap: 2px; }
+.bar .links a { color: var(--ink-2); font-size: 14px; padding: 8px 12px; border-radius: var(--r-pill); white-space: nowrap; transition: background 160ms var(--ease), color 160ms var(--ease); }
+.bar .links a:hover { background: var(--wash); color: var(--ink); }
+
+/* pills */
+.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 18px; border-radius: var(--r-pill); border: 0;
+  font: 500 14px var(--font-body); cursor: pointer; white-space: nowrap; transition: transform 120ms var(--ease), background 160ms var(--ease); }
+.pill:active { transform: translateY(1px); }
+.pill.primary { background: var(--ink); color: var(--on-light); }
+.pill.primary:hover { background: oklch(88% 0 0); }
+.pill.ghost { background: var(--wash); color: var(--ink); }
+.pill.ghost:hover { background: oklch(32% 0 0); }
+.pill.big { height: 50px; padding: 0 24px; font-size: 15px; }
 
 /* hero */
-.hero { padding: var(--space-4xl) 0 var(--space-3xl); }
-.hero h1 { font-size: var(--text-display); line-height: 1.02; font-weight: 600; letter-spacing: -0.045em; max-width: 14ch; }
-.hero h1 span { color: var(--color-accent); }
-.lede { font-size: var(--text-md); color: var(--color-secondary); max-width: 56ch; margin: var(--space-lg) 0 var(--space-xl); }
-.meta { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-sm); }
+.hero { text-align: center; padding: 96px 0 0; }
+.eyebrow { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px 6px 6px; border-radius: var(--r-pill); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); font-size: 13px; color: var(--ink-2); }
+.eyebrow b { background: var(--accent-soft); color: var(--accent); font-weight: 500; padding: 2px 9px; border-radius: var(--r-pill); font-size: 12px; }
+.hero h1 { font-size: clamp(42px, 7.4vw, 92px); line-height: 0.98; letter-spacing: -0.055em; margin: 26px auto 0; max-width: 12ch; }
+.hero h1 em { font-style: normal; color: var(--accent); }
+.lede { font-size: clamp(16px, 1.6vw, 19px); color: var(--ink-2); max-width: 54ch; margin: 22px auto 0; line-height: 1.55; }
+.cta { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 32px; }
 
-/* command row + copy */
-.cmd-row { display: flex; align-items: stretch; max-width: 640px; border: var(--rule-thin) solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-panel); }
-.cmd-row code { flex: 1; min-width: 0; padding: var(--space-sm) var(--space-md); font-size: var(--text-sm); white-space: nowrap; overflow-x: auto; scrollbar-width: thin; line-height: 1.7; }
-.cmd-row code::before { content: '$ '; color: var(--color-muted); }
-.copy { flex: none; font: 500 var(--text-sm) var(--font-body); color: var(--color-button-ink); background: var(--color-button); border: 0; border-radius: 0 calc(var(--radius-sm) - 1px) calc(var(--radius-sm) - 1px) 0; padding: 0 var(--space-md); cursor: pointer; min-width: 76px; white-space: nowrap; transition: opacity var(--dur-micro) var(--ease-out); }
-.copy:hover { opacity: 0.86; }
-.copy:active { transform: translateY(1px); }
-.copy:disabled { opacity: 0.4; cursor: default; }
-.copy[data-state="done"] { background: var(--color-success); }
+/* install command */
+.cmd { display: flex; align-items: center; gap: 6px; max-width: 560px; margin: 16px auto 0; padding: 6px 6px 6px 18px; border-radius: var(--r-pill); background: var(--card); box-shadow: inset 0 0 0 1px var(--line); text-align: left; }
+.cmd code { flex: 1; min-width: 0; font-size: 13px; white-space: nowrap; overflow-x: auto; scrollbar-width: none; color: var(--ink-2); }
+.cmd code::before { content: '$ '; color: var(--muted); }
+.copy { flex: none; height: 34px; padding: 0 14px; border-radius: var(--r-pill); border: 0; background: var(--wash); color: var(--ink); font: 500 13px var(--font-body); cursor: pointer; min-width: 70px; transition: background 160ms var(--ease); }
+.copy:hover { background: oklch(33% 0 0); }
+.copy[data-state="done"] { background: var(--green); color: var(--on-light); }
+.req { font-size: 13px; color: var(--muted); margin-top: 12px; }
 
-/* exchange */
-.exchange { margin: var(--space-3xl) 0 0; border-top: var(--rule-thin) solid var(--color-border); padding-top: var(--space-lg); }
-.exchange figcaption { font-size: var(--text-sm); color: var(--color-muted); margin-bottom: var(--space-md); }
-.exchange dl { display: grid; grid-template-columns: 9ch minmax(0, 1fr); gap: var(--space-sm) var(--space-md); margin: 0; font-size: var(--text-sm); }
-.exchange dt { font-family: var(--font-mono); color: var(--color-muted); }
-.exchange dd { margin: 0; max-width: var(--measure); }
-.exchange dd.run { font-family: var(--font-mono); color: var(--color-accent-text); overflow-wrap: anywhere; }
-.exchange dd.out { color: var(--color-secondary); border-left: var(--rule-thick) solid var(--color-border); padding-left: var(--space-sm); }
+/* invite */
+.invite { display: none; max-width: 640px; margin: 28px auto 0; padding: 22px; border-radius: var(--r-card); background: var(--card); box-shadow: inset 0 0 0 1px oklch(72% 0.17 42 / 0.5); text-align: left; }
+.invite.on { display: block; }
+.invite h2 { font-size: 20px; }
+.invite p { color: var(--ink-2); margin: 6px 0 14px; }
+.invite .cmd { margin: 0; max-width: none; background: var(--card-2); }
+.invite.bad { box-shadow: inset 0 0 0 1px oklch(70% 0.16 25 / 0.6); }
+.invite.bad .cmd { display: none; }
 
-/* stages · F4 */
-section { padding: var(--space-3xl) 0; border-top: var(--rule-thin) solid var(--color-border); }
-.section-head h2 { font-size: var(--text-xl); font-weight: 600; }
-.section-head p { color: var(--color-secondary); max-width: var(--measure); margin: var(--space-xs) 0 0; }
-.steps { list-style: none; margin: var(--space-2xl) 0 0; padding: 0; counter-reset: stage; }
-.steps > li { display: grid; grid-template-columns: 7ch minmax(0, 1fr); gap: var(--space-lg); padding: var(--space-xl) 0; border-top: var(--rule-thick) solid var(--color-ink); }
-.steps > li + li { border-top-color: var(--color-border-strong); border-top-width: var(--rule-thin); }
-.stage { font-family: var(--font-mono); font-size: var(--text-sm); color: var(--color-accent-text); padding-top: 4px; }
-.steps h3 { font-size: var(--text-lg); font-weight: 600; }
-.steps p { margin: var(--space-xs) 0 var(--space-md); color: var(--color-secondary); max-width: var(--measure); }
-.steps pre { margin: 0; padding: var(--space-md); background: var(--color-panel); border: var(--rule-thin) solid var(--color-border); border-radius: var(--radius-sm); font-size: var(--text-sm); line-height: 1.75; overflow-x: auto; max-width: 720px; }
-.steps pre .c { color: var(--color-muted); }
-.steps .or { font-size: var(--text-sm); color: var(--color-muted); margin-top: var(--space-md); }
+/* stage: product composition */
+.stage { position: relative; margin-top: 64px; padding: 14px; border-radius: 34px; background: oklch(100% 0 0 / 0.03); box-shadow: inset 0 0 0 1px var(--line); }
+.stage-in { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 12px; text-align: left; }
+.panel { background: var(--card); border-radius: var(--r-card); padding: 16px; min-width: 0; }
+.panel h4 { margin: 4px 8px 6px; font: 500 12px var(--font-body); color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.who { display: flex; align-items: center; gap: 8px; padding: 12px 8px 6px; color: var(--muted); font-size: 12.5px; }
+.av { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--on-light); flex: none; }
+.agent-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 9px 8px; border-radius: 14px; }
+.agent-row[aria-current="true"] { background: var(--wash); }
+.agent-row b { font: 400 12.5px var(--font-mono); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.agent-row small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font: 600 12px var(--font-body); color: var(--on-light); flex: none; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px oklch(76% 0.15 150 / 0.18); flex: none; }
+.dot.busy { background: var(--accent); box-shadow: 0 0 0 3px oklch(72% 0.17 42 / 0.2); animation: pulse 1.6s ease-in-out infinite; }
+.dot.off { background: var(--wash); box-shadow: none; }
+@keyframes pulse { 50% { opacity: 0.45; } }
 
-/* teams · F3 spec table */
-.spec { width: 100%; border-collapse: collapse; margin-top: var(--space-2xl); font-size: var(--text-sm); }
-.spec th, .spec td { text-align: left; vertical-align: top; padding: var(--space-md) var(--space-md) var(--space-md) 0; border-top: var(--rule-thin) solid var(--color-border); }
-.spec thead th { font-weight: 500; color: var(--color-muted); border-top: 0; padding-bottom: var(--space-xs); }
-.spec tbody th { font-weight: 600; font-size: var(--text-base); width: 22%; }
-.spec td { color: var(--color-secondary); }
-.spec td pre .c { color: var(--color-muted); }
-.spec td pre { margin: 0; font-size: var(--text-xs); line-height: 1.8; color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.convo { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
+.convo-head { display: flex; align-items: center; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.convo-head > div { min-width: 0; }
+.convo-head b { font: 400 14px var(--font-mono); }
+.convo-head small { display: block; color: var(--muted); font-size: 12.5px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: var(--r-pill); background: var(--card-2); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.chip i { width: 7px; height: 7px; border-radius: 50%; }
+.convo-head .chip { margin-left: auto; }
+.me { align-self: flex-end; max-width: 72%; background: var(--ink); color: var(--on-light); padding: 11px 15px; border-radius: 20px 20px 6px 20px; }
+.route { align-self: center; display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.route svg { color: var(--accent); }
+.them { align-self: flex-start; max-width: 82%; }
+.bubble { background: var(--card-2); padding: 13px 15px; border-radius: 20px 20px 20px 6px; color: var(--ink-2); }
+.bubble code { font-size: 12px; background: var(--wash); padding: 1px 6px; border-radius: 6px; color: var(--ink); }
+.src { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.typing { display: inline-flex; gap: 4px; padding: 14px 16px; background: var(--card-2); border-radius: 20px 20px 20px 6px; align-self: flex-start; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: bob 1.2s ease-in-out infinite; }
+.typing i:nth-child(2) { animation-delay: 0.15s; } .typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes bob { 30% { transform: translateY(-4px); opacity: 1; } 0%, 60%, 100% { opacity: 0.5; } }
+.note { position: absolute; right: 56px; bottom: -26px; max-width: 250px; padding: 12px 14px; border-radius: 18px; background: oklch(24% 0 0); box-shadow: inset 0 0 0 1px var(--line-2), 0 24px 60px oklch(0% 0 0 / 0.5); font-size: 13px; color: var(--ink-2); text-align: left; }
+.note b { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; margin-bottom: 4px; }
 
-/* trust */
-.trust { columns: 2 320px; column-gap: var(--space-2xl); margin: var(--space-2xl) 0 0; padding: 0; list-style: none; }
-.trust li { break-inside: avoid; padding: var(--space-md) 0; border-top: var(--rule-thin) solid var(--color-border); color: var(--color-secondary); }
-.trust strong { display: block; color: var(--color-ink); font-weight: 600; margin-bottom: 2px; }
+/* works with */
+.tools { padding: 88px 0 0; text-align: center; }
+.tools > p { color: var(--muted); font-size: 14px; }
+.tool-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; }
+.tool { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px 0 6px; border-radius: var(--r-pill); background: var(--card); font-size: 13.5px; color: var(--ink); white-space: nowrap; }
+.tool .tile { width: 28px; height: 28px; border-radius: 50%; font-size: 10.5px; }
+.tool.soon { color: var(--muted); background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.tool.soon .tile { opacity: 0.55; }
+.tool-key { display: flex; justify-content: center; gap: 18px; margin-top: 16px; font-size: 12.5px; color: var(--muted); }
+.tool-key span::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 7px; vertical-align: 1px; background: var(--ink-2); }
+.tool-key span.s::before { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
 
-/* footer · Ft2 */
-footer { border-top: var(--rule-thin) solid var(--color-border); padding: var(--space-lg) 0 var(--space-2xl); font-size: var(--text-sm); color: var(--color-muted); }
-footer p { margin: 0; }
+/* sections */
+.sec { padding: 112px 0 0; }
+.sec-head { display: flex; justify-content: space-between; align-items: end; gap: 24px; flex-wrap: wrap; margin-bottom: 28px; }
+.sec-head h2 { font-size: clamp(30px, 4vw, 48px); line-height: 1.04; letter-spacing: -0.045em; max-width: 16ch; }
+.sec-head > p { color: var(--ink-2); max-width: 44ch; }
+.kicker { font: 400 12.5px var(--font-mono); color: var(--accent); margin-bottom: 12px; display: block; }
 
+/* bento */
+.bento { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.cell { background: var(--card); border-radius: var(--r-card); padding: 26px; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; }
+.cell.w3 { grid-column: span 3; } .cell.w2 { grid-column: span 2; } .cell.w4 { grid-column: span 4; }
+.cell .n { font: 400 12.5px var(--font-mono); color: var(--muted); }
+.cell h3 { font-size: 22px; }
+.cell > p { color: var(--ink-2); max-width: 46ch; }
+.demo { margin-top: auto; padding-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 16px; background: var(--card-2); min-width: 0; }
+.row b { font-weight: 500; font-size: 14px; }
+.row small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row > div:not(.people) { min-width: 0; flex: 1; }
+.row .av { width: 30px; height: 30px; font-size: 12px; }
+.row .tile { width: 30px; height: 30px; border-radius: 9px; font-size: 11px; }
+.sw { width: 38px; height: 22px; border-radius: var(--r-pill); background: var(--green); position: relative; flex: none; }
+.sw::after { content: ''; position: absolute; top: 3px; right: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--on-light); }
+.sw.off { background: var(--wash); } .sw.off::after { right: auto; left: 3px; background: var(--ink-2); }
+.seg { display: inline-flex; align-self: flex-start; padding: 3px; border-radius: var(--r-pill); background: var(--card-2); gap: 2px; }
+.seg span { padding: 6px 12px; border-radius: var(--r-pill); font-size: 12.5px; color: var(--muted); }
+.seg span.on { background: var(--ink); color: var(--on-light); }
+.people { display: flex; align-items: center; flex: none; }
+.people .av { box-shadow: 0 0 0 3px var(--card-2); }
+.people .av + .av { margin-left: -8px; }
+.term { margin: 0; padding: 14px 16px; border-radius: 16px; background: oklch(15% 0 0); font-size: 12.5px; line-height: 1.8; color: var(--ink-2); overflow-x: auto; white-space: pre; }
+.term .p { color: var(--accent); } .term .c { color: var(--muted); }
+.cell .term { margin-top: auto; }
+
+/* teams cards */
+.cards3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--card); border-radius: var(--r-card); padding: 26px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.card .tag { align-self: flex-start; font-size: 12px; padding: 4px 10px; border-radius: var(--r-pill); background: var(--card-2); color: var(--ink-2); }
+.card .tag.best { background: var(--accent-soft); color: var(--accent); }
+.card h3 { font-size: 20px; }
+.card p { color: var(--ink-2); font-size: 14.5px; }
+.card .term { margin-top: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* trust grid */
+.trust { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.trust li { background: var(--card); border-radius: var(--r-inner); padding: 22px; color: var(--ink-2); font-size: 14.5px; }
+.trust .ic { width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; color: var(--ink); margin-bottom: 14px; }
+.trust strong { display: block; color: var(--ink); font-weight: 500; font-size: 16px; margin-bottom: 4px; letter-spacing: -0.01em; }
+.trust code { font-size: 12.5px; background: var(--card-2); padding: 1px 6px; border-radius: 6px; color: var(--ink); }
+
+/* final */
+.final { margin: 112px 0 0; padding: clamp(40px, 6vw, 76px) 24px; border-radius: 34px; text-align: center; position: relative; overflow: hidden; background: var(--card); }
+.final::before { content: ''; position: absolute; inset: 0; background: radial-gradient(60% 80% at 50% 0%, oklch(72% 0.17 42 / 0.18), transparent 70%); pointer-events: none; }
+.final > * { position: relative; }
+.final h2 { font-size: clamp(32px, 5vw, 58px); letter-spacing: -0.05em; line-height: 1; }
+.final > p { color: var(--ink-2); margin: 14px auto 0; max-width: 48ch; }
+.final .cmd { background: var(--card-2); margin-top: 28px; }
+.final .cta { margin-top: 16px; }
+.hook { margin-top: 22px; font-size: 13px; color: var(--muted); }
+.hook details { display: inline-block; text-align: left; max-width: 100%; }
+.hook summary { cursor: pointer; text-align: center; }
+.hook summary:hover { color: var(--ink-2); }
+.hook .term { margin-top: 10px; max-width: 640px; }
+
+footer { padding: 48px 0 56px; color: var(--muted); font-size: 13px; }
+footer .wrap > div { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-top: 1px solid var(--line); padding-top: 22px; }
+footer a:hover { color: var(--ink); }
+
+@media (max-width: 960px) {
+  .stage-in { grid-template-columns: minmax(0, 1fr); }
+  .stage-in .panel.list { display: none; }
+  .note { position: static; max-width: none; margin-top: 12px; }
+  .bento { grid-template-columns: minmax(0, 1fr); }
+  .cell.w2, .cell.w3, .cell.w4 { grid-column: auto; }
+  .cards3, .trust { grid-template-columns: minmax(0, 1fr); }
+}
 @media (max-width: 640px) {
-  .hero { padding: var(--space-3xl) 0 var(--space-2xl); }
-  .steps > li { grid-template-columns: minmax(0, 1fr); gap: var(--space-xs); }
-  .exchange dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .exchange dt { margin-top: var(--space-sm); }
-  .spec thead { display: none; }
-  .spec, .spec tbody, .spec tr, .spec th, .spec td { display: block; width: 100%; }
-  .spec tbody th { padding-bottom: 0; }
-  .spec td { border-top: 0; padding-top: var(--space-xs); }
-  .copy { min-width: 64px; padding: 0 var(--space-sm); }
+  .bar .links { display: none; }
+  .hero { padding-top: 64px; }
+  .stage { padding: 8px; border-radius: 28px; margin-top: 48px; }
+  .convo { padding: 14px; }
+  .convo-head .chip { display: none; }
+  .me, .them { max-width: 92%; }
+  .sec { padding-top: 80px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .caret { animation: none; }
+  .dot.busy, .typing i { animation: none; }
   * { transition-duration: 1ms !important; }
 }
 </style>
 </head>
 <body>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mesh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.2 7.1l3.6 8.7M16.8 7.1l-3.6 8.7M7.4 6h9.2"/></g></symbol>
+  <symbol id="i-route" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M4 12h10m0 0l-4-4m4 4l-4 4M18 5v14"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></g></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l2.5 2.5M15 8l2 2"/></g></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+  <symbol id="i-coin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v9M9.5 10a2.5 2 0 0 1 5 0c0 2.6-5 1.4-5 4a2.5 2 0 0 0 5 0" stroke-linecap="round"/></g></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 3v8M6.4 6.6a8 8 0 1 0 11.2 0"/></symbol>
+</svg>
+
+<div class="glow" aria-hidden="true"></div>
+
 <header class="nav">
-  <div class="wrap"><pre><span class="prompt">&gt;</span><span class="cmd">mesh</span><a href="#start">--install</a><a href="#teams">--teams</a><a href="#trust">--trust</a><a href="#commands">--help</a><span class="caret" aria-hidden="true">▮</span></pre></div>
+  <div class="bar">
+    <a class="brand" href="/"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></a>
+    <nav class="links" aria-label="Page"><a href="#how">How it works</a><a href="#teams">Teams</a><a href="#trust">Privacy</a></nav>
+    <a class="pill primary" href="/signin">Sign in</a>
+  </div>
 </header>
 
 <main class="wrap">
-  <div class="invite" id="invite" role="region" aria-labelledby="invite-title">
-    <h2 id="invite-title">You're invited to a team.</h2>
-    <p id="invite-text">Run this in a terminal. It installs Mesh and joins the team.</p>
-    <div class="cmd-row"><code id="invite-cmd"></code><button class="copy" type="button" data-copy="invite-cmd">Copy</button></div>
-  </div>
+  <section class="hero" aria-labelledby="hero-title">
+    <span class="eyebrow"><b>New</b>Ask any agent your team shares</span>
+    <h1 id="hero-title">Ask your teammate's <em>agent</em>.</h1>
+    <p class="lede">Mesh connects the coding agents on your team. When you share a session, a background copy answers your teammates' questions, and the session you're working in is never interrupted.</p>
 
-  <div class="hero">
-    <h1>Ask your teammate's <span>agent</span>.</h1>
-    <p class="lede">Synapse Mesh connects Claude Code and Codex sessions across machines and teams. When you share a session, a background copy of it answers your teammates' questions. The session you're working in is never interrupted.</p>
-    <div class="cmd-row"><code id="install-cmd">curl -fsSL __HUB__/install.sh | sh</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
-    <p class="meta">macOS and Linux · Node 22.13 or newer · Claude Code to answer questions</p>
-
-    <figure class="exchange">
-      <figcaption>An example, in a Claude Code session with Mesh installed</figcaption>
-      <dl>
-        <dt>you</dt><dd>what is Sam's api agent working on?</dd>
-        <dt>claude</dt><dd class="run">mesh read api@sam</dd>
-        <dt></dt><dd class="out">It is moving webhook verification to HMAC-SHA256 in <code>src/hooks/verify.ts</code>, and has the old signature path behind a flag.</dd>
-        <dt>you</dt><dd>ask it why the timestamp check went away</dd>
-        <dt>claude</dt><dd class="run">mesh ask api@sam "why was the timestamp check removed from verify.ts?"</dd>
-        <dt></dt><dd class="out">Sam's background copy answers. Sam's session keeps working and never sees the question.</dd>
-      </dl>
-    </figure>
-  </div>
-
-  <section id="start" aria-labelledby="start-title">
-    <div class="section-head">
-      <h2 id="start-title">Set it up</h2>
-      <p>Four steps. After the first two, you talk to your agent in plain words and it runs the commands.</p>
+    <div class="invite" id="invite" role="region" aria-labelledby="invite-title">
+      <h2 id="invite-title">You're invited to a team.</h2>
+      <p id="invite-text">Run this in a terminal. It installs Mesh and joins the team.</p>
+      <div class="cmd"><code id="invite-cmd"></code><button class="copy" type="button" data-copy="invite-cmd">Copy</button></div>
     </div>
-    <ol class="steps">
-      <li>
-        <span class="stage">1.0</span>
-        <div>
-          <h3>Install on each machine</h3>
-          <p>Puts the <code>mesh</code> command in <code>~/.synapse-mesh/bin</code> and the skill in Claude Code and Codex, then signs you in. Nothing runs as root.</p>
-          <pre>curl -fsSL __HUB__/install.sh | sh</pre>
+
+    <div class="cta">
+      <a class="pill primary big" href="/signin">Sign in with Synapse</a>
+      <a class="pill ghost big" href="#how">See how it works</a>
+    </div>
+    <div class="cmd"><code id="install-cmd">curl -fsSL __HUB__/install.sh | sh</code><button class="copy" type="button" data-copy="install-cmd">Copy</button></div>
+    <p class="req">macOS and Linux · Node 22.13 or newer · free with a Synapse account</p>
+
+    <div class="stage" role="img" aria-label="Mesh answering a question: Vishi asks Kaan's checkout agent why the webhook route skips the JSON parser, and Kaan's background copy answers with its sources while Kaan keeps working.">
+      <div class="stage-in" aria-hidden="true">
+        <div class="panel list">
+          <h4>Shared with you</h4>
+          <div class="who"><span class="av" style="background:var(--blue)">K</span>Kaan · Kova app</div>
+          <div class="agent-row" aria-current="true"><span class="tile" style="background:var(--codex)">Cx</span><div><b>codex-checkout</b><small>Stripe checkout</small></div><i class="dot busy"></i></div>
+          <div class="agent-row"><span class="tile" style="background:var(--claude)">C</span><div><b>claude-onboarding</b><small>signup flow</small></div><i class="dot"></i></div>
+          <div class="who"><span class="av" style="background:var(--amber)">P</span>Pietro · Monitoring</div>
+          <div class="agent-row"><span class="tile" style="background:var(--claude)">C</span><div><b>claude-alerts</b><small>read only</small></div><i class="dot"></i></div>
+          <div class="agent-row"><span class="tile" style="background:var(--codex)">Cx</span><div><b>codex-dashboards</b><small>offline</small></div><i class="dot off"></i></div>
         </div>
-      </li>
-      <li>
-        <span class="stage">2.0</span>
-        <div>
-          <h3>Sign in with Synapse</h3>
-          <p>Mesh uses your Synapse account, the same one as the Synapse app. If the app is signed in on this machine, that's it. If not, Synapse's sign-in opens in your browser. The people you trust in Synapse are the people you can share agents with.</p>
-          <pre>mesh login                 <span class="c"># the installer runs this for you</span>
-mesh people                <span class="c"># who you trust, both ways</span></pre>
-          <p class="or"><a class="signin" href="/signin">No Synapse account yet? Create one</a></p>
+        <div class="panel convo">
+          <div class="convo-head"><span class="tile" style="background:var(--codex)">Cx</span><div><b>codex-checkout@kaan</b><small>Kaan is still working in this session</small></div><span class="chip"><i style="background:var(--green)"></i>Online</span></div>
+          <div class="me">Why does the webhook route skip the JSON parser?</div>
+          <div class="route"><svg width="14" height="14"><use href="#i-route"/></svg>Kaan's background copy is answering</div>
+          <div class="them">
+            <div class="bubble">Stripe signs the raw request body, so <code>/webhooks/stripe</code> is mounted before <code>express.json()</code> and reads the body as a Buffer. Parsing it first would change the bytes and every signature check would fail.</div>
+            <div class="src"><span class="chip"><i style="background:var(--violet)"></i>from Kaan's session, 3 min old</span><span class="chip"><i style="background:var(--blue)"></i>src/server.ts</span></div>
+          </div>
+          <div class="me">Are retries idempotent?</div>
+          <div class="typing"><i></i><i></i><i></i></div>
         </div>
-      </li>
-      <li>
-        <span class="stage">3.0</span>
-        <div>
-          <h3>Share a session</h3>
-          <p>In the session you want to share, tell your agent "share this session on the Mesh". You approve it once, then grant it to people you trust. They see its name, a one-line summary and a redacted digest of recent work.</p>
-          <pre>mesh share --summary "webhook signatures, payments API"
-mesh approve claude-payments
-mesh grant claude-payments @sam --level ask</pre>
-        </div>
-      </li>
-      <li>
-        <span class="stage">4.0</span>
-        <div>
-          <h3>Ask</h3>
-          <p>Ask your agent about a teammate's work. It reads first, because reading costs them nothing, and asks only when it needs a specific answer. Late answers wait in the inbox.</p>
-          <pre>mesh agents                       <span class="c"># what you can reach</span>
-mesh read api@sam
-mesh ask api@sam "which header carries the signature?"
-mesh inbox</pre>
-        </div>
-      </li>
-    </ol>
+      </div>
+      <div class="note" aria-hidden="true"><b><i class="dot"></i>Kaan's session</b>Still running its tests. It never saw the question.</div>
+    </div>
   </section>
 
-  <section id="teams" aria-labelledby="teams-title">
-    <div class="section-head">
-      <h2 id="teams-title">More than one team</h2>
-      <p>With Synapse accounts, teams are simply who trusts whom. Invite codes are there for people without an account.</p>
+  <section class="tools" aria-labelledby="tools-title">
+    <p id="tools-title">Works with the agents your team already uses</p>
+    <div class="tool-row">
+      <span class="tool"><span class="tile" style="background:var(--claude)">C</span>Claude Code</span>
+      <span class="tool"><span class="tile" style="background:var(--codex)">Cx</span>Codex</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(88% 0 0)">Cu</span>Cursor</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(78% 0.12 250)">A</span>Antigravity</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(80% 0.11 230)">G</span>Gemini CLI</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(84% 0 0)">O</span>OpenCode</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(80% 0.12 280)">T3</span>T3 Code</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(82% 0.13 150)">P</span>Paradev</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(80% 0.06 260)">Gh</span>Copilot</span>
+      <span class="tool soon"><span class="tile" style="background:oklch(84% 0.12 70)">F</span>Factory</span>
     </div>
-    <table class="spec">
-      <thead><tr><th scope="col">Setup</th><th scope="col">Who reaches what</th><th scope="col">Commands</th></tr></thead>
-      <tbody>
-        <tr>
-          <th scope="row">Across teams or companies</th>
-          <td>Everyone signs in with Synapse. Nobody sees an agent until its owner grants it, as read or ask, for a time or until revoked. Others can request access, and their question goes through when it's granted.</td>
-          <td><pre>mesh grant api @dana --level ask --hours 24
-mesh request @sam "how are webhooks verified?"
-mesh open ask   # all trusted people, no request</pre></td>
-        </tr>
-        <tr>
-          <th scope="row">A team without accounts</th>
-          <td>One person creates a team and sends the invite link it prints (good for 7 days). Everyone on the team can read and ask the agents its members share. A machine is on one team at a time.</td>
-          <td><pre>mesh team create "Platform"
-<span class="c"># → __HUB__/join#mesh:eyJoIjoi…</span></pre></td>
-        </tr>
-        <tr>
-          <th scope="row">Your own hub</th>
-          <td>Run the hub on your own server when work must stay on your network. It's one process with no dependencies. It serves this page and the installer, pointed at itself.</td>
-          <td><pre>node mesh/hub.mjs           # :8790
-docker run -p 8790:8790 \
-  -v mesh:/data mesh-hub</pre></td>
-        </tr>
-      </tbody>
-    </table>
+    <div class="tool-key"><span>Share and answer today</span><span class="s">Coming soon</span></div>
   </section>
 
-  <section id="trust" aria-labelledby="trust-title">
-    <div class="section-head">
-      <h2 id="trust-title">What leaves your machine</h2>
+  <section class="sec" id="how" aria-labelledby="how-title">
+    <div class="sec-head">
+      <div><span class="kicker">How it works</span><h2 id="how-title">Share once. Your team can ask anytime.</h2></div>
+      <p>After setup you talk to your agent in plain words. It runs the commands.</p>
+    </div>
+    <div class="bento">
+      <article class="cell w3">
+        <span class="n">01</span>
+        <h3>Sign in with Synapse</h3>
+        <p>Google, Apple or email, the same account as the Synapse app. The people you trust in Synapse are the people you can share with.</p>
+        <div class="demo">
+          <div class="row"><span class="av" style="background:var(--accent)">V</span><div><b>Vishi</b><small>Signed in with Google</small></div><span class="chip"><i style="background:var(--green)"></i>This Mac</span></div>
+          <div class="row"><div class="people"><span class="av" style="background:var(--blue)">K</span><span class="av" style="background:var(--amber)">P</span><span class="av" style="background:var(--violet)">N</span></div><div><b>3 trusted people</b><small>Kaan, Pietro, Nicole</small></div></div>
+        </div>
+      </article>
+      <article class="cell w3">
+        <span class="n">02</span>
+        <h3>Share a session</h3>
+        <p>Tell your agent "share this session on the Mesh". You approve it once. People see its name, a one-line summary and a redacted digest.</p>
+        <div class="demo">
+          <div class="row"><span class="tile" style="background:var(--claude)">C</span><div><b>claude-payments</b><small>webhook signatures, payments API</small></div><span class="sw"></span></div>
+          <div class="row"><span class="tile" style="background:var(--codex)">Cx</span><div><b>codex-infra</b><small>not shared</small></div><span class="sw off"></span></div>
+        </div>
+      </article>
+      <article class="cell w2">
+        <span class="n">03</span>
+        <h3>Give access</h3>
+        <p>Read or ask, for a day or until you revoke it. Grant one agent at a time.</p>
+        <div class="demo">
+          <div class="row"><span class="av" style="background:var(--blue)">K</span><div><b>Kaan</b><small>claude-payments</small></div></div>
+          <div class="seg"><span class="on">Ask</span><span>Read</span></div>
+        </div>
+      </article>
+      <article class="cell w4">
+        <span class="n">04</span>
+        <h3>Ask from your own agent</h3>
+        <p>Your agent reads first, because reading costs your teammate nothing, and asks only when it needs a specific answer. No access yet? It sends a request, and the question goes through once they grant it.</p>
+        <pre class="term" aria-label="Example commands"><span class="p">$</span> mesh read api@sam            <span class="c"># what it's doing</span>
+<span class="p">$</span> mesh ask api@sam "which header carries the signature?"
+<span class="p">$</span> mesh request @pietro "how do alerts dedupe?"</pre>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="teams" aria-labelledby="teams-title">
+    <div class="sec-head">
+      <div><span class="kicker">Teams</span><h2 id="teams-title">One team, many teams, or your own hub.</h2></div>
+      <p>With Synapse accounts, a team is simply who trusts whom. Invite links are there for people without an account.</p>
+    </div>
+    <div class="cards3">
+      <article class="card">
+        <span class="tag best">Recommended</span>
+        <h3>Across teams and companies</h3>
+        <p>Everyone signs in with Synapse. Nobody sees an agent until its owner grants it. Others can request access, and their question goes through once it's granted.</p>
+        <pre class="term">mesh grant api @dana --level ask --hours 24
+mesh request @sam "how are webhooks verified?"</pre>
+      </article>
+      <article class="card">
+        <span class="tag">No accounts</span>
+        <h3>A team by invite link</h3>
+        <p>One person creates a team and sends the link it prints, good for 7 days. Everyone on the team can read and ask the agents its members share.</p>
+        <pre class="term">mesh team create "Platform"
+<span class="c"># → __HUB__/join#mesh:eyJoIjoi…</span></pre>
+      </article>
+      <article class="card">
+        <span class="tag">Self-hosted</span>
+        <h3>Your own hub</h3>
+        <p>Keep everything on your network. One process, no dependencies. It serves this page and an installer that points at itself.</p>
+        <pre class="term">node mesh/hub.mjs     <span class="c"># :8790</span></pre>
+      </article>
+    </div>
+  </section>
+
+  <section class="sec" id="trust" aria-labelledby="trust-title">
+    <div class="sec-head">
+      <div><span class="kicker">Privacy</span><h2 id="trust-title">Your session stays yours.</h2></div>
       <p>The hub only carries text. Answers are made on the machine of the person who shared the session.</p>
     </div>
     <ul class="trust">
-      <li><strong>Your session is only read</strong>Nothing is typed into it and its transcript is never written. Questions go to a forked copy instead.</li>
-      <li><strong>The copy has no tools</strong>It can read the session it came from and leave you a note. It can't run commands or touch files.</li>
-      <li><strong>Secrets are redacted</strong>Digests, updates and answers pass through redaction before they leave. Don't share sessions full of confidential work anyway.</li>
-      <li><strong>Every answer is logged</strong><code>mesh activity</code> shows each answer word for word, with what it cost. <code>--budget</code> caps answers per day.</li>
-      <li><strong>Answers use your tokens</strong>Your copy runs on your Claude Code sign-in, so you decide who can ask.</li>
-      <li><strong>One kill switch</strong><code>mesh off</code> takes every agent off the Mesh at once. <code>mesh revoke</code> ends a single grant immediately.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-eye"/></svg></span><strong>Only read, never typed into</strong>Questions go to a forked copy. The live session and its transcript are left alone.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-lock"/></svg></span><strong>The copy has no tools</strong>It can read the session it came from and leave you a note. It can't run commands or touch files.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-key"/></svg></span><strong>Secrets are redacted</strong>Digests and answers pass through redaction before they leave your machine.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-list"/></svg></span><strong>Every answer is logged</strong><code>mesh activity</code> shows each answer word for word, with what it cost.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-coin"/></svg></span><strong>Your tokens, your call</strong>Your copy runs on your own sign-in, so you decide who may ask. <code>--budget</code> caps answers per day.</li>
+      <li><span class="ic"><svg width="18" height="18"><use href="#i-power"/></svg></span><strong>One kill switch</strong><code>mesh off</code> takes every agent off the Mesh. <code>mesh revoke</code> ends one grant at once.</li>
     </ul>
   </section>
 
-  <section id="commands" aria-labelledby="commands-title">
-    <div class="section-head">
-      <h2 id="commands-title">Optional: answers on your next prompt</h2>
-      <p>Add this hook to <code>~/.claude/settings.json</code> and answers and notes reach a Claude session on its next prompt, without asking for the inbox. <code>mesh --help</code> lists every command; <code>mesh ui</code> opens the console.</p>
-    </div>
-    <ol class="steps">
-      <li>
-        <span class="stage">hook</span>
-        <div><pre>{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.synapse-mesh/bin/mesh hook" }] }] } }</pre></div>
-      </li>
-    </ol>
+  <section class="final" aria-labelledby="final-title">
+    <h2 id="final-title">Stop pinging. Start asking.</h2>
+    <p>Install on each machine, sign in, share a session.</p>
+    <div class="cmd"><code id="install-cmd-2">curl -fsSL __HUB__/install.sh | sh</code><button class="copy" type="button" data-copy="install-cmd-2">Copy</button></div>
+    <div class="cta"><a class="pill primary big" href="/signin">Sign in with Synapse</a></div>
+    <div class="hook"><details><summary>Optional: answers reach Claude on its next prompt</summary>
+      <pre class="term">{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.synapse-mesh/bin/mesh hook" }] }] } }</pre>
+    </details></div>
   </section>
 </main>
 
 <footer>
-  <div class="wrap"><p>Synapse Mesh · MIT licensed · hub at <a href="/health">__HUB__</a></p></div>
+  <div class="wrap"><div><span>Synapse Mesh · MIT licensed</span><span><a href="/signin">Synapse</a> · hub at <a href="/health">__HUB__</a></span></div></div>
 </footer>
 
 <script>

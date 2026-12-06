@@ -1,0 +1,728 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh web: mockups</title>
+<style>
+/* Mockups · Mesh web app (sign in, shared sessions, trusted people) · components after bencho.dev
+ * dark #0a0a0a page, #1a1a1a cards at 28px, white pill for the one main action, pill tabs, round icon buttons */
+@font-face { font-family: 'Geist'; src: url('/site/fonts/geist.woff2') format('woff2'); font-weight: 100 900; }
+@font-face { font-family: 'Fragment Mono'; src: url('/site/fonts/fragment-mono.woff2') format('woff2'); }
+:root {
+  --page: oklch(14.5% 0 0);
+  --card: oklch(19.5% 0 0);
+  --card-2: oklch(23.5% 0 0);
+  --wash: oklch(27% 0 0);
+  --line: oklch(28% 0 0);
+  --ink: oklch(97% 0 0);
+  --ink-2: oklch(78% 0 0);
+  --muted: oklch(60% 0 0);
+  --accent: oklch(72% 0.16 42);
+  --green: oklch(74% 0.16 150);
+  --blue: oklch(64% 0.17 255);
+  --violet: oklch(72% 0.15 310);
+  --amber: oklch(82% 0.15 80);
+  --red: oklch(66% 0.19 25);
+  --focus: oklch(64% 0.17 255);
+  --font: 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --mono: 'Fragment Mono', ui-monospace, Menlo, monospace;
+  --r-card: 28px; --r-inner: 18px; --r-field: 12px; --r-pill: 999px;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+* { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 400 14px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+h1, h2, h3 { margin: 0; font-weight: 500; letter-spacing: -0.02em; }
+
+/* mockup switcher (not part of the app) */
+.switch { position: sticky; top: 0; z-index: 5; display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; align-items: center; padding: 14px; background: oklch(14.5% 0 0 / 0.85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.switch small { color: var(--muted); }
+
+/* bencho pieces */
+.tabs { display: inline-flex; padding: 3px; background: var(--card-2); border-radius: var(--r-pill); gap: 2px; }
+.tabs button { border: 0; background: transparent; color: var(--muted); padding: 6px 14px; border-radius: var(--r-pill); font-size: 13px; transition: background 160ms var(--ease), color 160ms var(--ease); }
+.tabs button[aria-selected="true"] { background: var(--wash); color: var(--ink); }
+.pill { align-self: center; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: var(--r-pill); padding: 9px 18px; font-size: 14px; font-weight: 500; white-space: nowrap; transition: transform 120ms var(--ease), opacity 120ms var(--ease); }
+.pill:active { transform: scale(0.97); }
+.pill.primary { background: var(--ink); color: oklch(14% 0 0); }
+.pill.soft { background: var(--wash); color: var(--ink); }
+.pill.ghost { background: transparent; color: var(--ink-2); padding-inline: 12px; }
+.pill.sm { padding: 6px 14px; font-size: 13px; }
+.round { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: 50%; border: 0; background: var(--card-2); color: var(--ink-2); }
+.chip { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: var(--r-pill); background: var(--card-2); font-size: 12.5px; color: var(--ink-2); white-space: nowrap; }
+.dot { width: 7px; height: 7px; border-radius: 2px; flex: none; }
+.dot.round-dot { border-radius: 50%; }
+.field { display: flex; align-items: center; gap: 10px; background: var(--card-2); border-radius: var(--r-field); padding: 0 14px; height: 42px; color: var(--muted); border: 1px solid transparent; }
+.field input { all: unset; flex: 1; color: var(--ink); font-size: 14px; }
+.field:focus-within { border-color: var(--focus); }
+.av { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: oklch(18% 0 0); flex: none; }
+.huddle { display: flex; }
+.huddle .av { width: 26px; height: 26px; font-size: 11px; border: 2px solid var(--card); margin-left: -8px; }
+.huddle .av:first-child { margin-left: 0; }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+
+/* screens */
+.screen { display: none; }
+.screen.on { display: block; }
+
+/* 1 · sign in */
+.signin { min-height: calc(100vh - 66px); display: grid; place-items: center; padding: 48px 20px; background:
+  radial-gradient(circle at 50% 30%, oklch(20% 0 0) 0 1px, transparent 1.5px) 0 0 / 22px 22px; }
+.auth { width: min(400px, 100%); background: var(--card); border-radius: var(--r-card); padding: 36px 28px 28px; text-align: center; }
+.mark { width: 52px; height: 52px; margin: 0 auto 18px; border-radius: 16px; background: var(--card-2); display: grid; place-items: center; }
+.auth h1 { font-size: 24px; }
+.auth p.sub { color: var(--muted); margin: 8px 0 26px; }
+.auth .stack { display: grid; gap: 10px; }
+.auth .pill { width: 100%; padding: 12px 18px; font-size: 15px; }
+.apple { background: oklch(8% 0 0); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12.5px; margin: 18px 0; }
+.or::before, .or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth .fine { color: var(--muted); font-size: 12.5px; margin: 22px 0 0; }
+.auth .fine a { color: var(--ink-2); }
+.device { width: min(400px, 100%); margin-top: 14px; background: var(--card); border-radius: var(--r-inner); padding: 14px 16px; display: flex; align-items: center; gap: 12px; text-align: left; }
+.device .ico { width: 36px; height: 36px; border-radius: 50%; background: var(--card-2); display: grid; place-items: center; flex: none; }
+.device b { font-weight: 500; }
+.device small { display: block; color: var(--muted); }
+.device .code { margin-left: auto; font-family: var(--mono); letter-spacing: 0.08em; background: var(--card-2); padding: 5px 10px; border-radius: 8px; font-size: 13px; }
+
+/* app shell (after bencho's Kova demo) */
+.app { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 12px; padding: 12px; min-height: calc(100vh - 66px); }
+.side { background: var(--card); border-radius: var(--r-card); padding: 18px 12px; display: flex; flex-direction: column; gap: 2px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; font-weight: 600; }
+.brand span { color: var(--muted); font-weight: 400; }
+.nav { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 12px; color: var(--ink-2); border: 0; background: transparent; text-align: left; width: 100%; }
+.nav:hover { background: var(--card-2); }
+.nav[aria-current="page"] { background: var(--wash); color: var(--ink); }
+.nav .n { margin-left: auto; font-size: 11.5px; background: var(--accent); color: oklch(15% 0 0); border-radius: var(--r-pill); padding: 0 7px; font-weight: 600; }
+.side .me { margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 14px; background: var(--card-2); }
+.side .me small { display: block; color: var(--muted); font-size: 12px; }
+.main { background: var(--card); border-radius: var(--r-card); padding: 26px 28px 32px; min-width: 0; }
+.head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 22px; }
+.head h1 { font-size: 22px; margin-right: auto; }
+.head .field { width: 240px; height: 38px; }
+
+/* sessions */
+.project { margin-top: 18px; }
+.project-head { display: flex; align-items: center; gap: 10px; padding: 0 4px 10px; }
+.project-head .pa { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: oklch(15% 0 0); }
+.project-head b { font-weight: 500; }
+.project-head .path { color: var(--muted); }
+.project-head .count { margin-left: auto; color: var(--muted); font-size: 12.5px; }
+.rows { background: var(--card-2); border-radius: var(--r-inner); padding: 4px; }
+.row { display: grid; grid-template-columns: 34px minmax(0, 1.6fr) minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 10px 12px; border-radius: 14px; }
+.row:hover { background: var(--wash); }
+.row + .row { box-shadow: 0 -1px 0 var(--line); }
+.row:hover + .row, .row + .row:hover { box-shadow: none; }
+.agent { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; position: relative; }
+.agent.claude { background: oklch(93% 0.04 50); }
+.agent.codex { background: oklch(96% 0 0); }
+.agent .live { position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--card-2); background: var(--green); }
+.agent .live.off { background: var(--muted); }
+.who b { font-weight: 500; font-family: var(--mono); font-size: 13px; }
+.who small { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.reach { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 12.5px; }
+.acts { display: flex; align-items: center; gap: 6px; }
+.row.open { background: var(--wash); }
+.digest { margin: 2px 12px 10px 60px; padding: 12px 14px; background: var(--card); border-radius: 14px; color: var(--ink-2); font-size: 13px; }
+.digest .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+
+/* people */
+.cols { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.panel { background: var(--card-2); border-radius: var(--r-inner); padding: 16px; }
+.panel h3 { font-size: 15px; display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.panel h3 small { color: var(--muted); font-weight: 400; font-size: 13px; }
+.panel > p { color: var(--muted); margin: 0 0 12px; font-size: 13px; }
+.person { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 8px; border-radius: 14px; }
+.person:hover { background: var(--wash); }
+.person + .person { box-shadow: 0 -1px 0 var(--line); }
+.person b { font-weight: 500; }
+.person small { display: block; color: var(--muted); }
+.person .right { display: flex; align-items: center; gap: 8px; }
+.add { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.add .field { flex: 1; background: var(--card); }
+.add .pill { height: 42px; flex: none; }
+.rows .chip, .panel .chip { background: var(--card); }
+.row:hover .chip, .row.open .chip { background: var(--card-2); }
+.req { background: var(--card); border-radius: 16px; padding: 14px; margin-top: 10px; }
+.req .top { display: flex; gap: 10px; align-items: center; }
+.req .top small { color: var(--muted); display: block; }
+.req q { display: block; margin: 10px 0 12px; color: var(--ink-2); quotes: '“' '”'; }
+.req .acts { justify-content: flex-end; }
+.toast { position: fixed; right: 24px; bottom: 24px; display: flex; align-items: center; gap: 12px; background: var(--card-2); box-shadow: 0 12px 32px oklch(0% 0 0 / 0.4); border-radius: 18px; padding: 12px 12px 12px 16px; }
+.toast small { display: block; color: var(--muted); }
+
+/* overview (after the Synapse iPhone home: a card per project, a square per agent) */
+.banner { display: flex; align-items: center; gap: 12px; background: var(--accent); color: oklch(15% 0 0); border-radius: 18px; padding: 13px 16px; margin-bottom: 18px; }
+.banner .ring { width: 10px; height: 10px; border-radius: 50%; border: 2px solid oklch(15% 0 0); flex: none; }
+.banner b { font-weight: 600; }
+.banner .go { margin-left: auto; }
+.banner .pill { background: oklch(15% 0 0); color: var(--ink); }
+.label { color: var(--muted); font-size: 13px; margin: 22px 4px 10px; display: flex; align-items: center; gap: 8px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.room { background: var(--card-2); border-radius: 22px; padding: 16px; min-height: 150px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; border: 0; text-align: left; transition: transform 160ms var(--ease), background 160ms var(--ease); }
+.room:hover { background: var(--wash); }
+.room:active { transform: scale(0.985); }
+.room .t { display: flex; align-items: flex-start; gap: 9px; }
+.room .t i { width: 8px; height: 8px; border-radius: 50%; margin-top: 8px; flex: none; }
+.room .t b { font-size: 19px; font-weight: 600; letter-spacing: 0.01em; text-transform: uppercase; line-height: 1.15; }
+.room .t .owner { margin-left: auto; }
+.sq { display: flex; gap: 5px; flex-wrap: wrap; }
+.sq span { width: 14px; height: 14px; border-radius: 4px; background: var(--wash); }
+.sq span.work { background: var(--accent); }
+.sq span.need { background: transparent; box-shadow: inset 0 0 0 2px var(--accent); }
+.sq span.idle { background: oklch(40% 0 0); }
+.room .sum { color: var(--ink-2); font-size: 13px; }
+.room .acc { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.room .huddle .av { border-color: var(--card-2); }
+.room.add { align-items: center; justify-content: center; color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); background: transparent; }
+.recent { background: var(--card-2); border-radius: var(--r-inner); padding: 4px; }
+.recent .row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+
+/* give access sheet */
+.scrim { position: fixed; inset: 0; background: oklch(0% 0 0 / 0.55); display: grid; place-items: center; padding: 20px; z-index: 4; }
+.sheet { width: min(520px, 100%); background: var(--card); border-radius: var(--r-card); padding: 22px; box-shadow: 0 24px 60px oklch(0% 0 0 / 0.5); }
+.sheet .top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.sheet h2 { font-size: 19px; }
+.sheet .lbl { color: var(--muted); font-size: 12.5px; margin: 16px 2px 8px; }
+.scope { display: grid; gap: 6px; }
+.opt { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: var(--card-2); border: 0; text-align: left; width: 100%; }
+.opt .radio { width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px oklch(45% 0 0); }
+.opt[aria-checked="true"] { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.opt[aria-checked="true"] .radio { box-shadow: inset 0 0 0 5px var(--ink); }
+.opt b { font-weight: 500; }
+.opt small { display: block; color: var(--muted); }
+.who-pick { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: var(--card-2); border-radius: 14px; padding: 6px; }
+.who-pick .chip { background: var(--wash); color: var(--ink); padding: 3px 10px 3px 3px; gap: 6px; }
+.who-pick .chip .av { width: 22px; height: 22px; font-size: 10.5px; }
+.who-pick input { all: unset; flex: 1; min-width: 120px; padding: 4px 8px; color: var(--ink); }
+.split { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.sheet .foot { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 20px; color: var(--muted); font-size: 12.5px; }
+
+/* routing (a question to a person, not an agent) */
+.route { margin: 10px 0 12px; background: var(--card-2); border-radius: 14px; padding: 12px; }
+.route .step { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12.5px; }
+.route .step + .step { margin-top: 6px; }
+.route .hit { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; gap: 10px; align-items: center; margin-top: 10px; padding: 8px 10px; background: var(--card); border-radius: 12px; }
+.route .hit .agent { width: 30px; height: 30px; border-radius: 9px; }
+.route .hit b { font-family: var(--mono); font-weight: 400; font-size: 12.5px; }
+.route .hit small { display: block; color: var(--muted); }
+.match { font-family: var(--mono); font-size: 12px; color: var(--green); }
+.route .alt { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+
+/* onboarding: find your projects */
+.onb { max-width: 880px; margin: 0 auto; padding: 36px 20px 60px; }
+.steps-bar { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 13px; margin-bottom: 26px; }
+.steps-bar .st { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 5px; border-radius: var(--r-pill); background: var(--card); }
+.steps-bar .st i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11.5px; background: var(--card-2); }
+.steps-bar .st.done i { background: var(--green); color: oklch(15% 0 0); }
+.steps-bar .st.now { color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+.steps-bar .st.now i { background: var(--ink); color: oklch(15% 0 0); }
+.onb h1 { font-size: 30px; letter-spacing: -0.03em; }
+.onb .lede2 { color: var(--muted); margin: 8px 0 22px; max-width: 60ch; }
+.tools { background: var(--card); border-radius: var(--r-card); padding: 8px; }
+.tool { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 12px 14px; border-radius: 18px; }
+.tool:hover { background: var(--card-2); }
+.tool + .tool { box-shadow: 0 -1px 0 var(--line); }
+.tool .logo { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; font-weight: 700; font-size: 14px; color: oklch(15% 0 0); }
+.tool b { font-weight: 500; }
+.tool small { display: block; color: var(--muted); font-family: var(--mono); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool .found { color: var(--ink-2); font-size: 13px; text-align: right; white-space: nowrap; }
+.tool .found.none { color: var(--muted); }
+.tool.off { opacity: 0.55; }
+.sw { width: 40px; height: 24px; border-radius: 999px; background: var(--wash); position: relative; border: 0; flex: none; transition: background 160ms var(--ease); }
+.sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--ink-2); transition: transform 160ms var(--ease), background 160ms var(--ease); }
+.sw[aria-checked="true"] { background: var(--green); }
+.sw[aria-checked="true"]::after { transform: translateX(16px); background: oklch(15% 0 0); }
+.merged { margin-top: 14px; background: var(--card); border-radius: var(--r-card); padding: 18px; }
+.merged h3 { font-size: 15px; margin-bottom: 10px; }
+.mrow { display: flex; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
+.mrow + .mrow { border-top: 1px solid var(--line); }
+.mrow b { font-weight: 500; min-width: 130px; }
+.mini { width: 20px; height: 20px; border-radius: 6px; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: oklch(15% 0 0); }
+.onb .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; color: var(--muted); font-size: 13px; }
+
+/* new tool / project check */
+.check-top { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
+.check-top .logo { width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; font-weight: 700; color: oklch(15% 0 0); }
+.check-top small { display: block; color: var(--muted); }
+.kv { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 10px 12px; align-items: center; background: var(--card-2); border-radius: 16px; padding: 14px; font-size: 13.5px; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.select { display: inline-flex; align-items: center; gap: 8px; background: var(--wash); border-radius: 10px; padding: 5px 10px; }
+.why { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+.tick { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border-radius: 16px; background: var(--card-2); }
+.tick .box { width: 18px; height: 18px; border-radius: 6px; background: var(--ink); color: oklch(15% 0 0); display: grid; place-items: center; flex: none; margin-top: 1px; }
+.tick small { display: block; color: var(--muted); }
+
+/* ask another person's agents */
+.ask { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 12px; height: calc(100vh - 66px - 24px - 58px); min-height: 520px; }
+.convo .msgs { overflow-y: auto; }
+.ask .list { background: var(--card-2); border-radius: var(--r-inner); padding: 8px; }
+.ask .grp { color: var(--muted); font-size: 12px; padding: 10px 10px 6px; display: flex; align-items: center; gap: 8px; }
+.ask .grp .av { width: 20px; height: 20px; font-size: 10px; }
+.ask .it { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; padding: 9px 10px; border-radius: 12px; }
+.ask .it:hover { background: var(--wash); }
+.ask .it[aria-current="true"] { background: var(--wash); }
+.ask .it .agent { width: 30px; height: 30px; border-radius: 9px; }
+.ask .it b { font-family: var(--mono); font-weight: 400; font-size: 12.5px; }
+.ask .it small { display: block; color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask .it.anyone .agent { background: var(--card); color: var(--accent); }
+.convo { background: var(--card-2); border-radius: var(--r-inner); display: flex; flex-direction: column; min-width: 0; }
+.convo .bar { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.convo .bar small { display: block; color: var(--muted); }
+.convo .bar b { font-family: var(--mono); font-weight: 400; }
+.convo .bar .chip { margin-left: auto; background: var(--card); }
+.msgs { flex: 1; padding: 18px 16px; display: flex; flex-direction: column; gap: 14px; }
+.me-msg { align-self: flex-end; max-width: 70%; background: var(--ink); color: oklch(15% 0 0); padding: 10px 14px; border-radius: 18px 18px 6px 18px; }
+.them { align-self: flex-start; max-width: 78%; }
+.them .bubble { background: var(--card); padding: 12px 14px; border-radius: 18px 18px 18px 6px; color: var(--ink-2); }
+.them .bubble code { font-family: var(--mono); font-size: 12px; background: var(--wash); padding: 1px 5px; border-radius: 5px; color: var(--ink); }
+.them .src { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.them .src .chip { background: var(--card); font-size: 12px; }
+.compose { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.compose .field { flex: 1; background: var(--card); }
+.compose .pill { height: 42px; }
+
+@media (max-width: 860px) {
+  .ask { grid-template-columns: minmax(0, 1fr); }
+  .tool { grid-template-columns: 38px minmax(0, 1fr) auto; }
+  .tool .found { display: none; }
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .side { flex-direction: row; overflow-x: auto; padding: 8px; }
+  .brand, .side .me { display: none; }
+  .nav { width: auto; white-space: nowrap; }
+  .row { grid-template-columns: 34px minmax(0, 1fr) auto; }
+  .reach { display: none; }
+  .cols { grid-template-columns: minmax(0, 1fr); }
+  .digest { margin-left: 12px; }
+  .head .field { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition-duration: 1ms !important; } }
+</style>
+</head>
+<body>
+
+<div class="switch">
+  <small>Mockup</small>
+  <div class="tabs" role="tablist">
+    <button role="tab" aria-selected="true" data-show="s-signin">Sign in</button>
+    <button role="tab" aria-selected="false" data-show="s-import">Find projects</button>
+    <button role="tab" aria-selected="false" data-show="s-check">New tool</button>
+    <button role="tab" aria-selected="false" data-show="s-overview">Overview</button>
+    <button role="tab" aria-selected="false" data-show="s-access">Give access</button>
+    <button role="tab" aria-selected="false" data-show="s-sessions">Shared sessions</button>
+    <button role="tab" aria-selected="false" data-show="s-people">Trusted people</button>
+    <button role="tab" aria-selected="false" data-show="s-ask">Ask</button>
+  </div>
+</div>
+
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="i-mesh" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="7" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="17.5" r="2.4"/><path d="M8.3 7.6h7.4M7.2 9.2l3.6 6.3M16.8 9.2l-3.6 6.3"/></g></symbol>
+  <symbol id="i-google" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.5 12.3c0-.8-.1-1.5-.2-2.2H12v4.2h5.9a5 5 0 0 1-2.2 3.3v2.7h3.5c2.1-1.9 3.3-4.7 3.3-8z"/><path fill="#34A853" d="M12 23c3 0 5.4-1 7.2-2.7l-3.5-2.7c-1 .7-2.2 1-3.7 1-2.8 0-5.2-1.9-6.1-4.5H2.3v2.8A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.9 14.1a6.6 6.6 0 0 1 0-4.2V7.1H2.3a11 11 0 0 0 0 9.8l3.6-2.8z"/><path fill="#EA4335" d="M12 5.4c1.6 0 3 .6 4.1 1.6l3.1-3.1A11 11 0 0 0 2.3 7.1l3.6 2.8C6.8 7.3 9.2 5.4 12 5.4z"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><path fill="currentColor" d="M16.4 12.6c0-2.5 2-3.6 2.1-3.7a4.6 4.6 0 0 0-3.6-2c-1.5-.2-3 .9-3.8.9-.8 0-2-.9-3.3-.8a4.9 4.9 0 0 0-4.1 2.5c-1.8 3.1-.5 7.6 1.3 10.1.8 1.2 1.8 2.6 3.1 2.5 1.3 0 1.7-.8 3.3-.8 1.5 0 1.9.8 3.3.8s2.2-1.2 3-2.5c1-1.4 1.4-2.8 1.4-2.8s-2.7-1-2.7-4.2zM14 5.2c.7-.8 1.1-1.9 1-3-1 0-2.1.6-2.8 1.4-.6.7-1.2 1.8-1 2.9 1.1.1 2.1-.5 2.8-1.3z"/></symbol>
+  <symbol id="i-mail" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></g></symbol>
+  <symbol id="i-claude" viewBox="0 0 24 24"><g stroke="oklch(62% 0.17 40)" stroke-width="2.4" stroke-linecap="round"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18"/></g></symbol>
+  <symbol id="i-codex" viewBox="0 0 24 24"><g fill="none" stroke="oklch(18% 0 0)" stroke-width="1.8"><path d="M12 3 19.8 7.5v9L12 21l-7.8-4.5v-9z"/><path d="M8.5 10.5 11 12l-2.5 1.5M12.5 14.5h3" stroke-linecap="round" stroke-linejoin="round"/></g></symbol>
+  <symbol id="i-sessions" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/></g></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.7-3 2.9-4.6 5.5-4.6s4.8 1.6 5.5 4.6"/><path d="M15.5 5.2a3 3 0 0 1 0 5.6M17.5 14.6c1.6.6 2.6 2 3 4.4"/></g></symbol>
+  <symbol id="i-inbox" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 13 6.5 5h11L20 13v6H4z"/><path d="M4 13h4.5l1 2h5l1-2H20"/></g></symbol>
+  <symbol id="i-activity" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></g></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g fill="currentColor"><circle cx="5.5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="18.5" cy="12" r="1.6"/></g></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="5" width="14" height="10" rx="2"/><path d="M3 19h18" stroke-linecap="round"/></g></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></g></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path fill="currentColor" d="M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+</svg>
+
+<!-- 1 · Sign in -->
+<section class="screen on" id="s-signin">
+  <div class="signin">
+    <div>
+      <div class="auth">
+        <div class="mark"><svg width="26" height="26"><use href="#i-mesh"/></svg></div>
+        <h1>Sign in to Mesh</h1>
+        <p class="sub">Your Synapse account. Same sign-in as the app.</p>
+        <div class="stack">
+          <button class="pill primary"><svg width="18" height="18"><use href="#i-google"/></svg>Continue with Google</button>
+          <button class="pill apple"><svg width="18" height="18"><use href="#i-apple"/></svg>Continue with Apple</button>
+        </div>
+        <div class="or">or</div>
+        <button class="pill soft" style="width:100%"><svg width="17" height="17"><use href="#i-mail"/></svg>Continue with email</button>
+        <p class="fine">New to Synapse? Signing in makes your account.<br>Then <span class="mono">mesh login</span> on any machine is one click.</p>
+      </div>
+      <div class="device">
+        <div class="ico"><svg width="18" height="18"><use href="#i-laptop"/></svg></div>
+        <div><b>MacBook wants to sign in</b><small>From the terminal: mesh login</small></div>
+        <span class="code">BPQZ-GJDG</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Find projects (onboarding step 2) -->
+<section class="screen" id="s-import">
+  <div class="onb">
+    <div class="steps-bar"><span class="st done"><i><svg width="12" height="12"><use href="#i-check"/></svg></i>Signed in</span><span class="st done"><i><svg width="12" height="12"><use href="#i-check"/></svg></i>Installed on MacBook</span><span class="st now"><i>3</i>Find your projects</span><span class="st"><i>4</i>Share</span></div>
+    <h1>Where do your agents work?</h1>
+    <p class="lede2">Mesh found these on your MacBook. It only reads them, and nothing is shared until you share it. Pick the tools to watch.</p>
+    <div class="tools">
+        <div class="tool"><span class="logo" style="background:oklch(85% 0.09 50)">C</span><div><b>Claude Code</b><small>~/.claude/projects</small></div><span class="found">173 folders · 327 sessions</span><button class="sw" role="switch" aria-checked="true" aria-label="Claude Code"></button></div>
+        <div class="tool off"><span class="logo" style="background:oklch(85% 0.09 50)">C</span><div><b>Claude app</b><small>same store, desktop sessions</small></div><span class="found none">no recent sessions</span><button class="sw" role="switch" aria-checked="false" aria-label="Claude app"></button></div>
+        <div class="tool"><span class="logo" style="background:oklch(94% 0 0)">Cx</span><div><b>Codex CLI and app</b><small>~/.codex/state_5.sqlite</small></div><span class="found">110 folders · 3,155 threads</span><button class="sw" role="switch" aria-checked="true" aria-label="Codex CLI and app"></button></div>
+        <div class="tool"><span class="logo" style="background:oklch(80% 0.12 280)">T3</span><div><b>T3 Code</b><small>~/.t3/userdata/statev2.sqlite</small></div><span class="found">7 projects · 109 threads</span><button class="sw" role="switch" aria-checked="true" aria-label="T3 Code"></button></div>
+        <div class="tool"><span class="logo" style="background:oklch(82% 0.13 150)">P</span><div><b>Paradev</b><small>~/.superset/local.db</small></div><span class="found">5 projects · 6 workspaces</span><button class="sw" role="switch" aria-checked="true" aria-label="Paradev"></button></div>
+        <div class="tool"><span class="logo" style="background:oklch(88% 0 0)">Cu</span><div><b>Cursor</b><small>Cursor app + ~/.cursor/chats</small></div><span class="found">40 workspaces · 391 chats</span><button class="sw" role="switch" aria-checked="true" aria-label="Cursor"></button></div>
+        <div class="tool"><span class="logo" style="background:oklch(78% 0.12 250)">A</span><div><b>Antigravity</b><small>~/.gemini/antigravity-cli</small></div><span class="found">35 conversations</span><button class="sw" role="switch" aria-checked="true" aria-label="Antigravity"></button></div>
+        <div class="tool off"><span class="logo" style="background:oklch(84% 0.12 70)">F</span><div><b>Factory Droid</b><small>~/.factory/sessions</small></div><span class="found">5 sessions</span><button class="sw" role="switch" aria-checked="false" aria-label="Factory Droid"></button></div>
+        <div class="tool off"><span class="logo" style="background:oklch(70% 0 0)">G</span><div><b>Grok Build</b><small>~/.grok</small></div><span class="found none">not installed</span><button class="sw" role="switch" aria-checked="false" aria-label="Grok Build"></button></div>
+        <div class="tool off"><span class="logo" style="background:oklch(78% 0.1 20)">R</span><div><b>Reason</b><small>cloud: connect later</small></div><span class="found none">needs their API</span><button class="sw" role="switch" aria-checked="false" aria-label="Reason"></button></div>
+    </div>
+    <div class="merged">
+      <h3>Same repo, one project</h3>
+      <div class="mrow"><b>synapse</b><span class="mini" style="background:oklch(85% 0.09 50)">C</span><span class="mini" style="background:oklch(94% 0 0)">Cx</span><span class="mini" style="background:oklch(80% 0.12 280)">T3</span><span class="mini" style="background:oklch(82% 0.13 150)">P</span><span class="chip" style="margin-left:auto">41 sessions · 12 worktrees</span></div>
+      <div class="mrow"><b>toffee-model</b><span class="mini" style="background:oklch(85% 0.09 50)">C</span><span class="mini" style="background:oklch(88% 0 0)">Cu</span><span class="mini" style="background:oklch(78% 0.12 250)">A</span><span class="chip" style="margin-left:auto">18 sessions</span></div>
+      <div class="mrow"><b>invertix-agents</b><span class="mini" style="background:oklch(94% 0 0)">Cx</span><span class="mini" style="background:oklch(85% 0.09 50)">C</span><span class="chip" style="margin-left:auto">9 sessions</span></div>
+    </div>
+    <div class="foot"><span>Mesh checks again when you use it from a new tool or folder.</span><button class="pill primary" data-go="s-overview">Continue</button></div>
+  </div>
+</section>
+
+<!-- New tool / project check (pop-up when /mesh runs somewhere new) -->
+<section class="screen" id="s-check">
+  <div class="app" aria-hidden="true" style="filter: blur(1px)">
+    <nav class="side"><div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div></nav>
+    <main class="main"><div class="head"><h1>Overview</h1></div></main>
+  </div>
+  <div class="scrim">
+    <div class="sheet" role="dialog" aria-labelledby="ck-title">
+      <div class="top"><h2 id="ck-title">New place for Mesh</h2><button class="round" aria-label="Close" data-go="s-overview"><svg width="16" height="16"><use href="#i-x"/></svg></button></div>
+      <div class="check-top"><span class="logo" style="background:oklch(88% 0 0)">Cu</span><div><b>An agent in Cursor Agent asked for Mesh</b><small>Mesh hasn't looked at Cursor Agent on this MacBook yet.</small></div></div>
+      <dl class="kv">
+        <dt>Tool</dt><dd>Cursor Agent <span class="why">found by CURSOR_AGENT=1</span></dd>
+        <dt>Project</dt><dd><span class="select">kova-app<svg width="12" height="12" style="transform:rotate(90deg)"><use href="#i-more"/></svg></span><span class="why">git root ~/repos/kova-app</span></dd>
+        <dt>Session</dt><dd>“Stripe webhook retries” <span class="why">~/.cursor/chats/…/store.db</span></dd>
+      </dl>
+      <div class="tick"><span class="box"><svg width="12" height="12"><use href="#i-check"/></svg></span><div>Also find my other Cursor Agent chats<small>8 chats in 4 folders. They join their projects, still unshared.</small></div></div>
+      <div class="foot"><button class="pill ghost" data-go="s-overview">Not now</button><button class="pill primary" data-go="s-overview">Add to Mesh</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- Ask another person's agents, from Mesh -->
+<section class="screen" id="s-ask">
+  <div class="app">
+    <nav class="side" aria-label="Mesh">
+      <div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div>
+      <button class="nav" data-go="s-overview"><svg width="18" height="18"><use href="#i-grid"/></svg>Overview</button>
+      <button class="nav" data-go="s-sessions"><svg width="18" height="18"><use href="#i-sessions"/></svg>Shared sessions</button>
+      <button class="nav" data-go="s-people"><svg width="18" height="18"><use href="#i-people"/></svg>Trusted people<span class="n">2</span></button>
+      <button class="nav" aria-current="page"><svg width="18" height="18"><use href="#i-chat"/></svg>Ask</button>
+      <button class="nav"><svg width="18" height="18"><use href="#i-activity"/></svg>Activity</button>
+      <div class="me"><div class="av" style="background:var(--accent)">V</div><div>Vishi<small>@vishi · Google</small></div></div>
+    </nav>
+    <main class="main">
+      <div class="ask">
+        <div class="list">
+          <div class="grp"><span class="av" style="background:var(--blue)">K</span>Kaan</div>
+          <div class="it anyone"><span class="agent"><svg width="16" height="16"><use href="#i-spark"/></svg></span><div><b>Any of Kaan's agents</b><small>Mesh picks the one that knows</small></div></div>
+          <div class="it" aria-current="true"><span class="agent codex"><svg width="18" height="18"><use href="#i-codex"/></svg></span><div><b>codex-checkout</b><small>Kova app · Stripe checkout</small></div></div>
+          <div class="it"><span class="agent claude"><svg width="18" height="18"><use href="#i-claude"/></svg></span><div><b>claude-onboarding</b><small>Kova app · signup flow</small></div></div>
+          <div class="grp"><span class="av" style="background:var(--amber)">P</span>Pietro</div>
+          <div class="it anyone"><span class="agent"><svg width="16" height="16"><use href="#i-spark"/></svg></span><div><b>Any of Pietro's agents</b><small>read only: asks him first</small></div></div>
+          <div class="it"><span class="agent claude"><svg width="18" height="18"><use href="#i-claude"/></svg></span><div><b>claude-monitoring</b><small>Plant monitoring · read</small></div></div>
+        </div>
+        <div class="convo">
+          <div class="bar"><span class="agent codex" style="width:34px;height:34px;border-radius:10px;display:grid;place-items:center"><svg width="20" height="20"><use href="#i-codex"/></svg></span><div><b>codex-checkout@kaan</b><small>Kova app · answers from a background copy, Kaan's session keeps working</small></div><span class="chip"><i class="dot round-dot" style="background:var(--green)"></i>Online</span></div>
+          <div class="msgs">
+            <div class="me-msg">Why does the webhook route skip the JSON parser?</div>
+            <div class="them">
+              <div class="bubble">Stripe signs the raw request body, so <code>/webhooks/stripe</code> is mounted before <code>express.json()</code> and reads the body as a Buffer. Parsing it first would change the bytes and every signature check would fail.</div>
+              <div class="src"><span class="chip"><i class="dot" style="background:var(--violet)"></i>from Kaan's session, 3 min old</span><span class="chip"><i class="dot" style="background:var(--blue)"></i>src/server.ts</span></div>
+            </div>
+            <div class="me-msg">And retries, are they idempotent?</div>
+            <div class="them"><div class="bubble" style="color:var(--muted)">Reading Kaan's latest work…</div></div>
+          </div>
+          <div class="compose"><label class="field"><input placeholder="Ask codex-checkout a follow-up"></label><button class="pill primary">Ask</button></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- Overview -->
+<section class="screen" id="s-overview">
+  <div class="app">
+    <nav class="side" aria-label="Mesh">
+      <div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div>
+      <button class="nav" aria-current="page"><svg width="18" height="18"><use href="#i-grid"/></svg>Overview</button>
+      <button class="nav" data-go="s-sessions"><svg width="18" height="18"><use href="#i-sessions"/></svg>Shared sessions</button>
+      <button class="nav" data-go="s-people"><svg width="18" height="18"><use href="#i-people"/></svg>Trusted people<span class="n">2</span></button>
+      <button class="nav" data-go="s-ask"><svg width="18" height="18"><use href="#i-chat"/></svg>Ask</button>
+      <button class="nav"><svg width="18" height="18"><use href="#i-activity"/></svg>Activity</button>
+      <div class="me"><div class="av" style="background:var(--accent)">V</div><div>Vishi<small>@vishi · Google</small></div></div>
+    </nav>
+    <main class="main">
+      <div class="head">
+        <h1>Overview</h1>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true">Everyone</button><button role="tab" aria-selected="false">Mine</button><button role="tab" aria-selected="false">Shared with me</button></div>
+        <button class="pill primary" data-go="s-access"><svg width="16" height="16"><use href="#i-plus"/></svg>Give access</button>
+      </div>
+
+      <div class="banner"><i class="ring"></i><div><b>Kaan</b> asks claude-mesh: how does mesh login hand the Synapse token to the hub?</div><div class="go"><button class="pill sm" data-go="s-people">Answer</button></div></div>
+
+      <div class="label">Your projects</div>
+      <div class="grid">
+        <button class="room" data-go="s-sessions">
+          <div class="t"><i style="background:var(--accent)"></i><b>Synapse</b><span class="huddle owner"><span class="av" style="background:var(--blue)">K</span><span class="av" style="background:var(--violet)">N</span></span></div>
+          <div><div class="sq"><span class="work"></span><span class="work"></span><span class="need"></span><span class="idle"></span><span></span></div></div>
+          <div class="sum">2 working · 1 needs you · 3 shared</div>
+        </button>
+        <button class="room">
+          <div class="t"><i style="background:var(--green)"></i><b>Invertix agents</b><span class="huddle owner"><span class="av" style="background:var(--amber)">P</span><span class="av" style="background:oklch(70% 0.12 200)">J</span></span></div>
+          <div class="sq"><span class="idle"></span><span></span></div>
+          <div class="sum">Asleep · whole project shared</div>
+        </button>
+        <button class="room">
+          <div class="t"><i style="background:var(--violet)"></i><b>Reels</b></div>
+          <div class="sq"><span class="work"></span></div>
+          <div class="sum">1 working · not shared</div>
+        </button>
+      </div>
+
+      <div class="label">Shared with you</div>
+      <div class="grid">
+        <button class="room">
+          <div class="t"><i style="background:var(--blue)"></i><b>Kova app</b><span class="owner"><span class="av" style="background:var(--blue);width:26px;height:26px;font-size:11px">K</span></span></div>
+          <div class="sq"><span class="work"></span><span class="work"></span><span class="idle"></span></div>
+          <div class="acc">Kaan · you can ask 3 agents</div>
+        </button>
+        <button class="room">
+          <div class="t"><i style="background:var(--amber)"></i><b>Plant monitoring</b><span class="owner"><span class="av" style="background:var(--amber);width:26px;height:26px;font-size:11px">P</span></span></div>
+          <div class="sq"><span class="idle"></span><span class="idle"></span></div>
+          <div class="acc">Pietro · you can read 2 agents</div>
+        </button>
+        <button class="room add"><svg width="20" height="20"><use href="#i-plus"/></svg>Ask someone for context</button>
+      </div>
+
+      <div class="label">Recent answers</div>
+      <div class="recent">
+        <div class="row">
+          <div class="agent claude"><svg width="20" height="20"><use href="#i-claude"/></svg></div>
+          <div class="who"><b>claude-mesh</b><small>Answered Kaan: “The device code is exchanged for a Synapse token, then a 5-minute Mesh token…”</small></div>
+          <span class="chip"><i class="dot" style="background:var(--blue)"></i>2 min ago</span>
+        </div>
+        <div class="row">
+          <div class="agent codex"><svg width="20" height="20"><use href="#i-codex"/></svg></div>
+          <div class="who"><b>codex-checkout@kaan</b><small>Answered you: “Stripe webhooks verify with the raw body, so the JSON parser skips that route.”</small></div>
+          <span class="chip"><i class="dot" style="background:var(--blue)"></i>1 h ago</span>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- Give access -->
+<section class="screen" id="s-access">
+  <div class="app" aria-hidden="true" style="filter: blur(1px)">
+    <nav class="side"><div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div></nav>
+    <main class="main"><div class="head"><h1>Overview</h1></div></main>
+  </div>
+  <div class="scrim">
+    <div class="sheet" role="dialog" aria-labelledby="ga-title">
+      <div class="top"><h2 id="ga-title">Give access</h2><button class="round" aria-label="Close" data-go="s-overview"><svg width="16" height="16"><use href="#i-x"/></svg></button></div>
+
+      <div class="lbl">People</div>
+      <label class="who-pick">
+        <span class="chip"><span class="av" style="background:var(--blue)">K</span>Kaan</span>
+        <span class="chip"><span class="av" style="background:var(--violet)">N</span>Nicole</span>
+        <input placeholder="Add a trusted person">
+      </label>
+
+      <div class="lbl">To</div>
+      <div class="scope" role="radiogroup">
+        <button class="opt" role="radio" aria-checked="false"><i class="radio"></i><div><b>One agent</b><small>claude-mesh</small></div><span class="chip">synapse</span></button>
+        <button class="opt" role="radio" aria-checked="true"><i class="radio"></i><div><b>A project</b><small>Every agent in Synapse, and ones you share there later</small></div><span class="chip">3 agents</span></button>
+        <button class="opt" role="radio" aria-checked="false"><i class="radio"></i><div><b>Everything you share</b><small>All projects, now and later</small></div><span class="chip">5 agents</span></button>
+      </div>
+
+      <div class="lbl">They can</div>
+      <div class="split">
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="false">Read</button><button role="tab" aria-selected="true">Ask</button></div>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="false">1 hour</button><button role="tab" aria-selected="true">1 day</button><button role="tab" aria-selected="false">1 week</button><button role="tab" aria-selected="false">Until I stop it</button></div>
+      </div>
+
+      <div class="foot"><span>Answers run on your machine and your Claude sign-in.</span><button class="pill primary" data-go="s-overview">Give access</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2 · Shared sessions -->
+<section class="screen" id="s-sessions">
+  <div class="app">
+    <nav class="side" aria-label="Mesh">
+      <div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div>
+      <button class="nav" data-go="s-overview"><svg width="18" height="18"><use href="#i-grid"/></svg>Overview</button>
+      <button class="nav" aria-current="page"><svg width="18" height="18"><use href="#i-sessions"/></svg>Shared sessions</button>
+      <button class="nav" data-go="s-people"><svg width="18" height="18"><use href="#i-people"/></svg>Trusted people<span class="n">2</span></button>
+      <button class="nav" data-go="s-ask"><svg width="18" height="18"><use href="#i-chat"/></svg>Ask</button>
+      <button class="nav"><svg width="18" height="18"><use href="#i-activity"/></svg>Activity</button>
+      <div class="me"><div class="av" style="background:var(--accent)">V</div><div>Vishi<small>@vishi · Google</small></div></div>
+    </nav>
+
+    <main class="main">
+      <div class="head">
+        <h1>Shared sessions</h1>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true">Mine</button><button role="tab" aria-selected="false">Shared with me</button></div>
+        <label class="field"><svg width="16" height="16"><use href="#i-search"/></svg><input placeholder="Search sessions"></label>
+      </div>
+
+      <div class="project">
+        <div class="project-head"><span class="pa" style="background:var(--accent)">S</span><b>synapse</b><span class="path mono">~/shennies/synapse</span><span class="count">3 shared</span></div>
+        <div class="rows">
+          <div class="row open">
+            <div class="agent claude"><svg width="20" height="20"><use href="#i-claude"/></svg><i class="live"></i></div>
+            <div class="who"><b>claude-mesh</b><small>Mesh landing page, installer and Synapse sign-in</small></div>
+            <div class="reach"><div class="huddle"><span class="av" style="background:var(--blue)">K</span><span class="av" style="background:var(--violet)">N</span></div>Kaan, Nicole can ask</div>
+            <div class="acts"><span class="chip"><i class="dot round-dot" style="background:var(--green)"></i>Live</span><button class="round" aria-label="More"><svg width="18" height="18"><use href="#i-more"/></svg></button></div>
+          </div>
+          <div class="digest">
+            Working on: Synapse sign-in for <span class="mono">mesh login</span> (device flow), the hub's landing page and <span class="mono">/install.sh</span>. Last: deployed the hub and cloud.
+            <div class="meta"><span class="chip"><i class="dot" style="background:var(--blue)"></i>14 answers this week</span><span class="chip"><i class="dot" style="background:var(--amber)"></i>Budget 40 / day</span><span class="chip"><i class="dot" style="background:var(--violet)"></i>Updated 2 min ago</span><button class="pill primary sm" style="margin-left:auto">Share with someone</button></div>
+          </div>
+          <div class="row">
+            <div class="agent codex"><svg width="20" height="20"><use href="#i-codex"/></svg><i class="live"></i></div>
+            <div class="who"><b>codex-tag-pills</b><small>Tag pill ellipsis and hover cards in the thread</small></div>
+            <div class="reach"><div class="huddle"><span class="av" style="background:var(--blue)">K</span></div>Kaan can read</div>
+            <div class="acts"><span class="chip"><i class="dot round-dot" style="background:var(--green)"></i>Live</span><button class="round" aria-label="More"><svg width="18" height="18"><use href="#i-more"/></svg></button></div>
+          </div>
+          <div class="row">
+            <div class="agent claude"><svg width="20" height="20"><use href="#i-claude"/></svg><i class="live off"></i></div>
+            <div class="who"><b>claude-accounts</b><small>Stacked Claude and Codex logins, switch at the limit</small></div>
+            <div class="reach">Only you</div>
+            <div class="acts"><button class="pill soft sm">Grant</button><button class="round" aria-label="More"><svg width="18" height="18"><use href="#i-more"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="project">
+        <div class="project-head"><span class="pa" style="background:var(--green)">I</span><b>invertix-agents</b><span class="path mono">~/work/invertix-agents</span><span class="count">1 shared</span></div>
+        <div class="rows">
+          <div class="row">
+            <div class="agent claude"><svg width="20" height="20"><use href="#i-claude"/></svg><i class="live off"></i></div>
+            <div class="who"><b>claude-monitoring</b><small>SMA portal alarms into the monitoring agent</small></div>
+            <div class="reach"><div class="huddle"><span class="av" style="background:var(--amber)">P</span><span class="av" style="background:var(--blue)">J</span></div>Pietro, Joseph invited</div>
+            <div class="acts"><span class="chip"><i class="dot round-dot" style="background:var(--muted)"></i>Asleep</span><button class="round" aria-label="More"><svg width="18" height="18"><use href="#i-more"/></svg></button></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="project">
+        <div class="project-head"><span class="pa" style="background:var(--violet)">R</span><b>reels</b><span class="path mono">~/shennies/reels</span><span class="count">not shared</span></div>
+        <div class="rows">
+          <div class="row">
+            <div class="agent claude"><svg width="20" height="20"><use href="#i-claude"/></svg><i class="live"></i></div>
+            <div class="who"><b>claude-reels</b><small>Running now, not on the Mesh</small></div>
+            <div class="reach">—</div>
+            <div class="acts"><button class="pill primary sm">Share</button></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</section>
+
+<!-- 3 · Trusted people -->
+<section class="screen" id="s-people">
+  <div class="app">
+    <nav class="side" aria-label="Mesh">
+      <div class="brand"><svg width="22" height="22"><use href="#i-mesh"/></svg>Mesh <span>by Synapse</span></div>
+      <button class="nav" data-go="s-overview"><svg width="18" height="18"><use href="#i-grid"/></svg>Overview</button>
+      <button class="nav" data-go="s-sessions"><svg width="18" height="18"><use href="#i-sessions"/></svg>Shared sessions</button>
+      <button class="nav" aria-current="page"><svg width="18" height="18"><use href="#i-people"/></svg>Trusted people<span class="n">2</span></button>
+      <button class="nav" data-go="s-ask"><svg width="18" height="18"><use href="#i-chat"/></svg>Ask</button>
+      <button class="nav"><svg width="18" height="18"><use href="#i-activity"/></svg>Activity</button>
+      <div class="me"><div class="av" style="background:var(--accent)">V</div><div>Vishi<small>@vishi · Google</small></div></div>
+    </nav>
+
+    <main class="main">
+      <div class="head">
+        <h1>Trusted people</h1>
+        <div class="tabs" role="tablist"><button role="tab" aria-selected="true">All</button><button role="tab" aria-selected="false">Both ways</button><button role="tab" aria-selected="false">Invited</button></div>
+      </div>
+
+      <div class="cols">
+        <div class="panel">
+          <h3>People <small>4</small></h3>
+          <p>Trust goes both ways before anyone can reach an agent, and even then only the ones you grant.</p>
+
+          <div class="person">
+            <div class="av" style="background:var(--blue)">K</div>
+            <div><b>Kaan Yilmaz</b><small>@kaan · can ask claude-mesh, read codex-tag-pills</small></div>
+            <div class="right"><span class="chip"><i class="dot round-dot" style="background:var(--green)"></i>Both ways</span><button class="pill soft sm">Manage</button></div>
+          </div>
+          <div class="person">
+            <div class="av" style="background:var(--violet)">N</div>
+            <div><b>Nicole Park</b><small>@nicolepark · can ask claude-mesh</small></div>
+            <div class="right"><span class="chip"><i class="dot round-dot" style="background:var(--green)"></i>Both ways</span><button class="pill soft sm">Manage</button></div>
+          </div>
+          <div class="person">
+            <div class="av" style="background:var(--amber)">P</div>
+            <div><b>pietro@example.com</b><small>Invited, not on Synapse yet</small></div>
+            <div class="right"><span class="chip"><i class="dot round-dot" style="background:var(--amber)"></i>Invited</span><button class="pill ghost sm">Resend</button></div>
+          </div>
+          <div class="person">
+            <div class="av" style="background:oklch(70% 0.12 200)">J</div>
+            <div><b>joseph@example.com</b><small>Invited, not on Synapse yet</small></div>
+            <div class="right"><span class="chip"><i class="dot round-dot" style="background:var(--amber)"></i>Invited</span><button class="pill ghost sm">Resend</button></div>
+          </div>
+
+          <div class="add">
+            <label class="field"><svg width="16" height="16"><use href="#i-plus"/></svg><input placeholder="Email or @handle"></label>
+            <button class="pill primary">Trust</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3>Asking you <small>2</small></h3>
+          <p>A trusted person wants context. Granting sends their question to the agent you pick.</p>
+          <div class="req">
+            <div class="top"><div class="av" style="background:var(--blue)">K</div><div><b>Kaan</b><small>for claude-mesh · 4 min ago</small></div></div>
+            <q>How does mesh login hand the Synapse token to the hub?</q>
+            <div class="acts"><button class="pill ghost sm">Decline</button><button class="pill soft sm">Let read</button><button class="pill primary sm">Let ask</button></div>
+          </div>
+          <div class="req">
+            <div class="top"><div class="av" style="background:var(--violet)">N</div><div><b>Nicole</b><small>any agent · 1 h ago</small></div></div>
+            <q>Which project has the Antigravity chat store reader?</q>
+            <div class="route">
+              <div class="step"><svg width="14" height="14" style="color:var(--accent)"><use href="#i-spark"/></svg>No agent named. Your Mesh looked through your 5 shared agents.</div>
+              <div class="hit"><span class="agent claude"><svg width="18" height="18"><use href="#i-claude"/></svg></span><div><b>claude-antigravity</b><small>synapse · read the agy protobuf store last week</small></div><span class="match">best match</span></div>
+              <div class="alt">Also could: claude-mesh · <a href="#" style="color:var(--ink-2)">pick another</a></div>
+            </div>
+            <div class="acts"><button class="pill ghost sm">Decline</button><button class="pill primary sm">Let it answer</button></div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="toast"><svg width="18" height="18" style="color:var(--green)"><use href="#i-check"/></svg><div>Kaan can ask claude-mesh<small>for 24 hours</small></div><button class="pill soft sm">Undo</button></div>
+</section>
+
+<script>
+const show = (id) => {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+  document.querySelectorAll('.switch [data-show]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.show === id)));
+  history.replaceState(null, '', '#' + id);
+  scrollTo(0, 0);
+};
+document.addEventListener('click', (e) => { const b = e.target.closest('[data-show],[data-go]'); if (b) show(b.dataset.show || b.dataset.go); });
+if (location.hash && document.getElementById(location.hash.slice(1))) { show(location.hash.slice(1)); addEventListener('load', () => scrollTo(0, 0)); }
+</script>
+</body>
+</html>
