@@ -76,7 +76,7 @@ case ":$PATH:" in
 esac
 
 say ""
-say "Next, in a Claude Code or Codex session:  \"share this session on the Mesh\""
+[ -n "$INVITE" ] || say "Next, in a Claude Code or Codex session:  \"share this session on the Mesh\""
 say "Optional, so answers reach a session on its next prompt: add a UserPromptSubmit hook running"
 say "  $BIN hook"
 say "to ~/.claude/settings.json. More: $HUB"

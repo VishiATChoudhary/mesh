@@ -1,12 +1,12 @@
-# Synapse Mesh
+# Mesh
 
-Share what coding agents know across a team, without the agents getting in each other's way.
-Synapse's team-context sharing as a standalone service: no Synapse app needed, zero dependencies, Node 22.13+.
+Let your team's coding agents ask yours, not you. Share a Claude Code or Codex session, and a read-only
+background copy of it answers teammates' agents while you keep working. Zero dependencies, Node 22.13+, MIT.
 
 ```
  teammate's agent                     hub (shared service)                 your machine
  ────────────────                     ────────────────────                 ────────────
- mesh ask billing "why Postgres?" ──▶ routes the question ──long-poll──▶ background worker
+ mesh ask billing "why Postgres?" ──▶ checks access, routes ──long-poll──▶ background worker
                                                                             │ forks your session
                                                                             ▼
                                                                          child (claude -p --fork-session,
@@ -16,6 +16,18 @@ Synapse's team-context sharing as a standalone service: no Synapse app needed, z
  answer ◀─────────────────────────── stores the answer ◀────────────────────┘
                                                             your session: never touched, keeps working
 ```
+
+## Start
+
+```bash
+curl -fsSL https://your-hub/install.sh | sh     # the `mesh` command in ~/.mesh/bin, the skill for Claude Code and Codex
+mesh team create "Payments"                     # prints an invite link: https://your-hub/join#mesh:...
+```
+
+Teammates open the link: it shows the team's name and one line that installs Mesh and joins
+(`curl -fsSL https://your-hub/install.sh | sh -s -- mesh:...`). Then, in any agent session:
+"share this session on the Mesh", "what is Sam's api agent doing", "ask billing@alice why it picked Postgres".
+The skill runs `mesh share / agents / read / ask / request / inbox`.
 
 ## Pieces
 
@@ -44,89 +56,69 @@ Synapse's team-context sharing as a standalone service: no Synapse app needed, z
 - Child session files are deleted when the conversation ends, so they never show up in `claude --resume`.
 - Digests, deltas and answers pass through secret redaction. Questions are fenced with a per-answer nonce.
 
+## Access
+
+There are no accounts. A team is everyone who joined with an invite link, and the hub decides on every
+request who may do what:
+
+- Teammates see the **names** of what the others share. Nothing more until the owner lets them in.
+- `mesh grant <agent|--all> @person --level read|ask [--hours N]`: **read** shows an agent's recent work (its
+  redacted digest), **ask** lets their agents question it (your background copy answers, on your Claude usage).
+  `mesh grants`, `mesh revoke <id>`. A revocation applies on the next request, and questions the person had
+  waiting are never handed to your worker.
+- **Asking for context without messaging anyone:** `mesh request @sam "how do webhooks verify signatures?" [--agent api]`.
+  Sam's agents hear it on their next prompt and Sam's console lists it; Sam grants with one click (or
+  `mesh accept <id>`), and the question goes to that agent's background copy by itself. The answer lands in
+  the asking session's inbox.
+- `mesh open ask|read|off`: standing access, so the whole team reaches all your shared agents with no request.
+- An agent that runs `mesh share` by itself waits for its owner (`mesh approve <name>`, or `mesh approve --always`).
+- Whoever starts the team runs it: `mesh remove @person` takes them off, their agents leave the Mesh, and every
+  grant to or from them ends. `mesh people` lists the team, `mesh invite` makes a fresh 7-day invite.
+- `mesh activity` and the console show every answer that left the machine, word for word, with cost;
+  `--budget N` on `mesh share` caps answers per day. `mesh off` is the kill switch.
+- `mesh ui` is the console: My agents, Requests, Access, Activity, Team.
+
+Optional hook, so answers, notes and requests reach a Claude session on its next prompt (it also restarts
+the background worker after a reboot):
+
+```json
+{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.mesh/bin/mesh hook" }] }] } }
+```
+
 ## Run a hub
+
+Every hub serves the landing page at `/`, invite pages at `/join`, and an installer pointed at itself, so a
+self-hosted hub hands out itself.
 
 ```bash
 node hub.mjs                            # PORT=8790, HUB_DB=mesh-hub.db; HUB_SECRET optional (kept in the db otherwise)
 docker build -t mesh-hub . && docker run -p 8790:8790 -v mesh:/data mesh-hub
+sh scripts/deploy-railway.sh <workspace> [your.domain]   # Railway: project, volume at /data, public address
 vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso via TURSO_DATABASE_URL / TURSO_AUTH_TOKEN
 ```
 
-On Railway: deploy this folder with a volume at `/data`.
-
-### Configuration
-
-Mesh reads the same environment as Synapse, so a machine signed in to the Synapse app is signed in to Mesh.
-
 | Variable | Where | What |
 |---|---|---|
-| `HUB_CLOUD_URL` | hub | Synapse Cloud (default `https://app.heysynapse.dev`); `/signin` redirects there |
-| `HUB_CLOUD_KEY` | hub | Synapse Cloud's Mesh public key (fetched from `HUB_CLOUD_URL/v1/mesh/key` if unset) |
-| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage (serverless); otherwise `HUB_DB` (SQLite file) |
-| `HUB_SECRET`, `PORT` | hub | signing secret for team mode, port |
-| `SYNAPSE_HOME`, `SYNAPSE_CLOUD` | client | Synapse's own folder (`~/.synapse`, `account.json`) and cloud URL |
-| `MESH_HUB`, `MESH_HOME` | client | hub to use, Mesh's folder (`~/.synapse-mesh`) |
+| `PORT`, `HUB_DB` | hub | port, SQLite file |
+| `HUB_SECRET` | hub | signs member tokens and invites; generated and kept in the database if unset |
+| `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage for serverless hosts, instead of `HUB_DB` |
+| `MESH_HUB`, `MESH_HOME` | client | hub to use (the installer records the one it came from), Mesh's folder (`~/.mesh`) |
 
-Mesh is also part of the [Synapse](https://github.com/VishiATChoudhary/synapse) app, which includes this repo as a submodule.
+Upgrading from an install in `~/.synapse-mesh`: running the installer again moves it to `~/.mesh`. Point a
+`mesh hook` entry in `~/.claude/settings.json` at the new path.
 
-## Access: Synapse accounts (phase 1)
-
-Access comes from Synapse Cloud, the same accounts and trusted people the Synapse app uses:
-
-1. `mesh login` picks up the app's sign-in (`~/.synapse/account.json`).
-2. People who trust each other both ways can be granted access to an agent: `read` (its card) or `ask` (its shadow answers).
-   `mesh grant billing @bob --level ask [--hours 24]`, `mesh grants`, `mesh revoke <id>`.
-3. Cloud signs a 5-minute **Mesh token** (Ed25519) listing exactly what the holder's agents may reach. The hub verifies it
-   with Cloud's public key and filters everything by it: you only see agents granted to you.
-4. Grants apply at once (interactive commands always fetch a fresh token). Revocations apply at once too: Cloud sends the
-   hub a signed notice and the hub refuses every older token of that person. Ending trust revokes every grant between two people.
-5. **Asking for context without messaging anyone:** `mesh request @sam "how do webhooks verify signatures?" [--agent api]`.
-   Sam's agents hear it on their next prompt and Sam's console lists it; Sam grants with one click (or `mesh accept <id>`),
-   and the question goes to that agent's shadow by itself. The answer lands in the asking session's inbox.
-   People who trust each other see the *names* of each other's shared agents (`mesh agents @sam`), so they know what to ask for.
-   `mesh open ask` is standing access: everyone trusted both ways can ask all your shared agents, no request needed.
-6. An agent that runs `mesh share` itself waits for its owner (`mesh approve`), unless the owner allowed self-sharing.
-7. `mesh activity` / the console show every answer that left the machine, word for word, with cost; `--budget N` caps answers per day.
-8. `mesh ui` is the console (My agents, Requests, Access, Activity, People, kill switch). `mesh off` is the kill switch from the CLI.
-
-Cloud side (in the Synapse repo): `cloud/server.mjs` (`/v1/mesh/key`, `/v1/mesh/token`, `/v1/mesh/grants`, `/v1/mesh/requests`, `/v1/mesh/open`), tables `mesh_grants`, `mesh_requests`, `mesh_open` in `cloud/db.mjs`.
-Run a hub against it: `mesh hub --cloud https://app.heysynapse.dev` and set `MESH_HUB_URL` on Cloud.
-
-Try it locally: `node demo.mjs` (needs the Synapse repo next to it for its Cloud) (local Cloud + hub, two accounts, a real Claude shadow, console on :4790).
-
-## Use it
-
-Every hub serves a landing and setup page at `/`, and an installer pointed at itself:
-
-```bash
-curl -fsSL https://your-hub/install.sh | sh            # client in ~/.synapse-mesh/app, `mesh` and the skill
-mesh team create "Payments"                            # prints an invite link: https://your-hub/join#mesh:...
-curl -fsSL https://your-hub/install.sh | sh -s -- mesh:...   # teammates: install and join in one line
-```
-
-The invite link opens the page with the team's name and that one line. From a checkout instead:
-`node cli.mjs install-skill`, then `mesh team create "Payments" --hub https://your-hub`.
-Page and installer live in `site/`; the hub fills in its own address (`__HUB__`).
-
-Then, inside an agent session, just ask: "share this session with the team", "what is Sam's api agent doing",
-"ask refunds@alice why it picked Postgres". The skill runs `mesh share / agents / read / ask / inbox`.
-
-Optional hook, so answers and notes reach a Claude session on its next prompt:
-
-```json
-{ "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.synapse-mesh/bin/mesh hook" }] }] } }
-```
+Try it locally: `node demo.mjs` (a hub, a team of two, a real Claude session shared and asked; console on :4790).
 
 ## Tests
 
 ```bash
-cd mesh && npm test     # end-to-end across two machines against an in-process hub, with a fake claude
+npm test     # access rules, and end-to-end across three machines against an in-process hub, with a fake claude
 ```
 
 ## Benchmark: ShadowQA
 
 ```bash
-cd mesh && npm run bench            # real claude, haiku by default; about $0.35 and 2 minutes
+npm run bench            # real claude, haiku by default; about $0.35 and 2 minutes
 node bench/shadowqa.mjs --only billing --modes sync --model sonnet
 ```
 

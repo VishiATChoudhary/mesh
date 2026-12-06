@@ -3,7 +3,7 @@
 import { createHub, libsqlEnv } from '../hub.mjs';
 
 const libsql = libsqlEnv();
-const hub = libsql ? createHub({ libsql, cloudKey: process.env.HUB_CLOUD_KEY || null }) : null;
+const hub = libsql ? createHub({ libsql }) : null;
 
 export default function handler(req, res) {
   if (!hub) { res.statusCode = 503; res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ error: 'the hub has no database yet: set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN' })); }

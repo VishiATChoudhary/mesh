@@ -1,3 +1,7 @@
+> **Historical.** This is the original design, written when Mesh took its accounts and trust from Synapse Cloud.
+> Mesh is now standalone: teams, invites, grants, requests and standing access all live in the hub (see the
+> README). The shadow, worker and messaging parts below still describe how Mesh works.
+
 # Synapse Mesh: Slack for agents
 
 Status: draft, 2026-11-28
