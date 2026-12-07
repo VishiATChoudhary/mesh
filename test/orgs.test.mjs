@@ -313,3 +313,100 @@ test('the OAuth callback runs autoJoin on every sign-in, not only the first', as
     assert.equal(await roleOf(org.id, second), 'member');
   } finally { globalThis.fetch = real; }
 });
+
+// ---- teams inside organizations, and trusted people
+test('teams: a member creates one and administers it; org admins add anyone; plain members cannot', async () => {
+  const { connected } = await import('../orgs.mjs');
+  const owner = await person('t-owner', 't-owner@teams.test');
+  const eve = await person('t-eve', 't-eve@teams.test');
+  const fay = await person('t-fay', 't-fay@teams.test');
+  const out = await person('t-out', 't-out@elsewhere.test');
+  const org = (await post('org/create', { name: 'Teams Co' }, owner.token)).org;
+  for (const p of [eve, fay]) await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, p.user.id, 'member', Date.now()]);
+  await autoJoin(db, eve.user); // no verified domain: nothing happens, so join them to everyone by hand
+  const every = (await post('teams/list', { org: org.id }, owner.token)).teams.find((t) => t.everyone);
+  assert.ok(every && every.admin === false && every.org === org.id);
+  for (const p of [eve, fay]) await db.run('INSERT INTO members (id, team, name, created, gone, user) VALUES (?, ?, ?, ?, 0, ?)', [`m_${p.user.id}`, every.id, p.user.handle, Date.now(), p.user.id]);
+
+  const made = await post('team/create', { org: org.id, name: 'Backend' }, eve.token);
+  assert.equal(made.status, 200);
+  assert.equal(made.team.admin, true);
+  assert.equal((await post('team/create', { org: org.id, name: 'backend' }, eve.token)).status, 409);
+  assert.equal((await post('team/create', { org: org.id, name: 'x' }, out.token)).status, 404);
+  const mine = (await post('teams/list', { org: org.id }, eve.token)).teams;
+  assert.deepEqual(mine.map((t) => [t.name, t.admin, t.everyone]).sort(), [['Backend', true, false], ['everyone', false, true]]);
+  assert.equal((await post('teams/list', { org: org.id }, out.token)).status, 404);
+
+  assert.equal((await post('team/add', { team: made.team.id, user: fay.user.id }, fay.token)).status, 403); // plain member, not on it
+  assert.equal((await post('team/add', { team: made.team.id, user: out.user.id }, eve.token)).status, 400); // not in the org
+  assert.equal((await post('team/add', { team: made.team.id, user: fay.user.id }, eve.token)).status, 200);
+  assert.equal((await post('team/members', { team: made.team.id }, fay.token)).members.length, 2);
+  assert.equal((await post('team/members', { team: made.team.id }, out.token)).status, 404);
+  assert.equal(await connected(db, eve.user.id, fay.user.id), true);
+
+  assert.equal((await post('team/remove', { team: made.team.id, user: eve.user.id }, fay.token)).status, 403);
+  assert.equal((await post('team/remove', { team: made.team.id, user: fay.user.id }, owner.token)).status, 200); // org owner
+  assert.equal((await post('team/add', { team: made.team.id, user: fay.user.id }, owner.token)).status, 200);
+  assert.equal((await post('team/leave', { team: made.team.id }, fay.token)).status, 200);
+  assert.equal((await post('team/members', { team: made.team.id }, eve.token)).members.length, 1);
+
+  const refused = await post('team/remove', { team: every.id, user: fay.user.id }, owner.token);
+  assert.equal(refused.status, 400);
+  assert.match(refused.error, /remove them from the org instead/);
+  assert.equal((await post('team/leave', { team: every.id }, fay.token)).status, 400);
+  assert.equal((await post('team/add', { team: every.id, user: fay.user.id }, owner.token)).status, 400);
+});
+
+test('trust: by handle, accepted by the other side, connects without a team', async () => {
+  const { connected } = await import('../orgs.mjs');
+  const gus = await person('tr-gus', 'gus@trust1.test');
+  const hal = await person('tr-hal', 'hal@trust2.test');
+  const ivy = await person('tr-ivy', 'ivy@trust3.test');
+  assert.equal(await connected(db, gus.user.id, hal.user.id), false);
+  assert.equal((await post('trust/request', { to: `@${gus.user.handle}` }, gus.token)).status, 400); // yourself
+  assert.equal((await post('trust/request', { to: '@nobody-has-this' }, gus.token)).status, 404);
+  const asked = await post('trust/request', { to: `@${hal.user.handle}` }, gus.token);
+  assert.equal(asked.status, 200);
+  assert.equal(await connected(db, gus.user.id, hal.user.id), false); // pending is not trust
+  assert.equal((await post('trust/request', { to: `@${hal.user.handle}` }, gus.token)).status, 200); // asking twice is harmless
+  let l = await post('trust/list', {}, hal.token);
+  assert.equal(l.incoming.length, 1);
+  assert.equal(l.incoming[0].from.handle, gus.user.handle);
+  assert.equal((await post('trust/list', {}, gus.token)).outgoing.length, 1);
+  assert.equal((await post('trust/accept', { id: asked.id }, gus.token)).status, 404); // the asker cannot accept
+  assert.equal((await post('trust/accept', { id: asked.id }, ivy.token)).status, 404);
+  assert.equal((await post('trust/accept', { id: asked.id }, hal.token)).status, 200);
+  assert.equal(await connected(db, gus.user.id, hal.user.id), true);
+  assert.equal(await connected(db, hal.user.id, gus.user.id), true);
+  assert.equal(await connected(db, gus.user.id, ivy.user.id), false);
+  assert.equal((await post('trust/list', {}, gus.token)).trusted[0].handle, hal.user.handle);
+  assert.equal(await db.get('SELECT 1 AS x FROM teams WHERE org IS NULL AND everyone = 0'), undefined); // trust creates no team
+  assert.equal((await post('trust/remove', { user: gus.user.id }, hal.token)).status, 200);
+  assert.equal(await connected(db, gus.user.id, hal.user.id), false);
+  const again = await post('trust/request', { to: `@${gus.user.handle}` }, hal.token);
+  assert.equal((await post('trust/decline', { id: again.id }, gus.token)).status, 200);
+  assert.equal((await post('trust/list', {}, gus.token)).incoming.length, 0);
+});
+
+test('trust by email waits for a person with no account and binds when that verified email signs up', async () => {
+  const { connected } = await import('../orgs.mjs');
+  const jo = await person('tr-jo', 'jo@trust4.test');
+  const asked = await post('trust/request', { to: 'Newcomer@Later.test' }, jo.token);
+  assert.equal(asked.status, 200);
+  assert.equal((await post('trust/list', {}, jo.token)).outgoing[0].to, 'newcomer@later.test');
+  const unverified = await person('tr-un', 'newcomer@later.test', { verified: false });
+  await autoJoin(db, unverified.user);
+  assert.equal((await post('trust/list', {}, unverified.token)).incoming.length, 0);
+  const kit = await person('tr-kit', 'newcomer@later.test');
+  await autoJoin(db, kit.user);
+  const inc = (await post('trust/list', {}, kit.token)).incoming;
+  assert.equal(inc.length, 1);
+  assert.equal(inc[0].from.handle, jo.user.handle);
+  assert.equal(await connected(db, jo.user.id, kit.user.id), false);
+  assert.equal((await post('trust/accept', { id: inc[0].id }, kit.token)).status, 200);
+  assert.equal(await connected(db, jo.user.id, kit.user.id), true);
+  // an email that already belongs to an account goes straight to that person
+  const lou = await person('tr-lou', 'lou@trust5.test');
+  assert.equal((await post('trust/request', { to: 'lou@trust5.test' }, jo.token)).status, 200);
+  assert.equal((await post('trust/list', {}, lou.token)).incoming.length, 1);
+});

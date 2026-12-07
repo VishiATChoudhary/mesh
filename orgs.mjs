@@ -2,6 +2,9 @@
 // organization they should not be in live here: a domain only auto-joins people once its owner proved it
 // with a DNS record, only a verified email counts, and someone who left or was removed never auto-rejoins.
 import crypto from 'node:crypto';
+import { bindTrust } from './trust.mjs';
+
+export { connected } from './trust.mjs';
 
 export const ORGS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS orgs (id TEXT PRIMARY KEY, name TEXT, slug TEXT UNIQUE, created INTEGER);
@@ -28,12 +31,14 @@ export const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.c
   'proton.me', 'protonmail.com', 'aol.com', 'gmx.de', 'gmx.net', 'web.de', 'yandex.com', 'mail.com']);
 
 export const ORG_ROUTES = ['orgs', 'org/create', 'org/members', 'org/domains', 'org/role', 'org/remove', 'org/leave', 'org/domain/add', 'org/domain/verify',
-  'org/domain/remove', 'org/invite', 'invites', 'invite/accept'];
+  'org/domain/remove', 'org/invite', 'invites', 'invite/accept',
+  'teams/list', 'team/create', 'team/members', 'team/add', 'team/remove', 'team/leave'];
 
 const ROLES = ['member', 'admin', 'owner'];
 const RANK = { member: 1, admin: 2, owner: 3 };
 const INVITE_MS = 7 * 24 * 3600_000;
 const MAX_ORGS = 20;
+const teamView = (t) => ({ id: t.id, name: t.name, org: t.org, everyone: Boolean(t.everyone), admin: Boolean(t.admin) });
 const DOMAIN = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -74,6 +79,7 @@ async function leaveOrg(db, orgId, userId) {
 
 // joins every organization that holds a verified domain equal to one of the person's verified email domains
 export async function autoJoin(db, user) {
+  await bindTrust(db, user.id, await verifiedEmails(db, user.id));
   for (const domain of await verifiedDomains(db, user.id)) {
     for (const d of await db.all('SELECT org FROM org_domains WHERE domain = ? AND verified = 1', [domain])) {
       if (await db.get('SELECT 1 AS x FROM org_left WHERE org = ? AND user = ?', [d.org, user.id])) continue;
@@ -117,6 +123,14 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
     if (!r) throw fail(404, 'no such organization');
     if (RANK[r] < RANK[min]) throw fail(403, `only ${min === 'owner' ? 'owners' : 'owners and admins'} can do this`);
     return r;
+  }
+  // a team is visible to members of its organization (anyone else gets a 404); managing it takes a team admin or an org admin
+  async function teamFor(b, user, manage = false) {
+    const t = await db.get('SELECT id, org, everyone FROM teams WHERE id = ? AND org IS NOT NULL', [String(b.team || '')]);
+    const r = t && await role(t.org, user.id);
+    if (!r) throw fail(404, 'no such team');
+    if (manage && RANK[r] < RANK.admin && !(await db.get('SELECT 1 AS x FROM members WHERE team = ? AND user = ? AND gone = 0 AND admin = 1', [t.id, user.id]))) throw fail(403, 'only team admins and organization admins can do this');
+    return t;
   }
   const domainOf = (b) => {
     const d = clean(b.domain, 253).toLowerCase().replace(/\.$/, '');
@@ -280,6 +294,55 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       await addMember(db, inv.org, user, inv.role, inv.team);
       const org = await db.get('SELECT id, name, slug FROM orgs WHERE id = ?', [inv.org]);
       return { org: { ...org, role: had || inv.role } };
+    },
+
+    // ---- teams inside an organization
+    async 'teams/list'(b, user) {
+      if (b.org) await need(b, user, 'member');
+      const rows = await db.all(`SELECT t.id, t.name, t.org, t.everyone, m.admin FROM members m JOIN teams t ON t.id = m.team
+        WHERE m.user = ? AND m.gone = 0 AND t.org IS NOT NULL ${b.org ? 'AND t.org = ?' : ''} ORDER BY t.created, t.id`, b.org ? [user.id, b.org] : [user.id]);
+      return { teams: rows.map(teamView) };
+    },
+
+    async 'team/create'(b, user) {
+      await need(b, user, 'member');
+      const name = clean(b.name, 40);
+      if (!name) throw fail(400, 'name the team');
+      if (await db.get('SELECT 1 AS x FROM teams WHERE org = ? AND LOWER(name) = ?', [b.org, name.toLowerCase()])) throw fail(409, 'this organization already has a team with that name');
+      const team = { id: `t_${rand(8)}`, name, org: b.org, everyone: 0 };
+      await db.run('INSERT INTO teams (id, name, created, org, everyone) VALUES (?, ?, ?, ?, 0)', [team.id, name, Date.now(), b.org]);
+      await joinTeam(db, team.id, user);
+      await db.run('UPDATE members SET admin = 1 WHERE team = ? AND user = ?', [team.id, user.id]);
+      return { team: teamView({ ...team, admin: 1 }) };
+    },
+
+    async 'team/members'(b, user) {
+      await teamFor(b, user);
+      const rows = await db.all('SELECT u.id, u.handle, u.name, m.admin FROM members m JOIN users u ON u.id = m.user WHERE m.team = ? AND m.gone = 0 ORDER BY m.created, m.id', [b.team]);
+      return { members: rows.map((r) => ({ user: r.id, handle: r.handle, name: r.name, admin: Boolean(r.admin), you: r.id === user.id })) };
+    },
+
+    async 'team/add'(b, user) {
+      const t = await teamFor(b, user, true);
+      if (t.everyone) throw fail(400, 'everyone holds the whole organization: invite people to the organization instead');
+      const who = await db.get('SELECT u.id, u.handle, u.name FROM users u JOIN org_members o ON o.user = u.id WHERE o.org = ? AND u.id = ?', [t.org, String(b.user || '')]);
+      if (!who) throw fail(400, 'that person is not in this organization: invite them to it first');
+      await joinTeam(db, t.id, who);
+      return { ok: true };
+    },
+
+    async 'team/remove'(b, user) {
+      const t = await teamFor(b, user, true);
+      if (t.everyone) throw fail(400, 'everyone holds the whole organization: remove them from the org instead');
+      if (!(await db.run('UPDATE members SET gone = 1, admin = 0 WHERE team = ? AND user = ? AND gone = 0', [t.id, String(b.user || '')])).changes) throw fail(404, 'that person is not on this team');
+      return { ok: true };
+    },
+
+    async 'team/leave'(b, user) {
+      const t = await teamFor(b, user);
+      if (t.everyone) throw fail(400, 'everyone holds the whole organization: leave the org instead');
+      if (!(await db.run('UPDATE members SET gone = 1, admin = 0 WHERE team = ? AND user = ? AND gone = 0', [t.id, user.id])).changes) throw fail(404, 'you are not on this team');
+      return { ok: true };
     },
   };
   // ids arrive as JSON: anything but a string would reach the database as a surprise

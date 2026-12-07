@@ -37,11 +37,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
+import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
@@ -166,6 +167,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     await db.script(SCHEMA);
     await db.script(ACCOUNTS_SCHEMA);
     await db.script(ORGS_SCHEMA);
+    await db.script(TRUST_SCHEMA);
     for (const sql of ORGS_ALTERS) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
@@ -580,8 +582,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   }
 
   // routes of an accounts hub that belong to a person rather than a team member
-  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES]);
-  let orgHandlers = null;
+  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES, ...TRUST_ROUTES]);
+  let orgHandlers = null, trustHandlers = null;
   async function userRoute(req, res, name) {
     try {
       const b = await readBody(req);
@@ -615,6 +617,11 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         if (cap && await rateLimited(db, `${name}:${who.user.id}`, cap)) return json(res, 429, { error: 'too many requests: wait a few minutes' });
         orgHandlers ||= orgRoutes(db, { resolveTxt, mac: (s) => mac(s) });
         return json(res, 200, await orgHandlers[name](b, who.user, { origin: hubOrigin(req).origin }));
+      }
+      if (TRUST_ROUTES.includes(name)) {
+        if (name === 'trust/request' && await rateLimited(db, `${name}:${who.user.id}`, 60)) return json(res, 429, { error: 'too many requests: wait a few minutes' });
+        trustHandlers ||= trustRoutes(db);
+        return json(res, 200, await trustHandlers[name](b, who.user));
       }
       return json(res, 404, { error: 'not found' });
     } catch (e) {
