@@ -73,7 +73,7 @@
   // an invitation arrives as /invite/<id> or /app?invite=<id>
   const inviteId = (() => {
     const m = /^\/invite\/([^/]+)$/.exec(location.pathname);
-    if (m) return decodeURIComponent(m[1]);
+    if (m) { try { return decodeURIComponent(m[1]); } catch { return m[1]; } }
     return new URLSearchParams(location.search).get('invite');
   })();
   let invite = inviteId ? { id: inviteId } : null;
@@ -176,7 +176,7 @@
           + '</div><span class="acts">' + (x.verified ? '' : btn('domain-verify', 'Verify', { domain: x.domain }, 'pill sm')) + btn('domain-remove', 'Remove', { domain: x.domain }, 'btn sm danger') + '</span></li>').join('') + '</ul>' : empty('No domain yet. Add your company\'s, and colleagues with a verified email there join without an invite.'))
           + '<div class="sub"><div class="form" style="margin-top:14px"><input id="dom-new" placeholder="company.com" aria-label="Domain">' + btn('domain-add', 'Add domain', {}, 'btn') + '</div></div></div>';
       }
-      h += '<h2>Leave</h2><div class="card pad"><div class="form" style="align-items:center"><span class="grow" style="flex:1 1 260px;color:var(--ink-2);font-size:14px">Leaving ends your access to ' + esc(o.name) + '\'s teams and the grants that rested on them.</span>' + btn('org-leave', 'Leave ' + esc(o.name), { id: o.id }, 'btn danger') + '</div></div>';
+      h += '<h2>Leave</h2><div class="card pad"><div class="form" style="align-items:center"><span class="grow" style="flex:1 1 260px;color:var(--ink-2);font-size:14px">Leaving ends your access to the teams in ' + esc(o.name) + ' and the grants that rested on them.</span>' + btn('org-leave', 'Leave ' + esc(o.name), { id: o.id }, 'btn danger') + '</div></div>';
     } else if (!S.orgs.length) {
       h += '<div class="card">' + empty('You are not in an organization yet. Create one for your team, or open an invite link a colleague sent you.') + '</div>';
     }
@@ -348,7 +348,8 @@
   });
   load().catch((err) => { $('main').innerHTML = '<div class="card">' + empty(esc(err.message)) + '</div>'; });
   // a request or an invitation can land at any time: look again now and then, unless you are typing
-  setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('input:focus, select:focus') && !busy) load().catch(() => {}); }, 20000);
+  const typing = () => !!document.querySelector('#main input:focus, #main select:focus') || [...document.querySelectorAll('#main input')].some((i) => i.value.trim());
+  setInterval(() => { if (document.visibilityState === 'visible' && !typing() && !busy) load().catch(() => {}); }, 20000);
 })();
 </script>
 </body>

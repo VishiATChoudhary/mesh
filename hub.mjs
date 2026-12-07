@@ -650,11 +650,12 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (!file) return false;
     const user = await sessionUser(db, readCookie(req));
     const go = (location) => { res.writeHead(302, { location, 'cache-control': 'no-store' }); res.end(); return true; };
-    if (file === 'login.html' && user) return go(safeNext(u.searchParams.get('next')));
+    if (file === 'login.html' && user) { const next = safeNext(u.searchParams.get('next')); return go(/^\/login(?:[/?#]|$)/.test(next) ? '/app' : next); }
     if (file !== 'login.html' && !user) return go(`/login?next=${encodeURIComponent(p + u.search)}`);
     let body = fs.readFileSync(path.join(HERE, 'site', file), 'utf8');
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' });
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
+      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'" });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }

@@ -72,6 +72,13 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
     const again = await get('/login?next=%2Fdevice', cookie);
     assert.equal(again.status, 302);
     assert.equal(again.headers.get('location'), '/device');
+    for (const loop of ['/login', '/login?next=%2Fapp', '/login/']) assert.equal((await get(`/login?next=${encodeURIComponent(loop)}`, cookie)).headers.get('location'), '/app', `next=${loop} does not loop`);
+    const csp = (await get('/app', cookie)).headers.get('content-security-policy');
+    assert.match(csp, /default-src 'self'/);
+    assert.match(csp, /img-src 'self' https: data:/);
+    const app = fs.readFileSync(path.join(SITE, 'app.html'), 'utf8');
+    assert.match(app, /try \{ return decodeURIComponent/, 'a malformed invite path does not break the page');
+    assert.doesNotMatch(app, /\\'s teams/, 'no possessive on the org name');
     assert.equal((await get('/app.css')).status, 200);
   } finally { await close(); await idp.close(); }
 });
