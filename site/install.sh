@@ -1,6 +1,6 @@
 #!/bin/sh
 # Mesh installer.
-#   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh team create "<team>")
+#   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh login)
 #   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite
 # Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin, the skill in ~/.agents/skills/mesh (Codex,
 # OpenCode, Antigravity, Cursor, ...) and ~/.claude/skills/mesh (Claude Code), and, with Codex
@@ -69,7 +69,7 @@ else say "  note     neither Claude Code nor Codex is installed: you can ask tea
 say ""
 if [ -n "$INVITE" ]; then
   "$BIN" join "$INVITE"
-elif ! "$BIN" status 2>/dev/null | grep -q '^\(Team \|Signed in\)'; then
+elif ! "$BIN" status 2>/dev/null | grep -Eq '^(Team |Signed in)'; then
   say "Sign in with GitHub or Google (opens your browser):"
   say "  $BIN login"
 fi

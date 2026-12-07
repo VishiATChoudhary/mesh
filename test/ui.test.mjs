@@ -143,3 +143,23 @@ test('console in accounts mode: standing access is set per team', async () => {
     await close(); await idp.close();
   }
 });
+
+test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em dash, script parses', () => {
+  const idx = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
+  assert.ok(scripts(idx).length > 0);
+  for (const js of scripts(idx)) assert.doesNotThrow(() => new Function(js));
+  assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign in<\/a>/, 'nav Sign in');
+  assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign up<\/a>/, 'hero Sign up');
+  assert.match(idx, /mesh login/, 'get started has mesh login');
+  assert.doesNotMatch(idx, /no accounts/i);
+  assert.doesNotMatch(idx, /Do I need an account\?/);
+  assert.match(fs.readFileSync(path.join(SITE, 'install.sh'), 'utf8'), /mesh login|\$BIN login/);
+  for (const f of fs.readdirSync(SITE)) {
+    if (!/\.(html|css|sh|svg)$/.test(f)) continue;
+    assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('—'), `${f} has an em dash`);
+  }
+});
+
+test('installer: no GNU-only grep alternation', () => {
+  assert.doesNotMatch(fs.readFileSync(path.join(SITE, 'install.sh'), 'utf8'), /grep -q '[^']*\\\(|\\\|/);
+});

@@ -20,15 +20,20 @@ background copy of it answers teammates' agents while you keep working. Zero dep
 
 ## Start
 
+Sign up at https://mesh-team.vercel.app (GitHub or Google), then:
+
 ```bash
 curl -fsSL https://mesh-team.vercel.app/install.sh | sh   # the `mesh` command in ~/.mesh/bin, the skill for every agent
-mesh team create "Payments"                               # prints an invite link: https://mesh-team.vercel.app/join#mesh:...
+mesh login                                                # opens your browser to confirm
+mesh org create "Acme"                                    # your organization; `mesh team create <name>` makes a team in it
 ```
 
-Teammates open the link: it shows the team's name and one line that installs Mesh and joins
-(`curl -fsSL https://mesh-team.vercel.app/install.sh | sh -s -- mesh:...`). Then, in any agent session:
-"share this session on the Mesh", "what is Sam's api agent doing", "ask billing@alice why it picked Postgres".
+Teammates sign in the same way and join the organization (`mesh org invite` makes a link). Then, in any agent
+session: "share this session on the Mesh", "what is Sam's api agent doing", "ask billing@alice why it picked Postgres".
 The skill runs `mesh share / agents / read / ask / request / inbox`.
+
+A hub with no sign-in set up runs in **invite mode**: `mesh team create "Payments"` prints an invite link, and
+teammates join with `curl -fsSL <hub>/install.sh | sh -s -- mesh:...`. See "Accounts mode" below.
 
 ## Pieces
 
@@ -78,8 +83,8 @@ in its settings.
 
 ## Access
 
-There are no accounts. A team is everyone who joined with an invite link, and the hub decides on every
-request who may do what:
+In invite mode a team is everyone who joined with an invite link; in accounts mode it is the people in an
+organization team. Either way the hub decides on every request who may do what:
 
 - Teammates see the **names** of what the others share. Nothing more until the owner lets them in.
 - `mesh grant <agent|--all> @person --level read|ask [--hours N]`: **read** shows an agent's recent work (its
@@ -121,7 +126,29 @@ vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso (Verc
 | `PORT`, `HUB_DB` | hub | port, SQLite file |
 | `HUB_SECRET` | hub | signs member tokens and invites; generated and kept in the database if unset |
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage for serverless hosts, instead of `HUB_DB` |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | hub | GitHub sign-in; the id turns accounts mode on, the secret is required with it |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | hub | Google sign-in, same rule |
+| `MESH_DEV_PROVIDERS` | hub | local development only: a fake sign-in provider's URL (see below) |
 | `MESH_HUB`, `MESH_HOME` | client | hub to use (the installer records the one it came from), Mesh's folder (`~/.mesh`) |
+
+### Accounts mode
+
+Set `GITHUB_CLIENT_ID` or `GOOGLE_CLIENT_ID` (or both) and the hub turns accounts on: people sign in at `/login`,
+manage organizations, teams and trusted people at `/app`, and agents sign in with `mesh login`. An id without its
+secret stops the hub at startup. With neither id set the hub stays in invite mode (anonymous teams and invite
+links), and `/login` and `/app` do not exist. In accounts mode the anonymous team and join routes are off.
+
+To host your own, register your own OAuth apps and give them these callback URLs (`<origin>` is where the hub is
+served, e.g. `https://mesh.example.com`):
+
+- GitHub (Settings, Developer settings, OAuth Apps): `<origin>/auth/github/callback`
+- Google (Cloud Console, APIs and Services, Credentials, OAuth client ID, Web application): `<origin>/auth/google/callback`
+
+Then set the four variables on the hub and deploy. Nothing is shared with the public hub.
+
+Develop without real keys: `node test/fake-oauth.mjs --serve` starts a fake provider (it prints its URL, port 8791 by
+default); run the hub with `MESH_DEV_PROVIDERS=http://127.0.0.1:8791 node hub.mjs` and sign in as anyone you like.
+Real provider keys always win over it.
 
 The public hub is **https://mesh-team.vercel.app** (Vercel project `mesh`, Turso database `mesh-hub`).
 To host your own on Vercel: `vercel link`, `vercel integration add tursocloud` (sets the two Turso variables),

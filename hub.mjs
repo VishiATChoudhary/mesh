@@ -31,8 +31,15 @@
 //   GET  /dl/<file>                         -> the client files the installer fetches
 //
 // Every /v1 call but teams and join carries "authorization: Bearer <member token>".
-// A hub with sign-in providers (accounts mode) takes an account token or session cookie instead, answers the
-// routes above per person (people.mjs), and switches off anonymous teams and join.
+// A hub with sign-in providers (accounts mode: GITHUB_CLIENT_ID or GOOGLE_CLIENT_ID set) takes an account token or
+// session cookie instead, answers the routes above per person (people.mjs), and switches off anonymous teams and join.
+// Accounts mode adds:
+//   GET  /login  /app  /device  /invite/<id>      -> the web pages (sign in, dashboard, CLI approval, org invitation)
+//   GET  /auth/<github|google>  /auth/<provider>/callback   -> OAuth sign-in;  POST /auth/logout
+//   POST /v1/me  /v1/device  /v1/device/token  /v1/device/approve   -> who I am, `mesh login`
+//   POST /v1/tokens  /v1/tokens/revoke                              -> my CLI tokens
+//   POST /v1/<org routes>   (orgs.mjs: organizations, teams, invitations, verified domains)
+//   POST /v1/trust/...      (trust.mjs: trusted people)
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
