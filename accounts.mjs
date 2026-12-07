@@ -20,21 +20,28 @@ const SESSION_MS = 30 * 24 * 3600 * 1000;
 export const hash = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const rand = (n = 32) => crypto.randomBytes(n).toString('base64url');
 
-// sign-in providers exist only when their client id and secret are set; their presence turns accounts on
+// a provider's client id turns accounts on; an id without its secret is a misconfiguration and must not
+// quietly leave the hub in invite mode, so it throws (naming the variable, never a value)
 export function providersFromEnv(env = process.env) {
   const out = {};
-  if (env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET) out.github = {
-    id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET,
-    authorize: env.GITHUB_AUTHORIZE_URL || 'https://github.com/login/oauth/authorize',
-    token: env.GITHUB_TOKEN_URL || 'https://github.com/login/oauth/access_token',
-    api: env.GITHUB_API_URL || 'https://api.github.com',
-  };
-  if (env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) out.google = {
-    id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET,
-    authorize: env.GOOGLE_AUTHORIZE_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
-    token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
-    userinfo: env.GOOGLE_USERINFO_URL || 'https://openidconnect.googleapis.com/v1/userinfo',
-  };
+  if (env.GITHUB_CLIENT_ID) {
+    if (!env.GITHUB_CLIENT_SECRET) throw new Error('GITHUB_CLIENT_ID is set but GITHUB_CLIENT_SECRET is missing');
+    out.github = {
+      id: env.GITHUB_CLIENT_ID, secret: env.GITHUB_CLIENT_SECRET,
+      authorize: env.GITHUB_AUTHORIZE_URL || 'https://github.com/login/oauth/authorize',
+      token: env.GITHUB_TOKEN_URL || 'https://github.com/login/oauth/access_token',
+      api: env.GITHUB_API_URL || 'https://api.github.com',
+    };
+  }
+  if (env.GOOGLE_CLIENT_ID) {
+    if (!env.GOOGLE_CLIENT_SECRET) throw new Error('GOOGLE_CLIENT_ID is set but GOOGLE_CLIENT_SECRET is missing');
+    out.google = {
+      id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET,
+      authorize: env.GOOGLE_AUTHORIZE_URL || 'https://accounts.google.com/o/oauth2/v2/auth',
+      token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
+      userinfo: env.GOOGLE_USERINFO_URL || 'https://openidconnect.googleapis.com/v1/userinfo',
+    };
+  }
   return out;
 }
 

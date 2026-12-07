@@ -40,7 +40,7 @@ import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];

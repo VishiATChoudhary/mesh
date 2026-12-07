@@ -2,8 +2,9 @@
 // without sign-in providers keeps working exactly as before.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHub } from '../hub.mjs';
-import { upsertUser, newSession, sessionUser, endSession, newToken, tokenUser, hash } from '../accounts.mjs';
+import fs from 'node:fs';
+import { createHub, CLIENT_FILES } from '../hub.mjs';
+import { providersFromEnv, upsertUser, newSession, sessionUser, endSession, newToken, tokenUser, hash } from '../accounts.mjs';
 
 const fake = { id: 'x', secret: 'y', authorize: 'http://x/a', token: 'http://x/t', api: 'http://x/api', userinfo: 'http://x/u' };
 let hub, db, url;
@@ -78,4 +79,20 @@ test('without providers the hub is unchanged', async () => {
     assert.equal(r.status, 200);
     assert.ok((await r.json()).token);
   } finally { await stop(h); }
+});
+
+test('every relative import of hub.mjs is downloadable by installed clients', () => {
+  const src = fs.readFileSync(new URL('../hub.mjs', import.meta.url), 'utf8');
+  const rel = [...src.matchAll(/^\s*import\s[^;]*?from\s+'\.\/([^']+)'/gm)].map((m) => m[1]);
+  assert.ok(rel.includes('accounts.mjs'));
+  for (const f of rel) assert.ok(CLIENT_FILES.includes(f), `${f} missing from CLIENT_FILES`);
+});
+
+test('providersFromEnv: an id turns accounts on, an id without its secret throws', () => {
+  assert.deepEqual(providersFromEnv({}), {});
+  const p = providersFromEnv({ GITHUB_CLIENT_ID: 'i', GITHUB_CLIENT_SECRET: 's' });
+  assert.ok(p.github && !p.google);
+  assert.throws(() => providersFromEnv({ GITHUB_CLIENT_ID: 'secretvalue' }), (e) => /GITHUB_CLIENT_SECRET/.test(e.message) && !/secretvalue/.test(e.message));
+  assert.throws(() => providersFromEnv({ GOOGLE_CLIENT_ID: 'i' }), /GOOGLE_CLIENT_SECRET/);
+  assert.deepEqual(providersFromEnv({ GITHUB_CLIENT_SECRET: 's' }), {}); // a secret alone does nothing
 });
