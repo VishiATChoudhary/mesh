@@ -36,7 +36,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -525,6 +525,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (parts.length === 1 && parts[0] === 'logout') {
       if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
       const raw = readCookie(req);
+      if (raw && !sameOrigin(req)) return json(res, 403, { error: CROSS_SITE });
       if (raw) await endSession(db, raw);
       res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': sessionCookie('', { secure: secureCookie(req) }), 'cache-control': 'no-store' });
       return res.end('{"ok":true}');
@@ -536,6 +537,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const { origin } = hubOrigin(req);
     const url = new URL(req.url, 'http://x');
     try {
+      if (await rateLimited(db, `auth:${clientIp(req)}`, 60)) return html(res, 429, 'too many sign-in attempts: wait a few minutes');
       if (!callback) {
         const to = await startAuth(db, provider, cfg, url.searchParams.get('next'), origin);
         res.writeHead(302, { location: to, 'set-cookie': oauthCookie(new URL(to).searchParams.get('state'), { secure: secureCookie(req) }), 'cache-control': 'no-store' });
@@ -556,15 +558,59 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     }
   }
 
-  // who am I: a browser session cookie or an account token from `mesh login`
-  async function meRoute(req, res) {
+  // the address a request came from: behind a proxy (Vercel) the first x-forwarded-for entry is the client's
+  const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
+  // a browser always sends Origin on a POST; a cookie-authenticated POST must come from this hub's own pages
+  const CROSS_SITE = 'cross-site request refused';
+  const sameOrigin = (req) => req.headers.origin === hubOrigin(req).origin;
+
+  // who is asking: an account token from `mesh login` (the CLI, exempt from the origin check) or a browser
+  // session cookie (CSRF-checked: a foreign page can make the browser send the cookie, never the header)
+  async function whoAsks(req) {
+    const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (bearer) { const user = await tokenUser(db, bearer); return user ? { user, via: 'token' } : { error: [401, 'not signed in'] }; }
+    const raw = readCookie(req);
+    if (!raw) return { error: [401, 'not signed in'] };
+    if (!sameOrigin(req)) return { error: [403, CROSS_SITE] };
+    const user = await sessionUser(db, raw);
+    return user ? { user, via: 'cookie' } : { error: [401, 'not signed in'] };
+  }
+
+  // routes of an accounts hub that belong to a person rather than a team member
+  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke']);
+  async function userRoute(req, res, name) {
     try {
-      const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-      const user = await sessionUser(db, readCookie(req)) || (bearer ? await tokenUser(db, bearer) : null);
-      if (!user) return json(res, 401, { error: 'not signed in' });
+      const b = await readBody(req);
       res.setHeader('cache-control', 'no-store');
-      return json(res, 200, { user: userView(user), orgs: [] });
-    } catch (e) { console.error(e); return json(res, 500, { error: 'internal error' }); }
+      const tooMany = async (scope) => {
+        if (!(await rateLimited(db, `${scope}:${clientIp(req)}`, 20))) return false;
+        json(res, 429, { error: 'too many requests: wait a few minutes' });
+        return true;
+      };
+      const refuse = (who) => json(res, who.error[0], { error: who.error[1] });
+      if (name === 'device') return (await tooMany('device')) ? undefined : json(res, 200, await startDevice(db, b.label, hubOrigin(req).origin));
+      if (name === 'device/token') { // the CLI polls this every few seconds: its secret code is its only credential
+        const r = await collectDevice(db, b.code);
+        return json(res, r.error ? 400 : 200, r);
+      }
+      const who = await whoAsks(req);
+      if (name === 'device/approve') {
+        if (await tooMany('approve')) return;
+        if (who.error) return refuse(who);
+        if (who.via !== 'cookie') return json(res, 403, { error: 'approve a device from the signed-in browser, not with a token' });
+        const r = await approveDevice(db, who.user.id, b.user_code);
+        return r ? json(res, 200, { ok: true, label: r.label }) : json(res, 404, { error: 'no such code, or it has expired: run `mesh login` again' });
+      }
+      if (who.error) return refuse(who);
+      if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: [] });
+      if (name === 'tokens') return json(res, 200, { tokens: await tokenList(db, who.user.id) });
+      if (name === 'tokens/revoke') { await revokeToken(db, who.user.id, b.id); return json(res, 200, { ok: true }); }
+      return json(res, 404, { error: 'not found' });
+    } catch (e) {
+      if (e.code === 413) return json(res, 413, { error: e.message });
+      console.error(e);
+      return json(res, 500, { error: 'internal error' });
+    }
   }
 
   const listener = async (req, res) => {
@@ -574,7 +620,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     if (accounts && p.startsWith('/auth/')) return authRoute(req, res, p);
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
-    if (accounts && req.method === 'POST' && name === 'me') return meRoute(req, res);
+    if (accounts && req.method === 'POST' && USER_ROUTES.has(name)) return userRoute(req, res, name);
     if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });
     try {
       const b = await readBody(req);

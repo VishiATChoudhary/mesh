@@ -13,6 +13,7 @@ export const ACCOUNTS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS devices (
     code TEXT PRIMARY KEY, user_code TEXT UNIQUE, label TEXT, user TEXT, token TEXT, created INTEGER, expires INTEGER);
   CREATE TABLE IF NOT EXISTS oauth_states (state TEXT PRIMARY KEY, provider TEXT, verifier TEXT, next TEXT, created INTEGER);
+  CREATE TABLE IF NOT EXISTS ratelimit (key TEXT, window INTEGER, n INTEGER, PRIMARY KEY (key, window));
 `;
 
 const SESSION_MS = 30 * 24 * 3600 * 1000;
@@ -106,6 +107,73 @@ export async function tokenUser(db, raw) {
   if (!t) return null;
   await db.run('UPDATE tokens SET used = ? WHERE hash = ?', [Date.now(), h]);
   return (await db.get('SELECT * FROM users WHERE id = ?', [t.user])) || null;
+}
+
+export const tokenList = (db, userId) =>
+  db.all('SELECT id, label, created, used FROM tokens WHERE user = ? ORDER BY created, id', [userId]);
+
+export async function revokeToken(db, userId, id) {
+  return (await db.run('DELETE FROM tokens WHERE id = ? AND user = ?', [String(id || ''), userId])).changes > 0;
+}
+
+// ---- CLI sign-in (device flow): the CLI gets a secret device code and shows a short user code; a signed-in
+// browser approves the user code; the CLI's next poll collects a new token. Only a hash of the device code is
+// stored, and the token is minted at collection, so no raw token ever sits in the database.
+const DEVICE_MS = 10 * 60 * 1000;
+const USER_CODE_LETTERS = 'BCDFGHJKLMNPQRSTVWXZ'; // no vowels, so no words and no lookalikes
+const userCode = () => {
+  const c = Array.from({ length: 8 }, () => USER_CODE_LETTERS[crypto.randomInt(USER_CODE_LETTERS.length)]).join('');
+  return `${c.slice(0, 4)}-${c.slice(4)}`;
+};
+
+export async function startDevice(db, label, origin) {
+  const now = Date.now(), code = rand(32);
+  await db.run('DELETE FROM devices WHERE expires < ?', [now]);
+  for (let i = 0; ; i++) {
+    const uc = userCode();
+    try {
+      await db.run('INSERT INTO devices (code, user_code, label, user, token, created, expires) VALUES (?, ?, ?, NULL, NULL, ?, ?)',
+        [hash(code), uc, String(label || '').slice(0, 60) || 'a terminal', now, now + DEVICE_MS]);
+      return { code, user_code: uc, url: `${origin}/device`, interval: 2, expires_in: DEVICE_MS / 1000 };
+    } catch (e) { if (i >= 5) throw e; } // a user code already in use: draw another
+  }
+}
+
+// a signed-in person confirms the code shown by their CLI; null when no live, unclaimed device has it
+export async function approveDevice(db, userId, raw) {
+  const letters = String(raw || '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (letters.length !== 8) return null;
+  const uc = `${letters.slice(0, 4)}-${letters.slice(4)}`;
+  const r = await db.run('UPDATE devices SET user = ? WHERE user_code = ? AND user IS NULL AND expires > ?', [userId, uc, Date.now()]);
+  if (!r.changes) return null;
+  return { label: (await db.get('SELECT label FROM devices WHERE user_code = ?', [uc]))?.label ?? null };
+}
+
+// the CLI's poll: {pending}, {error: 'expired'} (also for codes never issued or already collected), or the token, once
+export async function collectDevice(db, rawCode) {
+  if (!rawCode || typeof rawCode !== 'string') return { error: 'expired' };
+  const h = hash(rawCode);
+  const d = await db.get('SELECT label, user, expires FROM devices WHERE code = ?', [h]);
+  if (!d) return { error: 'expired' };
+  if (d.expires <= Date.now()) { await db.run('DELETE FROM devices WHERE code = ?', [h]); return { error: 'expired' }; }
+  if (!d.user) return { pending: true };
+  // whoever deletes the row owns the token: two polls at once cannot both mint one
+  if (!(await db.run('DELETE FROM devices WHERE code = ? AND user IS NOT NULL', [h])).changes) return { error: 'expired' };
+  const user = await db.get('SELECT * FROM users WHERE id = ?', [d.user]);
+  if (!user) return { error: 'expired' };
+  const token = await newToken(db, user.id, d.label);
+  const { id } = await db.get('SELECT id FROM tokens WHERE hash = ?', [hash(token)]);
+  return { token, id, user };
+}
+
+// ---- rate limits kept in the database: serverless instances share no memory. A fixed window per key.
+export const RATE_WINDOW_MS = 10 * 60 * 1000;
+export async function rateLimited(db, key, limit) {
+  const window = Math.floor(Date.now() / RATE_WINDOW_MS);
+  await db.run('INSERT INTO ratelimit (key, window, n) VALUES (?, ?, 1) ON CONFLICT(key, window) DO UPDATE SET n = n + 1', [key, window]);
+  const { n } = await db.get('SELECT n FROM ratelimit WHERE key = ? AND window = ?', [key, window]);
+  if (n === 1) await db.run('DELETE FROM ratelimit WHERE window < ?', [window - 1]); // first hit of a key: tidy old windows
+  return n > limit;
 }
 
 // ---- sign-in with GitHub or Google (authorization code flow; Google also with PKCE)

@@ -103,7 +103,7 @@ test('providersFromEnv: an id turns accounts on, an id without its secret throws
 const GH = { id: 1001, login: 'kaan', name: 'Kaan', avatar: 'http://a/k.png', emails: [{ email: 'kaan@signin.test', primary: true, verified: true }, { email: 'other@x.test', primary: false, verified: true }] };
 const GOOG = { sub: 'g-777', email: 'kaan@signin.test', email_verified: true, name: 'Kaan G', picture: 'http://a/g.png' };
 const cookieOf = (r) => (r.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')) || '').split(';')[0].slice('mesh_session='.length);
-const me = (cookie) => fetch(`${authUrl}/v1/me`, { method: 'POST', headers: { cookie: `mesh_session=${cookie}` } });
+const me = (cookie) => fetch(`${authUrl}/v1/me`, { method: 'POST', headers: { cookie: `mesh_session=${cookie}`, origin: authUrl } });
 let idp, authHub, authUrl;
 
 before(async () => {
@@ -251,7 +251,7 @@ test('POST /auth/logout ends the session and clears the cookie; /v1/me is then 4
   const r = await callback('github', 'code-github', (await begin('github')).state);
   const sid = cookieOf(r);
   assert.equal((await me(sid)).status, 200);
-  const out = await fetch(`${authUrl}/auth/logout`, { method: 'POST', headers: { cookie: `mesh_session=${sid}` } });
+  const out = await fetch(`${authUrl}/auth/logout`, { method: 'POST', headers: { cookie: `mesh_session=${sid}`, origin: authUrl } });
   assert.equal(out.status, 200);
   assert.match(out.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')), /Max-Age=0/);
   assert.equal((await me(sid)).status, 401);
@@ -291,4 +291,191 @@ test('login CSRF: a callback without this browser\'s mesh_oauth cookie is refuse
   assert.equal(ok.status, 302);
   assert.ok(cookieOf(ok));
   assert.match(ok.headers.getSetCookie().find((c) => c.startsWith('mesh_oauth=')), /Max-Age=0/);
+});
+
+// ---- CLI device flow, token management, CSRF and rate limits
+let ipn = 0;
+const fresh = () => `10.9.${Math.floor(++ipn / 250)}.${ipn % 250}`; // each test gets its own client address
+const asCookie = async (login) => {
+  const u = await upsertUser(authHub.db, { provider: 'github', pid: `dev-${login}`, verified: true, login, email: `${login}@signin.test` });
+  return { user: u, cookie: `mesh_session=${await newSession(authHub.db, u.id)}` };
+};
+const call = (route, body, { cookie, token, origin = authUrl, ip = fresh() } = {}) => fetch(`${authUrl}/v1/${route}`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...(cookie ? { cookie } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}), ...(origin ? { origin } : {}) },
+  body: JSON.stringify(body || {}),
+});
+
+test('device flow: create, poll pending, approve with the cookie, token once, then 400', async () => {
+  const { cookie, user } = await asCookie('devone');
+  const made = await (await call('device', { label: 'work laptop' })).json();
+  assert.match(made.user_code, /^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
+  assert.equal(made.url, `${authUrl}/device`);
+  assert.equal(made.interval, 2);
+  assert.equal(made.expires_in, 600);
+  assert.ok(made.code.length >= 32);
+  const stored = await authHub.db.get('SELECT * FROM devices WHERE user_code = ?', [made.user_code]);
+  assert.notEqual(stored.code, made.code); // only a hash of the device code is kept
+  assert.deepEqual(await (await call('device/token', { code: made.code })).json(), { pending: true });
+  const ok = await call('device/approve', { user_code: made.user_code.toLowerCase().replace('-', ' ') }, { cookie });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(await ok.json(), { ok: true, label: 'work laptop' });
+  assert.equal(await authHub.db.get('SELECT token FROM devices WHERE user_code = ?', [made.user_code]).then((r) => r.token), null); // no raw token at rest
+  const got = await (await call('device/token', { code: made.code })).json();
+  assert.match(got.token, /^mt_/);
+  assert.equal(got.user.handle, 'devone');
+  assert.equal(got.user.id, user.id);
+  const row = await authHub.db.get('SELECT id, label, user FROM tokens WHERE hash = ?', [hash(got.token)]);
+  assert.equal(got.id, row.id);
+  assert.equal(row.label, 'work laptop');
+  assert.equal((await authHub.db.get('SELECT COUNT(*) AS n FROM devices WHERE code = ?', [hash(made.code)])).n, 0);
+  assert.equal((await call('device/token', { code: made.code })).status, 400);
+  // the token works as a bearer
+  const who = await call('me', {}, { token: got.token });
+  assert.equal((await who.json()).user.handle, 'devone');
+});
+
+test('device flow refusals: approve needs a cookie, a known live code, and cannot be replayed', async () => {
+  const { cookie } = await asCookie('devref');
+  const mk = async (label) => (await (await call('device', { label })).json());
+  const a = await mk('a');
+  assert.equal((await call('device/approve', { user_code: a.user_code })).status, 401); // anonymous
+  assert.equal((await call('device/approve', { user_code: a.user_code }, { cookie: 'mesh_session=forged' })).status, 401);
+  assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie })).status, 404); // unknown
+  assert.equal((await call('device/approve', {}, { cookie })).status, 404);
+  // a CLI token cannot approve another device
+  const tok = await newToken(authHub.db, (await asCookie('devref')).user.id, 'x');
+  assert.equal((await call('device/approve', { user_code: a.user_code }, { token: tok })).status, 403);
+  assert.deepEqual(await (await call('device/token', { code: a.code })).json(), { pending: true });
+  // a user code approves one device once
+  assert.equal((await call('device/approve', { user_code: a.user_code }, { cookie })).status, 200);
+  const other = await asCookie('devref2');
+  assert.equal((await call('device/approve', { user_code: a.user_code }, { cookie: other.cookie })).status, 404);
+  // wrong or missing device codes get nothing
+  for (const code of ['nope', '', undefined, a.user_code]) assert.equal((await call('device/token', { code })).status, 400);
+  // the secret device code, not the short user code, is what collects the token
+  assert.ok((await (await call('device/token', { code: a.code })).json()).token);
+  // expired: refused by approve and by the poll, and the row goes
+  const e = await mk('old');
+  await authHub.db.run('UPDATE devices SET expires = ? WHERE user_code = ?', [Date.now() - 1, e.user_code]);
+  assert.equal((await call('device/approve', { user_code: e.user_code }, { cookie })).status, 404);
+  const gone = await call('device/token', { code: e.code });
+  assert.equal(gone.status, 400);
+  assert.deepEqual(await gone.json(), { error: 'expired' });
+  assert.equal((await authHub.db.get('SELECT COUNT(*) AS n FROM devices WHERE user_code = ?', [e.user_code])).n, 0);
+  // approved but expired before collection: no token is minted
+  const f = await mk('late');
+  await call('device/approve', { user_code: f.user_code }, { cookie });
+  await authHub.db.run('UPDATE devices SET expires = ? WHERE user_code = ?', [Date.now() - 1, f.user_code]);
+  const before = (await authHub.db.get('SELECT COUNT(*) AS n FROM tokens')).n;
+  assert.equal((await call('device/token', { code: f.code })).status, 400);
+  assert.equal((await authHub.db.get('SELECT COUNT(*) AS n FROM tokens')).n, before);
+});
+
+test('two polls racing for an approved device mint one token', async () => {
+  const { cookie } = await asCookie('devrace');
+  const d = await (await call('device', { label: 'r' })).json();
+  await call('device/approve', { user_code: d.user_code }, { cookie });
+  const before = (await authHub.db.get('SELECT COUNT(*) AS n FROM tokens')).n;
+  const rs = await Promise.all([call('device/token', { code: d.code }), call('device/token', { code: d.code })]);
+  assert.deepEqual(rs.map((r) => r.status).sort(), [200, 400]);
+  assert.equal((await authHub.db.get('SELECT COUNT(*) AS n FROM tokens')).n, before + 1);
+});
+
+test('tokens: list, revoke, and a revoked token is 401', async () => {
+  const { cookie } = await asCookie('tokman');
+  const other = await asCookie('tokother');
+  const d = await (await call('device', { label: 'box' })).json();
+  await call('device/approve', { user_code: d.user_code }, { cookie });
+  const got = await (await call('device/token', { code: d.code })).json();
+  const theirs = await newToken(authHub.db, other.user.id, 'theirs');
+  const theirId = (await authHub.db.get('SELECT id FROM tokens WHERE hash = ?', [hash(theirs)])).id;
+  assert.equal((await call('tokens', {})).status, 401);
+  const list = await (await call('tokens', {}, { cookie })).json();
+  assert.deepEqual(list.tokens.map((t) => t.id), [got.id]);
+  assert.deepEqual(Object.keys(list.tokens[0]).sort(), ['created', 'id', 'label', 'used']);
+  assert.ok(!JSON.stringify(list).includes(got.token));
+  // someone else's token id revokes nothing
+  await call('tokens/revoke', { id: theirId }, { cookie });
+  assert.equal((await call('me', {}, { token: theirs })).status, 200);
+  assert.equal((await call('tokens/revoke', { id: got.id })).status, 401);
+  assert.equal((await call('tokens/revoke', { id: got.id }, { cookie })).status, 200);
+  assert.equal((await call('me', {}, { token: got.token })).status, 401);
+  assert.deepEqual((await (await call('tokens', {}, { cookie })).json()).tokens, []);
+  // `mesh logout` revokes its own token with that token
+  const d2 = await (await call('device', { label: 'cli' })).json();
+  await call('device/approve', { user_code: d2.user_code }, { cookie });
+  const t2 = await (await call('device/token', { code: d2.code })).json();
+  assert.equal((await call('tokens/revoke', { id: t2.id }, { token: t2.token })).status, 200);
+  assert.equal((await call('me', {}, { token: t2.token })).status, 401);
+});
+
+test('CSRF: cookie-authenticated POSTs need a same-origin Origin header; bearer ones do not', async () => {
+  const { cookie, user } = await asCookie('csrf');
+  const d = await (await call('device', { label: 'c' })).json();
+  const bad = ['https://evil.example', 'null', `${authUrl}.evil.example`, 'http://127.0.0.1:1', null];
+  for (const origin of bad) {
+    for (const [route, body] of [['device/approve', { user_code: d.user_code }], ['tokens', {}], ['tokens/revoke', { id: 'x' }], ['me', {}]]) {
+      const r = await call(route, body, { cookie, origin });
+      assert.equal(r.status, 403, `${route} with origin ${origin}`);
+      assert.deepEqual(await r.json(), { error: 'cross-site request refused' });
+    }
+    const out = await fetch(`${authUrl}/auth/logout`, { method: 'POST', headers: { cookie, ...(origin ? { origin } : {}) } });
+    assert.equal(out.status, 403);
+  }
+  // nothing happened: the device is still pending and the session still lives
+  assert.deepEqual(await (await call('device/token', { code: d.code })).json(), { pending: true });
+  assert.equal((await call('me', {}, { cookie })).status, 200);
+  assert.equal((await call('device/approve', { user_code: d.user_code }, { cookie })).status, 200);
+  // the CLI sends no Origin and still works with its token
+  const tok = await newToken(authHub.db, user.id, 'cli');
+  assert.equal((await call('me', {}, { token: tok, origin: null })).status, 200);
+  assert.equal((await call('tokens', {}, { token: tok, origin: null })).status, 200);
+  // logout with the right origin works
+  const ok = await fetch(`${authUrl}/auth/logout`, { method: 'POST', headers: { cookie, origin: authUrl } });
+  assert.equal(ok.status, 200);
+});
+
+test('rate limits: 21st /v1/device from one IP is 429, others are unaffected; window rolls over', async () => {
+  const ip = fresh();
+  for (let i = 0; i < 20; i++) assert.equal((await call('device', { label: 'x' }, { ip })).status, 200, `request ${i + 1}`);
+  const r = await call('device', { label: 'x' }, { ip });
+  assert.equal(r.status, 429);
+  assert.ok((await r.json()).error);
+  assert.equal((await call('device', { label: 'x' }, { ip: fresh() })).status, 200);
+  // only the first x-forwarded-for entry counts: appending hops does not escape the limit
+  const spoof = await fetch(`${authUrl}/v1/device`, { method: 'POST', headers: { 'x-forwarded-for': `${ip}, 1.2.3.${ipn}` }, body: '{}' });
+  assert.equal(spoof.status, 429);
+  // a later window starts clean
+  await authHub.db.run('UPDATE ratelimit SET window = window - 1 WHERE key LIKE ?', [`%${ip}`]);
+  assert.equal((await call('device', { label: 'x' }, { ip })).status, 200);
+});
+
+test('rate limits: 61st /auth request from one IP is 429 and polling the token is not limited', async () => {
+  const ip = fresh();
+  const hit = () => fetch(`${authUrl}/auth/github`, { redirect: 'manual', headers: { 'x-forwarded-for': ip } });
+  for (let i = 0; i < 60; i++) assert.equal((await hit()).status, 302, `request ${i + 1}`);
+  assert.equal((await hit()).status, 429);
+  const cb = await fetch(`${authUrl}/auth/github/callback?code=c&state=s`, { redirect: 'manual', headers: { 'x-forwarded-for': ip } });
+  assert.equal(cb.status, 429);
+  const d = await (await call('device', {})).json();
+  const poll = fresh();
+  for (let i = 0; i < 30; i++) assert.equal((await call('device/token', { code: d.code }, { ip: poll })).status, 200);
+});
+
+test('rate limits: guessing user codes at /device/approve is limited per IP', async () => {
+  const { cookie } = await asCookie('guesser');
+  const ip = fresh();
+  for (let i = 0; i < 20; i++) assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie, ip })).status, 404);
+  assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie, ip })).status, 429);
+});
+
+test('device routes do not exist on a hub without providers', async () => {
+  const h = createHub({ db: ':memory:', secret: 't' });
+  const u = await serve(h);
+  try {
+    for (const r of ['device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke']) {
+      assert.equal((await fetch(`${u}/v1/${r}`, { method: 'POST' })).status, 404);
+    }
+  } finally { await stop(h); }
 });
