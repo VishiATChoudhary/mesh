@@ -27,6 +27,20 @@ export async function connected(db, a, b) {
   return Boolean(await db.get("SELECT 1 AS x FROM trust WHERE status = 'accepted' AND ((a = ? AND b = ?) OR (a = ? AND b = ?))", [a, b, b, a]));
 }
 
+// a connection that ended ends what rested on it: grants both ways and pending requests between people no longer
+// connected, and open access on teams the person has left. Called at every point a connection can end (team and
+// org removal or leaving, trust removal), so reconnecting later never revives an old grant.
+export async function pruneDisconnected(db, uid) {
+  const others = await db.all(`SELECT owner AS u FROM ugrants WHERE to_user = ? UNION SELECT to_user FROM ugrants WHERE owner = ?
+    UNION SELECT from_user FROM urequests WHERE to_user = ? AND status = 'pending' UNION SELECT to_user FROM urequests WHERE from_user = ? AND status = 'pending'`, [uid, uid, uid, uid]);
+  for (const { u } of others) {
+    if (!u || await connected(db, uid, u)) continue;
+    await db.run('DELETE FROM ugrants WHERE (owner = ? AND to_user = ?) OR (owner = ? AND to_user = ?)', [uid, u, u, uid]);
+    await db.run("UPDATE urequests SET status = 'cancelled', updated = ? WHERE status = 'pending' AND ((from_user = ? AND to_user = ?) OR (from_user = ? AND to_user = ?))", [Date.now(), uid, u, u, uid]);
+  }
+  await db.run('DELETE FROM uopen WHERE user = ? AND team NOT IN (SELECT team FROM members WHERE user = ? AND gone = 0)', [uid, uid]);
+}
+
 export function trustRoutes(db) {
   const routes = {
     // a request the other side must accept; trust shares no team and no agent name by itself
@@ -86,6 +100,7 @@ export function trustRoutes(db) {
     async 'trust/remove'(b, user) {
       const other = String(b.user || '');
       if (!(await db.run("DELETE FROM trust WHERE status = 'accepted' AND ((a = ? AND b = ?) OR (a = ? AND b = ?))", [user.id, other, other, user.id])).changes) throw fail(404, 'you do not trust that person');
+      await pruneDisconnected(db, user.id);
       return { ok: true };
     },
   };

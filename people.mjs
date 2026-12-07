@@ -2,11 +2,11 @@
 // they chose, or on all their teams. Grants belong to the person, not a team: they work while the two are connected
 // (a shared team or trust) and rest when they are not. Open access is per team and only where it was set by name.
 // Trust alone shows nothing. Everything here is decided fresh on each request, so a change applies at once.
-import { connected } from './trust.mjs';
+import { connected, pruneDisconnected } from './trust.mjs';
 
 export const PEOPLE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS uagents (
-    id TEXT PRIMARY KEY, user TEXT, local TEXT, name TEXT, kind TEXT, project TEXT, summary TEXT, digest TEXT, updated INTEGER, teams TEXT);
+    id TEXT PRIMARY KEY, user TEXT, local TEXT, name TEXT, kind TEXT, project TEXT, summary TEXT, digest TEXT, updated INTEGER, teams TEXT, device TEXT);
   CREATE INDEX IF NOT EXISTS uagents_user ON uagents (user);
   CREATE TABLE IF NOT EXISTS ugrants (
     id TEXT PRIMARY KEY, owner TEXT, agent TEXT, agent_name TEXT, to_user TEXT, level TEXT, expires INTEGER, created INTEGER);
@@ -19,6 +19,9 @@ export const PEOPLE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS uopen (user TEXT, team TEXT, level TEXT, PRIMARY KEY (user, team));
 `;
 
+// the device (CLI token) that asked, so its answer goes back to the daemon that files it
+export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT'];
+
 export const PEOPLE_ROUTES = ['publish', 'agents', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave'];
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -26,7 +29,9 @@ const RANK = { see: 0.5, read: 1, ask: 2, owner: 3 };
 const better = (x, y) => ((RANK[y] || 0) > (RANK[x] || 0) ? y : x);
 const marks = (list) => list.map(() => '?').join(',');
 
-// handlers keyed by route name: (body, user) -> result; errors carry an HTTP code
+// handlers keyed by route name: (body, user) -> result; errors carry an HTTP code. user.device is the id of the CLI
+// token that called (null for a browser): one account can run a daemon on several machines, and each one publishes,
+// polls and collects answers only for its own sessions.
 export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, clean, slug, id }) {
   // everything that decides what one person reaches: their teams, who shares each, open teams, trust and grants
   async function reach(uid) {
@@ -128,8 +133,12 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
   const REQ = 'SELECT r.*, f.handle AS from_handle, f.name AS from_name, t.handle AS to_handle, t.name AS to_name FROM urequests r JOIN users f ON f.id = r.from_user JOIN users t ON t.id = r.to_user';
   const requestView = (r) => ({ id: r.id, from: { handle: r.from_handle, name: r.from_name }, to: { handle: r.to_handle, name: r.to_name }, about: r.about, level: r.level, agent: r.agent, agentName: r.agent_name, status: r.status, createdAt: r.created });
 
-  const PENDING = "SELECT * FROM asks WHERE to_member = ? AND team IS NULL AND status = 'queued' ORDER BY created LIMIT 20";
-  const DONE = "SELECT * FROM asks WHERE from_member = ? AND team IS NULL AND status IN ('answered', 'failed') AND collected = 0 ORDER BY updated LIMIT 20";
+  // questions for this device's agents (and for agents gone since, so they fail at once instead of waiting to expire);
+  // answers to the questions this device asked, or ones whose asking device is unknown
+  const PENDING = `SELECT q.* FROM asks q LEFT JOIN uagents a ON a.id = q.to_agent WHERE q.to_member = ? AND q.team IS NULL AND q.status = 'queued'
+    AND (a.id IS NULL OR a.device IS ?) ORDER BY q.created LIMIT 20`;
+  const DONE = `SELECT * FROM asks WHERE from_member = ? AND team IS NULL AND status IN ('answered', 'failed') AND collected = 0
+    AND (from_device IS NULL OR from_device IS ?) ORDER BY updated LIMIT 20`;
   const SETTLE = "UPDATE asks SET status = ?, answer = ?, error = ?, updated = ? WHERE id = ? AND to_member = ? AND status IN ('queued', 'delivered')";
   const handleOf = async (uid) => (await db.get('SELECT handle FROM users WHERE id = ?', [uid]))?.handle || 'someone';
 
@@ -144,16 +153,17 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
         for (const name of a.teams.slice(0, 50)) ids.push((await myTeam(me.id, name)).id);
         teamsOf.set(a, JSON.stringify([...new Set(ids)]));
       }
+      const device = me.device || null;
       for (const a of list) {
         const local = clean(a.local, 80);
         const digest = typeof a.digest === 'string' ? a.digest.slice(-LIMITS.digest) : null;
-        await db.run(`INSERT INTO uagents (id, user, local, name, kind, project, summary, digest, updated, teams) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        await db.run(`INSERT INTO uagents (id, user, local, name, kind, project, summary, digest, updated, teams, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, project = excluded.project, summary = excluded.summary,
-          digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = excluded.teams`,
-        [`${me.id}:${local}`, me.id, local, slug(a.name) || 'agent', clean(a.kind, 20), clean(a.project, 80), clean(a.summary, LIMITS.summary), digest, now, teamsOf.get(a) ?? null]);
+          digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = excluded.teams, device = excluded.device`,
+        [`${me.id}:${local}`, me.id, local, slug(a.name) || 'agent', clean(a.kind, 20), clean(a.project, 80), clean(a.summary, LIMITS.summary), digest, now, teamsOf.get(a) ?? null, device]);
       }
       for (const g of Array.isArray(b.gone) ? b.gone : []) await db.run('DELETE FROM uagents WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
-      await db.run('UPDATE uagents SET updated = ? WHERE user = ?', [now, me.id]);
+      await db.run('UPDATE uagents SET updated = ? WHERE user = ? AND device IS ?', [now, me.id, device]); // only this machine is alive
       return { ok: true };
     },
     async agents(b, me) { return { agents: (await visible(await reach(me.id))).map(view) }; },
@@ -172,8 +182,8 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       const now = Date.now();
       if ((await db.get('SELECT COUNT(*) AS n FROM asks WHERE from_member = ? AND created > ?', [me.id, now - 3600_000])).n >= LIMITS.asksPerHour) throw fail(429, 'too many questions this hour');
       const ask = { id: id(), conv: /^[a-f0-9]{16}$/.test(b.conv || '') ? b.conv : id() };
-      await db.run(`INSERT INTO asks (id, team, conv, from_member, from_agent, to_agent, to_member, question, status, created, updated)
-        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`, [ask.id, ask.conv, me.id, clean(b.from, 80), a.id, a.user, question, now, now]);
+      await db.run(`INSERT INTO asks (id, team, conv, from_member, from_agent, to_agent, to_member, question, status, created, updated, from_device)
+        VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?)`, [ask.id, ask.conv, me.id, clean(b.from, 80), a.id, a.user, question, now, now, me.device || null]);
       wake(`m:${a.user}`);
       return { ...ask, agent: address(a), online: online(a) };
     },
@@ -191,7 +201,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       await sweep();
       const take = async () => {
         const asks = [], reaches = new Map();
-        for (const x of await db.all(PENDING, [me.id])) {
+        for (const x of await db.all(PENDING, [me.id, me.device || null])) {
           // access can end between asking and delivery: such a question is never handed to the worker
           if (!reaches.has(x.from_member)) reaches.set(x.from_member, await reach(x.from_member));
           const a = await db.get(`${AGENT} WHERE a.id = ?`, [x.to_agent]);
@@ -203,13 +213,13 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
           await db.run("UPDATE asks SET status = 'delivered', updated = ? WHERE id = ? AND status = 'queued'", [Date.now(), x.id]);
           asks.push({ ...x, local: a.local });
         }
-        const answers = await db.all(DONE, [me.id]);
+        const answers = await db.all(DONE, [me.id, me.device || null]);
         for (const x of answers) await db.run('UPDATE asks SET collected = 1 WHERE id = ?', [x.id]);
         return { asks, answers };
       };
       let out = await take();
       const ms = Math.min(Math.max(Number(b.wait) || 0, 0), LIMITS.waitMs);
-      const something = async () => !!(await db.get(PENDING, [me.id]) || await db.get(DONE, [me.id]));
+      const something = async () => !!(await db.get(PENDING, [me.id, me.device || null]) || await db.get(DONE, [me.id, me.device || null]));
       if (ms && !out.asks.length && !out.answers.length) { await wait(`m:${me.id}`, ms, something); out = await take(); }
       const asks = [], answers = [];
       for (const x of out.asks) asks.push({ id: x.id, conv: x.conv, local: x.local, question: x.question, from: `${x.from_agent || 'agent'}@${await handleOf(x.from_member)}` });
@@ -231,7 +241,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       const t = await myTeam(me.id, b.team);
       if ((await db.get('SELECT everyone FROM teams WHERE id = ?', [t.id]))?.everyone) throw fail(400, 'everyone holds the whole organization: leave the org instead');
       await db.run('UPDATE members SET gone = 1, admin = 0 WHERE team = ? AND user = ? AND gone = 0', [t.id, me.id]);
-      await db.run('DELETE FROM uopen WHERE user = ? AND team = ?', [me.id, t.id]);
+      await pruneDisconnected(db, me.id);
       return { ok: true };
     },
 

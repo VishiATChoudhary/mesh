@@ -2,7 +2,7 @@
 // organization they should not be in live here: a domain only auto-joins people once its owner proved it
 // with a DNS record, only a verified email counts, and someone who left or was removed never auto-rejoins.
 import crypto from 'node:crypto';
-import { bindTrust } from './trust.mjs';
+import { bindTrust, pruneDisconnected } from './trust.mjs';
 
 export { connected } from './trust.mjs';
 
@@ -75,6 +75,7 @@ async function leaveOrg(db, orgId, userId) {
   await db.run('DELETE FROM org_members WHERE org = ? AND user = ?', [orgId, userId]);
   await db.run('INSERT INTO org_left (org, user) VALUES (?, ?) ON CONFLICT(org, user) DO NOTHING', [orgId, userId]);
   await db.run('UPDATE members SET gone = 1 WHERE user = ? AND team IN (SELECT id FROM teams WHERE org = ?)', [userId, orgId]);
+  await pruneDisconnected(db, userId);
 }
 
 // joins every organization that holds a verified domain equal to one of the person's verified email domains
@@ -337,6 +338,7 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       const t = await teamFor(b, user, true);
       if (t.everyone) throw fail(400, 'everyone holds the whole organization: remove them from the org instead');
       if (!(await db.run('UPDATE members SET gone = 1, admin = 0 WHERE team = ? AND user = ? AND gone = 0', [t.id, String(b.user || '')])).changes) throw fail(404, 'that person is not on this team');
+      await pruneDisconnected(db, String(b.user));
       return { ok: true };
     },
 
@@ -344,6 +346,7 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       const t = await teamFor(b, user);
       if (t.everyone) throw fail(400, 'everyone holds the whole organization: leave the org instead');
       if (!(await db.run('UPDATE members SET gone = 1, admin = 0 WHERE team = ? AND user = ? AND gone = 0', [t.id, user.id])).changes) throw fail(404, 'you are not on this team');
+      await pruneDisconnected(db, user.id);
       return { ok: true };
     },
   };

@@ -40,8 +40,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
-import { PEOPLE_SCHEMA, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
+import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -172,7 +172,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     await db.script(ORGS_SCHEMA);
     await db.script(TRUST_SCHEMA);
     await db.script(PEOPLE_SCHEMA);
-    for (const sql of ORGS_ALTERS) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
+    for (const sql of [...ORGS_ALTERS, ...PEOPLE_ALTERS]) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
     if (!secret) {
@@ -577,7 +577,11 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   // session cookie (CSRF-checked: a foreign page can make the browser send the cookie, never the header)
   async function whoAsks(req) {
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (bearer) { const user = await tokenUser(db, bearer); return user ? { user, via: 'token' } : { error: [401, 'not signed in'] }; }
+    if (bearer) {
+      const user = await tokenUser(db, bearer);
+      if (!user) return { error: [401, 'not signed in'] };
+      return { user, via: 'token', device: (await db.get('SELECT id FROM tokens WHERE hash = ?', [hash(bearer)]))?.id || null }; // which machine
+    }
     const raw = readCookie(req);
     if (!raw) return { error: [401, 'not signed in'] };
     if (!sameOrigin(req)) return { error: [403, CROSS_SITE] };
@@ -659,7 +663,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
           if (who.error) return json(res, who.error[0], { error: who.error[0] === 401 ? 'not signed in: run `mesh login`' : who.error[1] });
           if (!PEOPLE_ROUTES.includes(name)) return json(res, 403, { error: 'teams on this hub belong to organizations: use `mesh org` and `mesh team`' });
           peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id });
-          return json(res, 200, await peopleHandlers[name](b, who.user));
+          return json(res, 200, await peopleHandlers[name](b, { ...who.user, device: who.device || null }));
         }
         const m = t && await Q('memberGet').get(t.m);
         if (!m || m.gone) return json(res, 401, { error: 'not a member of a team on this hub (removed, or the hub was reset): join again with an invite' });

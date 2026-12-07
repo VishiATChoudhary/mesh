@@ -115,7 +115,7 @@ test('see, grant, ask, answer; trust shows nothing; removal from one team keeps 
   assert.deepEqual(viaB[0].teams.sort(), ['B', 'everyone']);
   const q2 = ok(await post('ask', { agent: address, question: 'still there?' }, ana.token));
 
-  // Kaan leaves the second as well: they share nothing, so the grant rests; the queued ask fails at delivery
+  // Kaan leaves the second as well: they share nothing, so the grant ends; the queued ask fails at delivery
   ok(await post('org/remove', { org: o2.id, user: kaan.user.id }, ana.token));
   assert.deepEqual(ok(await post('agents', {}, ana.token)).agents, []);
   r = await post('ask', { agent: address, question: 'hello?' }, ana.token);
@@ -123,7 +123,7 @@ test('see, grant, ask, answer; trust shows nothing; removal from one team keeps 
   assert.equal(ok(await post('poll', { wait: 0 }, kaan.token)).asks.length, 0);
   const failed = ok(await post('result', { id: q2.id }, ana.token));
   assert.deepEqual([failed.json.status, failed.error], ['failed', 'access ended before it was answered']);
-  assert.equal(ok(await post('grants', {}, ana.token)).received[0].active, false);
+  assert.deepEqual(ok(await post('grants', {}, ana.token)).received, []); // the grant ended with the connection
   assert.equal((await post('grant', { to: `@${ana.handle}`, agent: 'billing', level: 'ask' }, kaan.token)).status, 404); // not connected
   // Lee is still trusted, so Lee's grant still works
   assert.equal(ok(await post('read', { agent: address }, lee.token)).digest, 'chose Postgres');
@@ -225,4 +225,59 @@ test('teams/list reports org owners and admins as admins of every team in their 
   assert.equal(ok(await post('teams/list', { org: o1.id }, ana.token)).teams.find((x) => x.id === t.id).admin, true);
   const kl = ok(await post('teams/list', { org: o1.id }, kaan.token)).teams;
   assert.deepEqual(kl.map((x) => [x.name, x.admin]).sort(), [['A', false], ['Kaans', true], ['everyone', false]]);
+});
+
+test('a grant ends when the connection ends: reconnecting later does not revive it', async () => {
+  const { ana, kaan, lee, o1, o2, B } = await world('6');
+  ok(await post('publish', { agents: [{ local: 'a1', name: 'notes', summary: 's', digest: 'd' }] }, ana.token));
+  ok(await post('grant', { to: `@${kaan.handle}`, agent: 'notes', level: 'ask' }, ana.token));
+  ok(await post('request', { to: `@${ana.handle}`, about: 'more please' }, kaan.token));
+  assert.equal(ok(await post('agents', {}, kaan.token)).agents[0].level, 'ask');
+  ok(await post('org/remove', { org: o1.id, user: kaan.user.id }, ana.token));
+  assert.equal(ok(await post('grants', {}, ana.token)).given.length, 1); // still connected through Two
+  ok(await post('org/remove', { org: o2.id, user: kaan.user.id }, ana.token));
+  assert.deepEqual(ok(await post('grants', {}, ana.token)).given, []);
+  assert.deepEqual(ok(await post('grants', {}, kaan.token)).received, []);
+  assert.equal(ok(await post('requests', {}, kaan.token)).outgoing[0].status, 'cancelled');
+  // back on team B: Kaan sees the name again, nothing more
+  const inv = ok(await post('org/invite', { org: o2.id, team: B.id }, ana.token)).invite;
+  ok(await post('invite/accept', { id: inv.id }, kaan.token));
+  const back = ok(await post('agents', {}, kaan.token)).agents;
+  assert.deepEqual([back.length, back[0].level, back[0].granted], [1, 'see', undefined]);
+
+  // trust removal ends a grant that rested on trust alone
+  ok(await post('grant', { to: `@${lee.handle}`, agent: 'notes', level: 'read' }, ana.token));
+  assert.equal(ok(await post('agents', {}, lee.token)).agents[0].level, 'read');
+  ok(await post('trust/remove', { user: ana.user.id }, lee.token));
+  ok(await post('trust/request', { to: `@${lee.handle}` }, ana.token)).id;
+  const again = ok(await post('trust/list', {}, lee.token)).incoming[0].id;
+  ok(await post('trust/accept', { id: again }, lee.token));
+  assert.deepEqual(ok(await post('agents', {}, lee.token)).agents, []);
+
+  // leaving a team drops open access set on it
+  ok(await post('open', { set: true, level: 'ask', team: 'B' }, kaan.token));
+  ok(await post('team/leave', { team: B.id }, kaan.token));
+  assert.equal(await db.get('SELECT 1 AS x FROM uopen WHERE user = ?', [kaan.user.id]), undefined);
+});
+
+test('one account on two machines: each daemon gets only its own sessions\' questions and its own answers', async () => {
+  const { ana, kaan } = await world('7');
+  const kaan2 = await newToken(db, kaan.user.id, 'second machine');
+  const ana2 = await newToken(db, ana.user.id, 'second machine');
+  ok(await post('publish', { agents: [{ local: 'on-a', name: 'alpha', summary: 's' }] }, kaan.token));
+  ok(await post('publish', { agents: [{ local: 'on-b', name: 'beta', summary: 's' }] }, kaan2));
+  ok(await post('grant', { to: `@${ana.handle}`, level: 'ask' }, kaan.token));
+  const q = ok(await post('ask', { agent: `alpha@${kaan.handle}`, question: 'a?' }, ana2));
+  assert.deepEqual(ok(await post('poll', { wait: 0 }, kaan2)).asks, []);
+  const onA = ok(await post('poll', { wait: 0 }, kaan.token)).asks;
+  assert.deepEqual(onA.map((x) => [x.id, x.local]), [[q.id, 'on-a']]);
+  ok(await post('answer', { id: q.id, answer: 'yes' }, kaan.token));
+  // the answer goes to the machine that asked
+  assert.deepEqual(ok(await post('poll', { wait: 0 }, ana.token)).answers, []);
+  assert.deepEqual(ok(await post('poll', { wait: 0 }, ana2)).answers.map((x) => x.id), [q.id]);
+  // B publishing does not keep A's session looking online
+  await db.run('UPDATE uagents SET updated = 0 WHERE id = ?', [`${kaan.user.id}:on-a`]);
+  ok(await post('publish', { agents: [] }, kaan2));
+  const seen = Object.fromEntries(ok(await post('agents', {}, ana.token)).agents.map((a) => [a.name, a.online]));
+  assert.deepEqual(seen, { alpha: false, beta: true });
 });
