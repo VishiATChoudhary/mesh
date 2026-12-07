@@ -36,7 +36,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -46,9 +46,12 @@ const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
 
 // GET pages and files. The hub's own address goes into the page and installer, so a self-hosted hub hands out itself.
-function serveStatic(req, res, p) {
+function hubOrigin(req) {
   const proto = String(req.headers['x-forwarded-proto'] || (req.socket?.encrypted ? 'https' : 'http')).split(',')[0];
-  const origin = `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}`;
+  return { proto, origin: `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}` };
+}
+function serveStatic(req, res, p) {
+  const { origin } = hubOrigin(req);
   let file = null, fill = false;
   if (p === '/' || p === '/join' || p === '/index.html') { file = 'site/index.html'; fill = true; }
   else if (p === '/install.sh') { file = 'site/install.sh'; fill = true; }
@@ -509,12 +512,64 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     req.on('error', reject);
   });
 
+  // the cookie is Secure unless this is plain http to this very machine
+  const secureCookie = (req) => {
+    const { proto, origin } = hubOrigin(req);
+    return proto === 'https' || !/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin);
+  };
+  const html = (res, code, text) => { res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }); res.end(text); };
+
+  // /auth/<provider> sends the person to GitHub or Google; /auth/<provider>/callback signs them in; POST /auth/logout ends it
+  async function authRoute(req, res, p) {
+    const parts = p.slice(6).split('/');
+    if (parts.length === 1 && parts[0] === 'logout') {
+      if (req.method !== 'POST') return json(res, 404, { error: 'not found' });
+      const raw = readCookie(req);
+      if (raw) await endSession(db, raw);
+      res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': sessionCookie('', { secure: secureCookie(req) }), 'cache-control': 'no-store' });
+      return res.end('{"ok":true}');
+    }
+    const provider = parts[0];
+    const cfg = Object.hasOwn(providers, provider) ? providers[provider] : null;
+    const callback = parts.length === 2 && parts[1] === 'callback';
+    if (!cfg || req.method !== 'GET' || (parts.length !== 1 && !callback)) return json(res, 404, { error: 'not found' });
+    const { origin } = hubOrigin(req);
+    const url = new URL(req.url, 'http://x');
+    try {
+      if (!callback) {
+        const to = await startAuth(db, provider, cfg, url.searchParams.get('next'), origin);
+        res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+        return res.end();
+      }
+      const { user, next } = await finishAuth(db, provider, cfg, Object.fromEntries(url.searchParams), origin);
+      const raw = await newSession(db, user.id);
+      res.writeHead(302, { location: next, 'set-cookie': sessionCookie(raw, { secure: secureCookie(req) }), 'cache-control': 'no-store' });
+      return res.end();
+    } catch (e) {
+      if (!e.code) console.error('sign-in failed:', e.message);
+      return html(res, e.code >= 400 && e.code < 600 ? e.code : 500, e.code ? e.message : 'sign-in failed');
+    }
+  }
+
+  // who am I: a browser session cookie or an account token from `mesh login`
+  async function meRoute(req, res) {
+    try {
+      const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+      const user = await sessionUser(db, readCookie(req)) || (bearer ? await tokenUser(db, bearer) : null);
+      if (!user) return json(res, 401, { error: 'not signed in' });
+      res.setHeader('cache-control', 'no-store');
+      return json(res, 200, { user: userView(user), orgs: [] });
+    } catch (e) { console.error(e); return json(res, 500, { error: 'internal error' }); }
+  }
+
   const listener = async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'mesh-hub' });
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
     try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
+    if (accounts && p.startsWith('/auth/')) return authRoute(req, res, p);
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
+    if (accounts && req.method === 'POST' && name === 'me') return meRoute(req, res);
     if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });
     try {
       const b = await readBody(req);

@@ -107,3 +107,96 @@ export async function tokenUser(db, raw) {
   await db.run('UPDATE tokens SET used = ? WHERE hash = ?', [Date.now(), h]);
   return (await db.get('SELECT * FROM users WHERE id = ?', [t.user])) || null;
 }
+
+// ---- sign-in with GitHub or Google (authorization code flow; Google also with PKCE)
+const STATE_MS = 10 * 60 * 1000;
+const authError = (code, message) => Object.assign(new Error(message), { code });
+
+// only a path on this hub: a leading single slash, nothing a browser could read as another host
+export const safeNext = (next) => {
+  const n = String(next ?? '');
+  return /^\/(?![/\\])[^\u0000-\u001f\\]*$/.test(n) ? n : '/app';
+};
+
+// Task 4 replaces this: put a new user into the organizations their email domain or invites entitle them to
+export async function autoJoin(db, user) {}
+
+export async function startAuth(db, provider, cfg, next, origin) {
+  const state = rand(24), verifier = rand(32);
+  await db.run('DELETE FROM oauth_states WHERE created < ?', [Date.now() - STATE_MS]);
+  await db.run('INSERT INTO oauth_states (state, provider, verifier, next, created) VALUES (?, ?, ?, ?, ?)',
+    [state, provider, provider === 'google' ? verifier : null, safeNext(next), Date.now()]);
+  const q = new URLSearchParams({ client_id: cfg.id, redirect_uri: `${origin}/auth/${provider}/callback`, state });
+  if (provider === 'github') q.set('scope', 'read:user user:email');
+  else {
+    q.set('response_type', 'code');
+    q.set('scope', 'openid email profile');
+    q.set('code_challenge', crypto.createHash('sha256').update(verifier).digest('base64url'));
+    q.set('code_challenge_method', 'S256');
+  }
+  return `${cfg.authorize}?${q}`;
+}
+
+async function call(url, init) {
+  let r;
+  try { r = await fetch(url, { ...init, signal: AbortSignal.timeout(10_000) }); } catch { throw authError(502, 'the sign-in provider could not be reached'); }
+  const body = await r.json().catch(() => null);
+  if (!r.ok || !body) throw authError(502, 'the sign-in provider refused the request');
+  return body;
+}
+
+// returns { user, next }; throws an error with a 4xx/5xx code and a message that never contains a secret or code
+export async function finishAuth(db, provider, cfg, query, origin) {
+  const state = String(query.state || '');
+  const row = state ? await db.get('SELECT * FROM oauth_states WHERE state = ?', [state]) : null;
+  // a state is spent the moment it is looked at, whatever happens next; deleting decides who used it first
+  const spent = row ? (await db.run('DELETE FROM oauth_states WHERE state = ?', [state])).changes === 1 : false;
+  if (!row || !spent || row.provider !== provider || row.created < Date.now() - STATE_MS) throw authError(400, 'this sign-in link is invalid or has expired: start again');
+  if (query.error || !query.code) throw authError(400, 'sign-in was cancelled');
+  const redirect_uri = `${origin}/auth/${provider}/callback`;
+  const code = String(query.code);
+  let profile;
+  if (provider === 'github') {
+    const t = await call(cfg.token, {
+      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.id, client_secret: cfg.secret, code, redirect_uri }),
+    });
+    if (!t.access_token) throw authError(400, 'GitHub did not accept the sign-in');
+    const h = { authorization: `Bearer ${t.access_token}`, accept: 'application/json', 'user-agent': 'mesh-hub' };
+    const u = await call(`${cfg.api}/user`, { headers: h });
+    const emails = await call(`${cfg.api}/user/emails`, { headers: h });
+    // only the primary email counts, and only as proof of identity when GitHub has verified it
+    const primary = Array.isArray(emails) ? emails.find((e) => e.primary) : null;
+    if (u.id === undefined || u.id === null) throw authError(502, 'GitHub sent no account id');
+    profile = { provider, pid: u.id, email: primary?.email || null, verified: Boolean(primary?.verified), name: u.name, login: u.login, avatar: u.avatar_url };
+  } else {
+    const t = await call(cfg.token, {
+      method: 'POST', headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ client_id: cfg.id, client_secret: cfg.secret, code, redirect_uri, grant_type: 'authorization_code', code_verifier: row.verifier || '' }),
+    });
+    if (!t.access_token) throw authError(400, 'Google did not accept the sign-in');
+    const u = await call(cfg.userinfo, { headers: { authorization: `Bearer ${t.access_token}`, accept: 'application/json' } });
+    if (!u.sub) throw authError(502, 'Google sent no account id');
+    profile = { provider, pid: u.sub, email: u.email || null, verified: u.email_verified === true || u.email_verified === 'true', name: u.name, avatar: u.picture };
+  }
+  const user = await upsertUser(db, profile);
+  await autoJoin(db, user);
+  return { user, next: safeNext(row.next) };
+}
+
+export const SESSION_COOKIE = 'mesh_session';
+
+export function readCookie(req, name = SESSION_COOKIE) {
+  for (const part of String(req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+// Secure everywhere except plain http on this machine, where browsers would otherwise drop the cookie
+export function sessionCookie(raw, { secure }) {
+  return `${SESSION_COOKIE}=${raw}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Lax; Path=/; Max-Age=${raw ? SESSION_MS / 1000 : 0}`;
+}
+
+export const userView = (u) => ({ id: u.id, name: u.name, handle: u.handle, email: u.email, avatar: u.avatar });

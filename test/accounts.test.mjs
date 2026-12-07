@@ -3,7 +3,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import { createHub, CLIENT_FILES } from '../hub.mjs';
+import { startFake } from './fake-oauth.mjs';
 import { providersFromEnv, upsertUser, newSession, sessionUser, endSession, newToken, tokenUser, hash } from '../accounts.mjs';
 
 const fake = { id: 'x', secret: 'y', authorize: 'http://x/a', token: 'http://x/t', api: 'http://x/api', userinfo: 'http://x/u' };
@@ -95,4 +97,177 @@ test('providersFromEnv: an id turns accounts on, an id without its secret throws
   assert.throws(() => providersFromEnv({ GITHUB_CLIENT_ID: 'secretvalue' }), (e) => /GITHUB_CLIENT_SECRET/.test(e.message) && !/secretvalue/.test(e.message));
   assert.throws(() => providersFromEnv({ GOOGLE_CLIENT_ID: 'i' }), /GOOGLE_CLIENT_SECRET/);
   assert.deepEqual(providersFromEnv({ GITHUB_CLIENT_SECRET: 's' }), {}); // a secret alone does nothing
+});
+
+// ---- sign-in flows against a idp GitHub and Google
+const GH = { id: 1001, login: 'kaan', name: 'Kaan', avatar: 'http://a/k.png', emails: [{ email: 'kaan@signin.test', primary: true, verified: true }, { email: 'other@x.test', primary: false, verified: true }] };
+const GOOG = { sub: 'g-777', email: 'kaan@signin.test', email_verified: true, name: 'Kaan G', picture: 'http://a/g.png' };
+const cookieOf = (r) => (r.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')) || '').split(';')[0].slice('mesh_session='.length);
+const me = (cookie) => fetch(`${authUrl}/v1/me`, { method: 'POST', headers: { cookie: `mesh_session=${cookie}` } });
+let idp, authHub, authUrl;
+
+before(async () => {
+  idp = await startFake({ users: { github: GH, google: GOOG } });
+  authHub = createHub({ db: ':memory:', secret: 'test', providers: idp.providers });
+  authUrl = await serve(authHub);
+  await authHub.ready();
+});
+after(async () => { await stop(authHub); await idp.close(); });
+
+// start sign-in, return the provider redirect plus the state we must hand back
+async function begin(provider, next) {
+  const r = await fetch(`${authUrl}/auth/${provider}${next ? `?next=${encodeURIComponent(next)}` : ''}`, { redirect: 'manual' });
+  assert.equal(r.status, 302);
+  const loc = new URL(r.headers.get('location'));
+  return { loc, state: loc.searchParams.get('state') };
+}
+const callback = (provider, code, state) => fetch(`${authUrl}/auth/${provider}/callback?code=${code}&state=${state}`, { redirect: 'manual' });
+
+test('GitHub round trip ends in a session cookie and /v1/me', async () => {
+  const { loc, state } = await begin('github', '/app/teams');
+  assert.equal(loc.origin + loc.pathname, `${idp.url}/github/authorize`);
+  assert.equal(loc.searchParams.get('client_id'), 'gh-id');
+  assert.equal(loc.searchParams.get('redirect_uri'), `${authUrl}/auth/github/callback`);
+  assert.ok(state && state.length >= 20);
+  const r = await callback('github', 'code-github', state);
+  assert.equal(r.status, 302);
+  assert.equal(r.headers.get('location'), '/app/teams');
+  const set = r.headers.getSetCookie().find((c) => c.startsWith('mesh_session='));
+  assert.match(set, /HttpOnly/);
+  assert.match(set, /SameSite=Lax/);
+  assert.match(set, /Path=\//);
+  assert.match(set, /Max-Age=2592000/);
+  assert.doesNotMatch(set, /Secure/); // plain http on localhost
+  const who = await (await me(cookieOf(r))).json();
+  assert.equal(who.user.handle, 'kaan');
+  assert.equal(who.user.email, 'kaan@signin.test');
+  assert.equal(who.user.avatar, 'http://a/k.png');
+  assert.deepEqual(who.orgs, []);
+});
+
+test('the cookie is Secure behind an https proxy', async () => {
+  const r0 = await fetch(`${authUrl}/auth/github`, { redirect: 'manual', headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mesh.example' } });
+  const loc = new URL(r0.headers.get('location'));
+  assert.equal(loc.searchParams.get('redirect_uri'), 'https://mesh.example/auth/github/callback');
+  const r = await fetch(`${authUrl}/auth/github/callback?code=code-github&state=${loc.searchParams.get('state')}`, { redirect: 'manual', headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mesh.example' } });
+  assert.match(r.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')), /; Secure/);
+});
+
+test('Google round trip uses PKCE and links to the same user by verified email', async () => {
+  const gh = await callback('github', 'code-github', (await begin('github')).state);
+  const ghId = (await (await me(cookieOf(gh))).json()).user.id;
+  const { loc, state } = await begin('google');
+  assert.equal(loc.searchParams.get('code_challenge_method'), 'S256');
+  assert.ok(loc.searchParams.get('code_challenge'));
+  assert.equal(loc.searchParams.get('response_type'), 'code');
+  const r = await callback('google', 'code-google', state);
+  assert.equal(r.status, 302);
+  assert.equal((await (await me(cookieOf(r))).json()).user.id, ghId);
+  const tok = idp.calls.filter((c) => c.provider === 'google').at(-1);
+  assert.ok(tok.code_verifier);
+  const want = crypto.createHash('sha256').update(tok.code_verifier).digest('base64url');
+  assert.equal(loc.searchParams.get('code_challenge'), want);
+});
+
+test('a callback with an unknown state is refused with no cookie', async () => {
+  const r = await callback('github', 'code-github', 'never-issued');
+  assert.equal(r.status, 400);
+  assert.equal(r.headers.getSetCookie().length, 0);
+  assert.equal((await callback('github', 'code-github', '')).status, 400);
+  assert.equal((await fetch(`${authUrl}/auth/github/callback`, { redirect: 'manual' })).status, 400);
+});
+
+test('a state works once, only for its provider, and not after ten minutes', async () => {
+  const { state } = await begin('github');
+  assert.equal((await callback('github', 'code-github', state)).status, 302);
+  const again = await callback('github', 'code-github', state);
+  assert.equal(again.status, 400);
+  assert.equal(again.headers.getSetCookie().length, 0);
+  const other = (await begin('github')).state;
+  assert.equal((await callback('google', 'code-google', other)).status, 400); // wrong provider
+  const old = (await begin('github')).state;
+  await authHub.db.run('UPDATE oauth_states SET created = ? WHERE state = ?', [Date.now() - 11 * 60_000, old]);
+  const late = await callback('github', 'code-github', old);
+  assert.equal(late.status, 400);
+  assert.equal(late.headers.getSetCookie().length, 0);
+});
+
+test('a bad code, or the user denying access, gives no cookie', async () => {
+  const bad = await callback('github', 'wrong', (await begin('github')).state);
+  assert.ok(bad.status >= 400);
+  assert.equal(bad.headers.getSetCookie().length, 0);
+  const denied = await fetch(`${authUrl}/auth/github/callback?error=access_denied&state=${(await begin('github')).state}`, { redirect: 'manual' });
+  assert.equal(denied.status, 400);
+  assert.equal(denied.headers.getSetCookie().length, 0);
+});
+
+test('a GitHub user with only an unverified email becomes a separate user', async () => {
+  idp.setUser({ github: { id: 2002, login: 'kaan', name: 'Imposter', emails: [{ email: 'kaan@signin.test', primary: true, verified: false }] } });
+  try {
+    const r = await callback('github', 'code-github', (await begin('github')).state);
+    const who = (await (await me(cookieOf(r))).json()).user;
+    const real = await authHub.db.get("SELECT user FROM identities WHERE provider = 'github' AND pid = '1001'");
+    assert.notEqual(who.id, real.user);
+    assert.equal(who.handle, 'kaan2');
+  } finally { idp.setUser({ github: GH }); }
+});
+
+test('a Google user whose email is not verified is not linked', async () => {
+  idp.setUser({ google: { sub: 'g-evil', email: 'kaan@signin.test', email_verified: false, name: 'Evil' } });
+  try {
+    const gh = await callback('github', 'code-github', (await begin('github')).state);
+    const ghId = (await (await me(cookieOf(gh))).json()).user.id;
+    const r = await callback('google', 'code-google', (await begin('google')).state);
+    assert.notEqual((await (await me(cookieOf(r))).json()).user.id, ghId);
+  } finally { idp.setUser({ google: GOOG }); }
+});
+
+test('next must be a same-origin path, otherwise /app', async () => {
+  for (const next of ['https://evil.example', '//evil.example', '/\\evil.example', 'javascript:alert(1)', 'app']) {
+    const { state } = await begin('github', next);
+    assert.equal((await callback('github', 'code-github', state)).headers.get('location'), '/app', next);
+  }
+  assert.equal((await callback('github', 'code-github', (await begin('github')).state)).headers.get('location'), '/app');
+});
+
+test('unknown or unconfigured providers are 404', async () => {
+  assert.equal((await fetch(`${authUrl}/auth/gitlab`, { redirect: 'manual' })).status, 404);
+  assert.equal((await fetch(`${authUrl}/auth/gitlab/callback?code=a&state=b`, { redirect: 'manual' })).status, 404);
+  assert.equal((await fetch(`${authUrl}/auth/__proto__`, { redirect: 'manual' })).status, 404);
+  const only = createHub({ db: ':memory:', secret: 't', providers: { github: idp.providers.github } });
+  const u = await serve(only);
+  try { assert.equal((await fetch(`${u}/auth/google`, { redirect: 'manual' })).status, 404); } finally { await stop(only); }
+});
+
+test('POST /auth/logout ends the session and clears the cookie; /v1/me is then 401', async () => {
+  const r = await callback('github', 'code-github', (await begin('github')).state);
+  const sid = cookieOf(r);
+  assert.equal((await me(sid)).status, 200);
+  const out = await fetch(`${authUrl}/auth/logout`, { method: 'POST', headers: { cookie: `mesh_session=${sid}` } });
+  assert.equal(out.status, 200);
+  assert.match(out.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')), /Max-Age=0/);
+  assert.equal((await me(sid)).status, 401);
+  assert.equal((await fetch(`${authUrl}/auth/logout`, { method: 'POST' })).status, 200); // no session: still fine
+  assert.equal((await fetch(`${authUrl}/auth/logout`)).status, 404); // not a GET
+});
+
+test('/v1/me takes a bearer account token, and refuses anonymous, forged and member credentials', async () => {
+  const u = await upsertUser(authHub.db, { provider: 'github', pid: 5005, verified: true, login: 'tokme', email: 'tok@signin.test' });
+  const raw = await newToken(authHub.db, u.id, 'cli');
+  const ok = await fetch(`${authUrl}/v1/me`, { method: 'POST', headers: { authorization: `Bearer ${raw}` } });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).user.handle, 'tokme');
+  assert.equal((await fetch(`${authUrl}/v1/me`, { method: 'POST' })).status, 401);
+  assert.equal((await me('forged')).status, 401);
+  assert.equal((await fetch(`${authUrl}/v1/me`, { method: 'POST', headers: { authorization: 'Bearer mt_forged' } })).status, 401);
+  assert.equal((await fetch(`${authUrl}/v1/me`)).status, 404);
+});
+
+test('/auth routes do not exist on a hub without providers', async () => {
+  const h = createHub({ db: ':memory:', secret: 't' });
+  const u = await serve(h);
+  try {
+    assert.equal((await fetch(`${u}/auth/github`, { redirect: 'manual' })).status, 404);
+    assert.equal((await fetch(`${u}/v1/me`, { method: 'POST' })).status, 404);
+  } finally { await stop(h); }
 });
