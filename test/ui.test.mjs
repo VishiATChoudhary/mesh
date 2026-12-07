@@ -1,5 +1,6 @@
 // The console is one page with its script inline: make sure that script parses, and the page and state load.
 // The hub's web pages (sign in, device, dashboard, invites) too: they redirect when signed out and their scripts parse.
+// Sign in and device are built from web/ (React) into site/: no inline script, their /assets files exist and are served.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,6 +16,19 @@ const { serve } = await import('../ui.mjs');
 const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'site');
 
 const scripts = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+// a built page: every script is a file under /assets or a JSON data block, and every /assets file it names exists
+const built = (html) => {
+  const tags = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  for (const [, attrs, body] of tags) {
+    if (/type="application\/json"/.test(attrs)) continue;
+    assert.match(attrs, /\bsrc="\/assets\/[^"]+\.js"/, `script is a file: ${attrs}`);
+    assert.equal(body.trim(), '', 'no inline code');
+  }
+  const assets = [...html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
+  assert.ok(assets.some((a) => a.endsWith('.js')), 'loads its script');
+  for (const a of assets) assert.ok(fs.existsSync(path.join(SITE, a)), `${a} exists`);
+  return assets;
+};
 
 test('the console page loads and its script parses', async () => {
   const server = await serve(0);
@@ -53,9 +67,22 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
     const login = await get('/login?next=%2Fapp');
     assert.equal(login.status, 200);
     const page = await login.text();
-    assert.match(page, /const PROVIDERS = \["github"\];/, 'the configured provider is offered');
+    assert.match(page, /<script type="application\/json" id="mesh-providers">\["github"\]<\/script>/, 'the configured provider is offered');
     assert.doesNotMatch(page, /"google"/, 'a provider the hub lacks is not');
-    for (const js of scripts(page)) assert.doesNotThrow(() => new Function(js), 'login script parses');
+    assert.doesNotMatch(page, /__PROVIDERS__/, 'the placeholder is filled');
+    assert.match(login.headers.get('cache-control'), /no-store/);
+    const lcsp = login.headers.get('content-security-policy');
+    assert.match(lcsp, /script-src 'self'/);
+    assert.doesNotMatch(lcsp, /script-src[^;]*unsafe-inline/, 'no inline scripts on the built pages');
+    assert.match(lcsp, /frame-ancestors 'none'/);
+    for (const a of built(page)) {
+      const r = await get(a);
+      assert.equal(r.status, 200, a);
+      assert.match(r.headers.get('content-type'), a.endsWith('.js') ? /text\/javascript/ : /text\/css/, a);
+      assert.match(r.headers.get('cache-control'), /immutable/, a);
+      await r.arrayBuffer();
+    }
+    for (const bad of ['/assets/nope.js', '/assets/../hub.mjs', '/assets/%2e%2e/hub.mjs']) assert.equal((await get(bad)).status, 404, bad);
 
     const u = await upsertUser(hub.db, { provider: 'github', pid: 'web-1', verified: true, login: 'webby', email: 'webby@web.test' });
     const cookie = `mesh_session=${await newSession(hub.db, u.id)}`;
@@ -64,6 +91,7 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
       assert.equal(r.status, 200, p);
       assert.match(r.headers.get('content-type'), /text\/html/);
       const html = await r.text();
+      if (p.startsWith('/device')) { built(html); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); continue; }
       const js = scripts(html);
       assert.ok(js.length, `${p} has a script`);
       for (const s of js) assert.doesNotThrow(() => new Function(s), `${p} script parses`);
@@ -84,7 +112,8 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
 });
 
 test('web pages: no em dash anywhere in the pages', () => {
-  for (const f of ['login.html', 'device.html', 'app.html', 'app.css']) assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), f);
+  const files = ['login.html', 'device.html', 'app.html', 'app.css', ...fs.readdirSync(path.join(SITE, 'assets')).map((f) => `assets/${f}`)];
+  for (const f of files) assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), f);
 });
 
 test('web pages: a hub without sign-in providers does not serve them', async () => {
@@ -156,7 +185,7 @@ test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em 
   assert.match(fs.readFileSync(path.join(SITE, 'install.sh'), 'utf8'), /mesh login|\$BIN login/);
   for (const f of fs.readdirSync(SITE)) {
     if (!/\.(html|css|sh|svg)$/.test(f)) continue;
-    assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('—'), `${f} has an em dash`);
+    assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), `${f} has an em dash`);
   }
 });
 

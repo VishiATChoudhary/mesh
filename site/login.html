@@ -2,57 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sign in to Mesh</title>
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/app.css">
-<style>
-.prov { position: relative; }
-.prov svg { width: 18px; height: 18px; flex: none; }
-</style>
+<link rel="preload" href="/fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" crossorigin src="/assets/login-BLulzj-Q.js"></script>
+  <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-Dl_DZoUm.js">
+  <link rel="modulepreload" crossorigin href="/assets/vendor-D2sM1Baf.js">
+  <link rel="modulepreload" crossorigin href="/assets/ui-D4EoqGIm.js">
+  <link rel="stylesheet" crossorigin href="/assets/ui-LVXxONKg.css">
+  <link rel="stylesheet" crossorigin href="/assets/login-2njIgrDp.css">
 </head>
 <body>
-<div class="wrap">
-  <nav class="top" aria-label="Main">
-    <a class="brand" href="/"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.2 7.1l3.6 8.7M16.8 7.1l-3.6 8.7M7.4 6h9.2"/></g></svg>Mesh</a>
-  </nav>
-  <main class="solo">
-    <div class="card">
-      <h1 id="title">Sign in to Mesh</h1>
-      <p class="lede" id="lede">Use the account your team knows you by. New here? Signing in creates your account.</p>
-      <div class="stack" id="providers"></div>
-      <p class="msg" id="none" hidden>This hub has no sign-in set up yet. Its owner adds GitHub or Google keys to turn accounts on.</p>
-      <p class="fine">Mesh only reads your name, picture and verified email. It never sees your code or your sessions until you share one.</p>
-    </div>
-  </main>
-</div>
-<script>
-(() => {
-  const PROVIDERS = __PROVIDERS__;
-  const ICONS = {
-    github: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 1.5a10.5 10.5 0 0 0-3.3 20.47c.52.1.72-.23.72-.5v-1.85c-2.93.64-3.55-1.24-3.55-1.24-.48-1.22-1.17-1.54-1.17-1.54-.96-.66.07-.64.07-.64 1.06.07 1.62 1.09 1.62 1.09.94 1.6 2.46 1.14 3.06.87.1-.68.37-1.14.66-1.4-2.34-.27-4.8-1.17-4.8-5.2 0-1.15.41-2.09 1.08-2.83-.1-.27-.47-1.34.1-2.79 0 0 .89-.28 2.9 1.08a10 10 0 0 1 5.28 0c2-1.36 2.89-1.08 2.89-1.08.58 1.45.21 2.52.1 2.79.68.74 1.08 1.68 1.08 2.83 0 4.04-2.46 4.93-4.8 5.19.38.33.71.97.71 1.96v2.9c0 .28.19.61.73.5A10.5 10.5 0 0 0 12 1.5z"/></svg>',
-    google: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.5 12.25c0-.8-.07-1.56-.2-2.3H12v4.35h5.9a5.05 5.05 0 0 1-2.2 3.3v2.75h3.55c2.08-1.92 3.25-4.74 3.25-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.55-2.75c-.98.66-2.24 1.06-3.73 1.06-2.87 0-5.3-1.94-6.16-4.54H2.17v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.17a11 11 0 0 0 0 9.88l3.67-2.84z"/><path fill="#EA4335" d="M12 5.36c1.62 0 3.07.56 4.21 1.65l3.15-3.15A10.97 10.97 0 0 0 12 1 11 11 0 0 0 2.17 7.06l3.67 2.84C6.7 7.3 9.13 5.36 12 5.36z"/></svg>',
-  };
-  const NAMES = { github: 'GitHub', google: 'Google' };
-  const next = new URLSearchParams(location.search).get('next') || '/app';
-  if (next.startsWith('/invite/') || /[?&]invite=/.test(next)) {
-    document.getElementById('title').textContent = 'Sign in to accept your invitation';
-    document.getElementById('lede').textContent = 'You were invited to an organization on Mesh. Sign in, or create your account, and you join it in the next step.';
-  } else if (next.startsWith('/device')) {
-    document.getElementById('title').textContent = 'Sign in to connect your terminal';
-    document.getElementById('lede').textContent = 'Your terminal is waiting for you. Sign in here, then confirm the code it shows.';
-  }
-  const box = document.getElementById('providers');
-  for (const p of PROVIDERS) {
-    const a = document.createElement('a');
-    a.className = p === PROVIDERS[0] ? 'pill big wide prov' : 'btn big wide prov';
-    a.href = '/auth/' + p + '?next=' + encodeURIComponent(next);
-    a.innerHTML = ICONS[p] + '<span>Continue with ' + NAMES[p] + '</span>';
-    box.appendChild(a);
-  }
-  document.getElementById('none').hidden = PROVIDERS.length > 0;
-})();
-</script>
+<!-- the sign-in providers this hub has keys for: the hub writes them in when it serves the page -->
+<script type="application/json" id="mesh-providers">__PROVIDERS__</script>
+<div id="root"></div>
 </body>
 </html>

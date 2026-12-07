@@ -1,0 +1,49 @@
+# web: the hub's pages, in React
+
+React 19, TypeScript and Vite, with framer-motion and lucide-react. The build writes straight into `../site/`, and the
+built files are committed, so `node hub.mjs`, self-hosting and Vercel need nothing from here at run time.
+
+Pages built from here: `login` (sign in) and `device` (connect a terminal). `app` and `index` are still the plain HTML
+in `site/` and move over later: add `<name>.html` here, an entry in `src/pages/`, and the name to `PAGES` in
+`vite.config.ts`.
+
+## Work on it
+
+```bash
+cd web
+npm install
+npm run dev        # http://localhost:5173/login.html and /device.html
+```
+
+The dev server sends `/v1`, `/auth`, `/fonts` and `/app` to a hub, by default the dev hub on http://localhost:8790
+(`MESH_HUB=http://... npm run dev` for another). Pages served by the dev server are on another origin than the hub,
+so for the signed-in flows (device) it is simpler to build and use the hub itself: it reads `site/` from disk, so a
+rebuild shows on the next reload.
+
+## Build
+
+```bash
+npm run build      # type-checks, then writes ../site/login.html, ../site/device.html and ../site/assets/*
+```
+
+The build only clears `site/assets/` (every file there is a hashed file it wrote) and overwrites its own pages; the rest
+of `site/` is left alone. Commit `site/` together with the source change.
+
+Rules the pages keep, which the hub and `test/ui.test.mjs` rely on:
+
+- No inline scripts: the hub serves these pages with `script-src 'self'`. Data the hub writes into a page goes in a
+  `<script type="application/json">` block (sign in reads `#mesh-providers`, which the hub fills from `__PROVIDERS__`).
+- Fonts come from the hub's `/fonts/` (Geist variable, Fragment Mono), nothing from the network.
+- No em dash anywhere, in code or copy.
+- Never `dangerouslySetInnerHTML` with data.
+
+## Layout
+
+- `src/ui/`: the design system. `theme.css` (Bencho's tokens plus Mesh's type, accent, levels and surfaces, light and
+  dark), `ui.css`, and `Button`, `Card`, `Orb` (avatar), `Badge` (see / read / ask), `MeshMark`, `Shell` (page frame
+  with the toast stack), `MeshField` (the living mesh backdrop).
+- `src/blocks/`: blocks from Bencho's free set (MIT, `LICENSE-bencho`, notes in `THIRD_PARTY.md`), adapted:
+  One-time code, Slide to confirm, Toast stack, plus `tokens.css` and `sounds/`.
+- `src/lib/`: `api.ts` (POST to `/v1`, 401 goes to sign in), `sound.ts` (sounds, off unless
+  `localStorage["mesh:sounds"] = "on"`), `boot.tsx`.
+- `src/pages/`: one entry per page.

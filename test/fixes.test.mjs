@@ -129,8 +129,10 @@ test('5: device/check shows the label and age to the signed-in browser only', as
   assert.equal((await call('device/check', { user_code: 'BBBB-BBBB' }, { cookie: p.cookie })).status, 404);
   ok(await call('device/approve', { user_code: d.user_code }, { cookie: p.cookie }));
   assert.equal((await call('device/check', { user_code: d.user_code }, { cookie: p.cookie })).status, 404); // already used
+  // the page (built from web/) asks device/check before it offers to connect
   const page = fs.readFileSync(new URL('site/device.html', ROOT), 'utf8');
-  assert.match(page, /device\/check/);
+  const entry = /<script type="module"[^>]*src="\/(assets\/[^"]+\.js)"/.exec(page)[1];
+  assert.match(fs.readFileSync(new URL(`site/${entry}`, ROOT), 'utf8'), /device\/check/);
 });
 
 test('6: guessing codes is limited per person across addresses; device and sign-in allow more per address', async () => {

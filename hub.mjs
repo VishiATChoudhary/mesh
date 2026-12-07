@@ -53,8 +53,8 @@ import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
 export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'package.json', 'skill/SKILL.md'];
-const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
-const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
+const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
+const FONTS = ['geist.woff2', 'geist-var.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
 
 // GET pages and files. The hub's own address goes into the page and installer, so a self-hosted hub hands out itself.
@@ -73,6 +73,14 @@ function serveStatic(req, res, p) {
   else if (p === '/img/you.jpg') file = 'site/img/you.jpg';
   else if (p === '/og.png' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
   else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
+  else if (/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/.test(p)) { // the built pages' files (web/): hashed names, so cached for good
+    let asset;
+    try { asset = fs.readFileSync(path.join(HERE, 'site', p)); } catch { return false; }
+    const ext = path.extname(p);
+    res.writeHead(200, { 'content-type': /\.(woff2|png)$/.test(ext) ? TYPES[ext] : `${TYPES[ext]}; charset=utf-8`, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+    res.end(req.method === 'HEAD' ? undefined : asset);
+    return true;
+  }
   if (!file) return false;
   let body;
   try { body = fs.readFileSync(path.join(HERE, file)); } catch { return false; }
@@ -674,6 +682,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   // the signed-in web pages of an accounts hub: sign in, approve a CLI, the dashboard and invitations. Signed out,
   // every page but /login sends you to /login with where you were going; signed in, /login moves you on.
   const PAGES = { '/login': 'login.html', '/device': 'device.html', '/app': 'app.html' };
+  const INLINE_PAGES = new Set(['app.html']); // not moved to React yet: its script is inline
   async function pageRoute(req, res, p) {
     const u = new URL(req.url, 'http://x');
     const file = PAGES[p] || (/^\/invite\/[^/]+$/.test(p) ? 'app.html' : null);
@@ -684,8 +693,10 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file !== 'login.html' && !user) return go(`/login?next=${encodeURIComponent(p + u.search)}`);
     let body = fs.readFileSync(path.join(HERE, 'site', file), 'utf8');
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
+    // the React pages (web/, built into site/) load their scripts from /assets and have none inline; app.html still does
+    const scripts = INLINE_PAGES.has(file) ? "'unsafe-inline'" : "'self'";
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-      'content-security-policy': "default-src 'self'; script-src 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'" });
+      'content-security-policy': `default-src 'self'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'` });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }
