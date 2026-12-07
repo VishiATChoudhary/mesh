@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connect your terminal to Mesh</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div class="wrap">
+  <nav class="top" aria-label="Main">
+    <a class="brand" href="/app"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="6" r="2.4"/><circle cx="19" cy="6" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M7.2 7.1l3.6 8.7M16.8 7.1l-3.6 8.7M7.4 6h9.2"/></g></svg>Mesh</a>
+    <span class="me" id="me"></span>
+  </nav>
+  <main class="solo">
+    <div class="card" id="ask">
+      <h1>Connect your terminal</h1>
+      <p class="lede">Enter the code <code>mesh login</code> shows. Only confirm a code you started yourself, on your own machine.</p>
+      <form class="stack" id="form" autocomplete="off">
+        <input class="code-in" id="code" name="code" placeholder="XXXX-XXXX" maxlength="9" spellcheck="false" aria-label="Code from your terminal" required>
+        <button class="pill big wide" type="submit" id="go">Connect</button>
+      </form>
+      <p class="msg err" id="err" role="alert" hidden></p>
+      <p class="fine">Your terminal gets its own sign-in, which you can revoke any time under <a href="/app#devices">Devices</a>.</p>
+    </div>
+    <div class="card" id="done" hidden>
+      <h1>Your terminal is connected.</h1>
+      <p class="lede" id="done-text">You can close this tab and go back to your terminal.</p>
+      <div class="stack"><a class="btn big wide" href="/app">Open your dashboard</a></div>
+    </div>
+  </main>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const post = async (route, body) => {
+    const r = await fetch('/v1/' + route, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+    const o = await r.json().catch(() => ({}));
+    if (r.status === 401) { location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search); throw new Error('not signed in'); }
+    if (!r.ok) throw new Error(o.error || 'Something went wrong. Try again.');
+    return o;
+  };
+  // XXXX-XXXX as you type: letters only, the dash added for you
+  const shape = (v) => { const l = String(v).toUpperCase().replace(/[^A-Z]/g, '').slice(0, 8); return l.length > 4 ? l.slice(0, 4) + '-' + l.slice(4) : l; };
+  const code = $('code');
+  code.addEventListener('input', () => { code.value = shape(code.value); $('err').hidden = true; });
+  const given = new URLSearchParams(location.search).get('code');
+  if (given) code.value = shape(given);
+  code.focus();
+  post('me').then((o) => { $('me').innerHTML = ''; const s = document.createElement('span'); s.textContent = 'Signed in as @' + o.user.handle; $('me').appendChild(s); }).catch(() => {});
+  $('form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (code.value.replace(/-/g, '').length !== 8) { $('err').textContent = 'The code has eight letters, like BCDF-GHJK.'; $('err').hidden = false; return; }
+    $('go').disabled = true;
+    try {
+      const o = await post('device/approve', { user_code: code.value });
+      $('done-text').textContent = (o.label && o.label !== 'a terminal' ? 'The terminal on ' + o.label + ' is' : 'Your terminal is') + ' signed in. You can close this tab and go back to it.';
+      $('ask').hidden = true; $('done').hidden = false;
+    } catch (err) {
+      $('err').textContent = err.message; $('err').hidden = false;
+    } finally { $('go').disabled = false; }
+  });
+})();
+</script>
+</body>
+</html>

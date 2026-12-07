@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -64,13 +64,14 @@ function serveStatic(req, res, p) {
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
   else if (p === '/img/you.jpg') file = 'site/img/you.jpg';
-  else if (p === '/og.png' || p === '/favicon.svg') file = `site${p}`;
+  else if (p === '/og.png' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
   else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
   if (!file) return false;
   let body;
   try { body = fs.readFileSync(path.join(HERE, file)); } catch { return false; }
   if (fill) body = body.toString('utf8').replaceAll('__HUB__', origin);
   const font = /\.(woff2|svg|jpg|png)$/.test(file);
+  if (file.endsWith('.css')) { res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : body); return true; }
   res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60' });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
@@ -640,12 +641,33 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     }
   }
 
+  // the signed-in web pages of an accounts hub: sign in, approve a CLI, the dashboard and invitations. Signed out,
+  // every page but /login sends you to /login with where you were going; signed in, /login moves you on.
+  const PAGES = { '/login': 'login.html', '/device': 'device.html', '/app': 'app.html' };
+  async function pageRoute(req, res, p) {
+    const u = new URL(req.url, 'http://x');
+    const file = PAGES[p] || (/^\/invite\/[^/]+$/.test(p) ? 'app.html' : null);
+    if (!file) return false;
+    const user = await sessionUser(db, readCookie(req));
+    const go = (location) => { res.writeHead(302, { location, 'cache-control': 'no-store' }); res.end(); return true; };
+    if (file === 'login.html' && user) return go(safeNext(u.searchParams.get('next')));
+    if (file !== 'login.html' && !user) return go(`/login?next=${encodeURIComponent(p + u.search)}`);
+    let body = fs.readFileSync(path.join(HERE, 'site', file), 'utf8');
+    if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin' });
+    res.end(req.method === 'HEAD' ? undefined : body);
+    return true;
+  }
+
   const listener = async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'mesh-hub' });
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
     try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     if (accounts && p.startsWith('/auth/')) return authRoute(req, res, p);
+    if (accounts && (req.method === 'GET' || req.method === 'HEAD')) {
+      try { if (await pageRoute(req, res, p)) return; } catch (e) { console.error(e); return json(res, 500, { error: 'internal error' }); }
+    }
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
     if (accounts && req.method === 'POST' && USER_ROUTES.has(name)) return userRoute(req, res, name);
     if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });
@@ -688,6 +710,12 @@ export function libsqlEnv(env = process.env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8790);
-  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers: providersFromEnv() });
+  let providers = providersFromEnv();
+  // local development: sign in through the fake provider (node test/fake-oauth.mjs --serve); real keys always win
+  if (!providers.github && !providers.google && process.env.MESH_DEV_PROVIDERS) {
+    providers = (await import('./test/fake-oauth.mjs')).providersFor(process.env.MESH_DEV_PROVIDERS.replace(/\/+$/, ''));
+    console.log(`dev sign-in through the fake provider at ${process.env.MESH_DEV_PROVIDERS}`);
+  }
+  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers });
   server.listen(port, '0.0.0.0', () => console.log(`mesh hub on :${port}`));
 }

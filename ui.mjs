@@ -11,21 +11,31 @@ async function state() {
   const { daemonPid } = await import('./cli.mjs');
   const { activity } = await import('./daemon.mjs');
   const c = config();
-  const on = !!c?.token;
-  const [grants, people, reach, requests, open] = await Promise.all([
+  const on = !!c?.token, accounts = on && !!c.user;
+  const [grants, people, reach, requests, open, openTeams] = await Promise.all([
     on ? soft(() => call('grants'), { given: [], received: [] }) : { given: [], received: [] },
     on ? soft(() => call('members'), { members: [] }) : { members: [] },
     on ? soft(() => call('agents'), { agents: [] }) : { agents: [] },
     on ? soft(() => call('requests'), { incoming: [], outgoing: [] }) : { incoming: [], outgoing: [] },
-    on ? soft(() => call('open'), { level: null }) : { level: null },
+    on && !accounts ? soft(() => call('open'), { level: null }) : { level: null },
+    accounts ? openByTeam() : [],
   ]);
   return {
-    me: on ? { handle: c.member?.name, hub: c.hub, team: c.team?.name, admin: !!(people.members || []).find((m) => m.you)?.admin, autoApprove: !!c.autoApprove } : null,
+    me: on ? { handle: c.user?.handle || c.member?.name, hub: c.hub, team: c.team?.name, accounts, admin: !!(people.members || []).find((m) => m.you)?.admin, autoApprove: !!c.autoApprove } : null,
     worker: daemonPid(),
     shares: shares().map((s) => ({ name: s.name, local: s.local, kind: s.kind, project: s.project, summary: s.summary, pending: !!s.pending, budget: s.budget || null, model: s.model || null })),
     grants, people: people.members || [], peopleError: people.error, reach: (reach.agents || []).filter((a) => a.level !== 'owner'), reachError: reach.error,
-    activity: activity(100), requests, open: open.level || null,
+    activity: activity(100), requests, open: open.level || null, openTeams,
   };
+}
+
+// accounts mode: standing access is set per team, never for everyone at once; one call per team gives its level
+async function openByTeam() {
+  try {
+    const [{ teams }, { orgs }] = await Promise.all([call('teams/list'), call('orgs')]);
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+    return await Promise.all(teams.map(async (t) => ({ id: t.id, name: t.name, org: orgName.get(t.org) || '', level: (await call('open', { team: t.id })).level || null })));
+  } catch { return []; }
 }
 
 const ACTIONS = {
@@ -42,7 +52,7 @@ const ACTIONS = {
     return C.accept({ pos: b.agent === '*' ? [b.id] : [b.id, b.agent], f: { all: b.agent === '*', level: b.level } });
   },
   decline: (b, C) => C.decline({ pos: [b.id], f: {} }),
-  open: (b, C) => C.open({ pos: [b.level || 'off'], f: {} }),
+  open: (b, C) => C.open({ pos: [b.level || 'off'], f: b.team ? { team: String(b.team) } : {} }),
   invite: async (b, C) => C.invite({ pos: [], f: {} }),
   remove: (b, C) => C.remove({ pos: [b.name], f: {} }),
   autoApprove: (b) => { update(FILES.config, {}, (c) => { if (b.on) c.autoApprove = true; else delete c.autoApprove; }); return 'Saved.'; },
@@ -141,7 +151,7 @@ function access() {
     + '<div class="card row"><span>Let</span><select id="g-to">' + (mates.length ? mates.map((p) => '<option value="@' + esc(p.handle) + '">@' + esc(p.handle) + '</option>').join('') : '<option value="">nobody else is on the team yet</option>') + '</select>'
     + '<select id="g-level"><option value="read">read</option><option value="ask">ask</option></select><select id="g-agent">' + opts + '</select>'
     + '<select id="g-hours"><option value="">for good</option><option value="4">for 4 hours</option><option value="24">for a day</option><option value="168">for a week</option></select><button class="b p" id="g-go">Grant</button></div>'
-    + '<h2>Standing access</h2><label class="card row"><span class="grow">My whole team can</span><select id="open"><option value="off"' + (S.open ? '' : ' selected') + '>only what I grant</option><option value="read"' + (S.open === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (S.open === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>'
+    + (S.me?.accounts ? '<h2>Standing access</h2>' + (S.openTeams.length ? S.openTeams.map((t) => '<label class="card row"><span class="grow">Everyone on ' + esc(t.org ? t.org + ' / ' + t.name : t.name) + ' can</span><select data-open-team="' + esc(t.id) + '"><option value="off"' + (t.level ? '' : ' selected') + '>only what I grant</option><option value="read"' + (t.level === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (t.level === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>').join('') : '<div class="empty">You are not on a team yet.</div>') : '<h2>Standing access</h2><label class="card row"><span class="grow">My whole team can</span><select id="open"><option value="off"' + (S.open ? '' : ' selected') + '>only what I grant</option><option value="read"' + (S.open === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (S.open === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>')
     + '<h2>Who can reach my agents</h2>' + (given.length ? '<table><tr><th>Person</th><th>Level</th><th>Agent</th><th>Until</th><th></th></tr>' + given.map((g) => '<tr><td>@' + esc(g.to.handle) + '</td><td><span class="pill ' + g.level + '">' + g.level + '</span></td><td>' + esc(g.agentName || g.agent) + '</td><td class="meta">' + (g.expiresAt ? new Date(g.expiresAt).toLocaleString() : '-') + '</td><td><button class="b" data-act="revoke" data-id="' + esc(g.id) + '">Revoke</button></td></tr>').join('') + '</table>' : '<div class="empty">Nobody yet.</div>')
     + '<h2>What my agents can reach</h2>' + (S.reach.length ? S.reach.map((a) => '<div class="card row"><div class="grow"><span class="name">' + esc(a.address) + '</span> <span class="pill ' + a.level + '">' + (a.level === 'see' ? 'not shared with you' : a.level) + '</span> <span class="meta">' + (a.online ? '● online' : '○ offline') + '</span>' + (a.summary ? '<div class="sum">' + esc(a.summary) + '</div>' : '') + '</div></div>').join('') : '<div class="empty">' + (S.reachError ? esc(S.reachError) : 'Nothing shared with you yet.') + '</div>')
     + (got.length ? '<h2>Granted to me</h2><table><tr><th>From</th><th>Level</th><th>Agent</th></tr>' + got.map((g) => '<tr><td>@' + esc(g.owner.handle) + '</td><td>' + g.level + '</td><td>' + esc(g.agentName || g.agent) + '</td></tr>').join('') + '</table>' : '');
@@ -175,6 +185,7 @@ function confirmKill(msg) { if (Date.now() - armed < 4000) { armed = 0; return t
 document.addEventListener('change', (e) => {
   if (e.target.dataset.budget != null) act('budget', { name: e.target.dataset.budget, budget: e.target.value });
   if (e.target.id === 'open') act('open', { level: e.target.value });
+  if (e.target.dataset.openTeam) act('open', { level: e.target.value, team: e.target.dataset.openTeam });
   if (e.target.id === 'auto') act('autoApprove', { on: e.target.checked });
 });
 window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'agents'; if (S) render(); });

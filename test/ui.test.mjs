@@ -1,12 +1,20 @@
 // The console is one page with its script inline: make sure that script parses, and the page and state load.
+// The hub's web pages (sign in, device, dashboard, invites) too: they redirect when signed out and their scripts parse.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createHub } from '../hub.mjs';
+import { startFake } from './fake-oauth.mjs';
+import { upsertUser, newSession, newToken } from '../accounts.mjs';
 
 process.env.MESH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-ui-'));
 const { serve } = await import('../ui.mjs');
+const SITE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'site');
+
+const scripts = (html) => [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
 test('the console page loads and its script parses', async () => {
   const server = await serve(0);
@@ -20,4 +28,111 @@ test('the console page loads and its script parses', async () => {
     const refused = await fetch(`${base}/api/off`, { method: 'POST', body: '{}' });
     assert.equal(refused.status, 403, 'changes need the console header');
   } finally { server.close(); }
+});
+
+async function accountsHub(providers) {
+  const hub = createHub({ db: ':memory:', secret: 'test', providers });
+  await new Promise((r) => hub.server.listen(0, '127.0.0.1', r));
+  await hub.ready();
+  const url = `http://127.0.0.1:${hub.server.address().port}`;
+  const close = async () => { hub.server.closeAllConnections(); await new Promise((r) => hub.server.close(r)); };
+  return { hub, url, close };
+}
+
+test('web pages: signed out they send you to sign in, signed in they load, and their scripts parse', async () => {
+  const idp = await startFake({});
+  const { hub, url, close } = await accountsHub({ github: idp.providers.github }); // only GitHub configured
+  try {
+    const get = (p, cookie) => fetch(url + p, { redirect: 'manual', headers: cookie ? { cookie } : {} });
+    assert.equal((await get('/app')).status, 302);
+    assert.equal((await get('/app')).headers.get('location'), '/login?next=%2Fapp');
+    assert.equal((await get('/device')).headers.get('location'), '/login?next=%2Fdevice');
+    assert.equal((await get('/invite/i_abc.sig')).headers.get('location'), '/login?next=%2Finvite%2Fi_abc.sig');
+    assert.equal((await get('/app?invite=i_abc.sig')).headers.get('location'), '/login?next=%2Fapp%3Finvite%3Di_abc.sig');
+
+    const login = await get('/login?next=%2Fapp');
+    assert.equal(login.status, 200);
+    const page = await login.text();
+    assert.match(page, /const PROVIDERS = \["github"\];/, 'the configured provider is offered');
+    assert.doesNotMatch(page, /"google"/, 'a provider the hub lacks is not');
+    for (const js of scripts(page)) assert.doesNotThrow(() => new Function(js), 'login script parses');
+
+    const u = await upsertUser(hub.db, { provider: 'github', pid: 'web-1', verified: true, login: 'webby', email: 'webby@web.test' });
+    const cookie = `mesh_session=${await newSession(hub.db, u.id)}`;
+    for (const p of ['/app', '/device', '/invite/i_abc.sig', '/app?invite=i_abc.sig']) {
+      const r = await get(p, cookie);
+      assert.equal(r.status, 200, p);
+      assert.match(r.headers.get('content-type'), /text\/html/);
+      const html = await r.text();
+      const js = scripts(html);
+      assert.ok(js.length, `${p} has a script`);
+      for (const s of js) assert.doesNotThrow(() => new Function(s), `${p} script parses`);
+    }
+    // signed in already: the sign-in page moves on to where you were going
+    const again = await get('/login?next=%2Fdevice', cookie);
+    assert.equal(again.status, 302);
+    assert.equal(again.headers.get('location'), '/device');
+    assert.equal((await get('/app.css')).status, 200);
+  } finally { await close(); await idp.close(); }
+});
+
+test('web pages: no em dash anywhere in the pages', () => {
+  for (const f of ['login.html', 'device.html', 'app.html', 'app.css']) assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), f);
+});
+
+test('web pages: a hub without sign-in providers does not serve them', async () => {
+  const { url, close } = await accountsHub({});
+  try {
+    for (const p of ['/app', '/login', '/device', '/invite/x']) assert.equal((await fetch(url + p, { redirect: 'manual' })).status, 404, p);
+  } finally { await close(); }
+});
+
+test('dev providers: the fake provider signs a chosen person in through the real redirect flow', async () => {
+  const idp = await startFake({});
+  const { url, close } = await accountsHub(idp.providers);
+  try {
+    const begin = await fetch(`${url}/auth/github?next=%2Fapp`, { redirect: 'manual' });
+    const oauth = /mesh_oauth=[^;]+/.exec(begin.headers.get('set-cookie'))[0];
+    const authorize = new URL(begin.headers.get('location'));
+    // the fake's authorize page lists people to sign in as
+    const pick = await (await fetch(authorize)).text();
+    assert.match(pick, /ada/);
+    authorize.searchParams.set('as', 'ada');
+    const back = await fetch(authorize, { redirect: 'manual' });
+    assert.equal(back.status, 302);
+    const callback = back.headers.get('location');
+    assert.ok(callback.startsWith(`${url}/auth/github/callback?`), callback);
+    const done = await fetch(callback, { redirect: 'manual', headers: { cookie: oauth } });
+    assert.equal(done.status, 302);
+    assert.equal(done.headers.get('location'), '/app');
+    const session = /mesh_session=[^;]+/.exec(done.headers.get('set-cookie'))[0];
+    const me = await (await fetch(`${url}/v1/me`, { method: 'POST', headers: { cookie: session, origin: url }, body: '{}' })).json();
+    assert.equal(me.user.handle, 'ada');
+  } finally { await close(); await idp.close(); }
+});
+
+test('console in accounts mode: standing access is set per team', async () => {
+  const idp = await startFake({});
+  const { hub, url, close } = await accountsHub(idp.providers);
+  const server = await serve(0);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const u = await upsertUser(hub.db, { provider: 'github', pid: 'con-1', verified: true, login: 'cora', email: 'cora@con.test' });
+    const token = await newToken(hub.db, u.id, 'test');
+    const v1 = async (route, body) => (await fetch(`${url}/v1/${route}`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
+    await v1('org/create', { name: 'Con' });
+    const team = (await v1('teams/list', {})).teams[0];
+    fs.writeFileSync(path.join(process.env.MESH_HOME, 'config.json'), JSON.stringify({ hub: url, token, user: { id: u.id, handle: 'cora', name: 'cora' } }));
+    const act = (name, body) => fetch(`${base}/api/${name}`, { method: 'POST', headers: { 'x-mesh-ui': '1' }, body: JSON.stringify(body) }).then((r) => r.json());
+    const set = await act('open', { level: 'ask', team: team.id });
+    assert.ok(!set.error, set.error);
+    const state = await (await fetch(`${base}/api/state`)).json();
+    assert.equal(state.me.handle, 'cora');
+    assert.deepEqual(state.openTeams.find((t) => t.id === team.id)?.level, 'ask');
+    assert.equal((await v1('open', { team: team.id })).level, 'ask');
+  } finally {
+    server.close();
+    fs.rmSync(path.join(process.env.MESH_HOME, 'config.json'), { force: true });
+    await close(); await idp.close();
+  }
 });
