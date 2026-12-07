@@ -1,0 +1,246 @@
+// Organizations: roles, verified domains, auto-join and invites. DNS is stubbed; nothing here touches the network.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHub } from '../hub.mjs';
+import { upsertUser, newToken, finishAuth } from '../accounts.mjs';
+import { autoJoin, PUBLIC_DOMAINS } from '../orgs.mjs';
+
+const fake = { id: 'x', secret: 'y', authorize: 'http://x/a', token: 'http://x/t', api: 'http://x/api', userinfo: 'http://x/u' };
+let hub, db, url;
+const dns = {}; // domain -> TXT strings the stub resolver returns
+const post = async (route, body, token) => {
+  const r = await fetch(`${url}/v1/${route}`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify(body || {}) });
+  return { status: r.status, ...(await r.json()) };
+};
+let n = 100;
+async function person(login, email, { verified = true, provider = 'github' } = {}) {
+  const user = await upsertUser(db, { provider, pid: ++n, email, verified, name: login, login });
+  return { user, token: await newToken(db, user.id, 'test') };
+}
+const roleOf = async (org, user) => (await db.get('SELECT role FROM org_members WHERE org = ? AND user = ?', [org, user.id]))?.role;
+const inEveryone = async (org, user) => Boolean(await db.get('SELECT 1 AS x FROM members m JOIN teams t ON t.id = m.team WHERE t.org = ? AND t.everyone = 1 AND m.user = ? AND m.gone = 0', [org, user.id]));
+
+before(async () => {
+  hub = createHub({ db: ':memory:', secret: 'test', providers: { github: fake }, resolveTxt: async (d) => dns[d] || [] });
+  await new Promise((r) => hub.server.listen(0, '127.0.0.1', r));
+  url = `http://127.0.0.1:${hub.server.address().port}`;
+  await hub.ready();
+  db = hub.db;
+});
+after(async () => { hub.server.closeAllConnections(); await new Promise((r) => hub.server.close(r)); });
+
+test('creating an organization makes the creator its owner and puts them in everyone', async () => {
+  const ana = await person('ana', 'ana@ana.test');
+  const r = await post('org/create', { name: 'Acme Inc' }, ana.token);
+  assert.equal(r.status, 200);
+  assert.equal(r.org.role, 'owner');
+  assert.equal(r.org.slug, 'acme-inc');
+  assert.equal(await roleOf(r.org.id, ana.user), 'owner');
+  assert.ok(await inEveryone(r.org.id, ana.user));
+  const me = await post('me', {}, ana.token);
+  assert.deepEqual(me.orgs, [{ id: r.org.id, name: 'Acme Inc', slug: 'acme-inc', role: 'owner' }]);
+  assert.equal((await post('orgs', {}, ana.token)).orgs.length, 1);
+  assert.equal((await post('org/create', { name: 'Acme Inc' }, ana.token)).org.slug, 'acme-inc-2');
+  assert.equal((await post('org/create', { name: '  ' }, ana.token)).status, 400);
+  assert.equal((await post('orgs', {}, 'mt_nope')).status, 401);
+});
+
+test('domains: admins only, public providers refused, TXT proof required, one org per verified domain', async () => {
+  const ana = await person('owner1', 'o1@dom1.test');
+  const bob = await person('member1', 'm1@elsewhere.test');
+  const org = (await post('org/create', { name: 'Dom One' }, ana.token)).org;
+  await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, bob.user.id, 'member', Date.now()]);
+  assert.equal((await post('org/domain/add', { org: org.id, domain: 'dom1.test' }, bob.token)).status, 403);
+  for (const d of PUBLIC_DOMAINS) assert.equal((await post('org/domain/add', { org: org.id, domain: d }, ana.token)).status, 400);
+  assert.equal((await post('org/domain/add', { org: org.id, domain: 'not a domain' }, ana.token)).status, 400);
+  const add = await post('org/domain/add', { org: org.id, domain: 'DOM1.test' }, ana.token);
+  assert.equal(add.status, 200);
+  assert.match(add.txt, /^mesh-verify=[0-9a-f]{32}$/);
+  assert.equal((await post('org/domain/verify', { org: org.id, domain: 'dom1.test' }, ana.token)).status, 400); // no record yet
+  dns['dom1.test'] = ['v=spf1 -all', 'mesh-verify=somethingelse'];
+  assert.equal((await post('org/domain/verify', { org: org.id, domain: 'dom1.test' }, ana.token)).status, 400);
+  dns['dom1.test'] = ['v=spf1 -all', add.txt];
+  const ok = await post('org/domain/verify', { org: org.id, domain: 'dom1.test' }, ana.token);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.verified, true);
+  // a second organization can claim the domain but never verify it, even with the right record in DNS
+  const eve = await person('eve', 'eve@eve.test');
+  const other = (await post('org/create', { name: 'Impostor' }, eve.token)).org;
+  const claim = await post('org/domain/add', { org: other.id, domain: 'dom1.test' }, eve.token);
+  dns['dom1.test'] = [add.txt, claim.txt];
+  assert.equal((await post('org/domain/verify', { org: other.id, domain: 'dom1.test' }, eve.token)).status, 409);
+  // outsiders learn nothing about an organization
+  assert.equal((await post('org/domain/add', { org: org.id, domain: 'x.test' }, eve.token)).status, 404);
+  assert.equal((await post('org/members', { org: org.id }, eve.token)).status, 404);
+});
+
+test('verifying a domain joins existing users with a verified address there, and only them', async () => {
+  const ana = await person('owner2', 'o2@other2.test');
+  const sam = await person('sam', 'sam@acme.test');
+  const fakeSam = await person('fakesam', 'fake@acme.test', { verified: false });
+  const sub = await person('subdomain', 'x@mail.acme.test');
+  const tricky = await person('tricky', 'x@notacme.test');
+  const org = (await post('org/create', { name: 'Acme Test' }, ana.token)).org;
+  const { txt } = await post('org/domain/add', { org: org.id, domain: 'acme.test' }, ana.token);
+  dns['acme.test'] = [txt];
+  assert.equal((await post('org/domain/verify', { org: org.id, domain: 'acme.test' }, ana.token)).status, 200);
+  assert.equal(await roleOf(org.id, sam.user), 'member');
+  assert.ok(await inEveryone(org.id, sam.user));
+  assert.equal(await roleOf(org.id, fakeSam.user), undefined);
+  assert.equal(await roleOf(org.id, sub.user), undefined);
+  assert.equal(await roleOf(org.id, tricky.user), undefined);
+  // a new user signing in later joins through autoJoin; an unverified address never does
+  const late = await person('late', 'late@acme.test');
+  await autoJoin(db, late.user);
+  assert.equal(await roleOf(org.id, late.user), 'member');
+  const unverified = await person('unverified', 'u@acme.test', { verified: false });
+  await autoJoin(db, unverified.user);
+  assert.equal(await roleOf(org.id, unverified.user), undefined);
+  // an unverified claim of another organization joins nobody
+  const eve = await person('eve2', 'eve2@eve2.test');
+  const other = (await post('org/create', { name: 'Claimer' }, eve.token)).org;
+  await post('org/domain/add', { org: other.id, domain: 'acme.test' }, eve.token);
+  await autoJoin(db, late.user);
+  assert.equal(await roleOf(other.id, late.user), undefined);
+});
+
+test('signing in through the callback runs autoJoin', async () => {
+  const ana = await person('owner3', 'o3@other3.test');
+  const org = (await post('org/create', { name: 'Signin Co' }, ana.token)).org;
+  const { txt } = await post('org/domain/add', { org: org.id, domain: 'signin.test' }, ana.token);
+  dns['signin.test'] = [txt];
+  await post('org/domain/verify', { org: org.id, domain: 'signin.test' }, ana.token);
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u, init) => {
+    const s = String(u);
+    const j = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (s === fake.token) return j({ access_token: 'a' });
+    if (s === `${fake.api}/user`) return j({ id: 9001, login: 'newbie', name: 'New Bie' });
+    if (s === `${fake.api}/user/emails`) return j([{ email: 'newbie@signin.test', primary: true, verified: true }]);
+    return real(u, init);
+  };
+  try {
+    await db.run('INSERT INTO oauth_states (state, provider, verifier, next, created) VALUES (?, ?, ?, ?, ?)', ['st1', 'github', null, '/app', Date.now()]);
+    const { user } = await finishAuth(db, 'github', fake, { state: 'st1', code: 'c' }, 'http://hub');
+    assert.equal(await roleOf(org.id, user), 'member');
+  } finally { globalThis.fetch = real; }
+});
+
+test('a removed or departed user does not rejoin on the next sign-in', async () => {
+  const ana = await person('owner4', 'o4@other4.test');
+  const kim = await person('kim', 'kim@gone.test');
+  const lee = await person('lee', 'lee@gone.test');
+  const org = (await post('org/create', { name: 'Gone Co' }, ana.token)).org;
+  const { txt } = await post('org/domain/add', { org: org.id, domain: 'gone.test' }, ana.token);
+  dns['gone.test'] = [txt];
+  await post('org/domain/verify', { org: org.id, domain: 'gone.test' }, ana.token);
+  assert.equal(await roleOf(org.id, kim.user), 'member');
+  assert.equal((await post('org/remove', { org: org.id, user: kim.user.id }, lee.token)).status, 403); // a member cannot remove
+  assert.equal((await post('org/remove', { org: org.id, user: kim.user.id }, ana.token)).status, 200);
+  assert.equal(await roleOf(org.id, kim.user), undefined);
+  assert.equal(await inEveryone(org.id, kim.user), false);
+  await autoJoin(db, kim.user);
+  assert.equal(await roleOf(org.id, kim.user), undefined);
+  assert.equal((await post('org/leave', { org: org.id }, lee.token)).status, 200);
+  await autoJoin(db, lee.user);
+  assert.equal(await roleOf(org.id, lee.user), undefined);
+  assert.equal((await post('org/members', { org: org.id }, ana.token)).members.length, 1);
+});
+
+test('roles: an organization always keeps one owner, and only owners change owners', async () => {
+  const ana = await person('owner5', 'o5@o5.test');
+  const bo = await person('bo', 'bo@o5.test');
+  const cy = await person('cy', 'cy@o5.test');
+  const org = (await post('org/create', { name: 'Roles Co' }, ana.token)).org;
+  for (const p of [bo, cy]) await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, p.user.id, 'member', Date.now()]);
+  assert.equal((await post('org/remove', { org: org.id, user: ana.user.id }, ana.token)).status, 400);
+  assert.equal((await post('org/leave', { org: org.id }, ana.token)).status, 400);
+  assert.equal((await post('org/role', { org: org.id, user: ana.user.id, role: 'member' }, ana.token)).status, 400);
+  assert.equal((await post('org/role', { org: org.id, user: bo.user.id, role: 'admin' }, ana.token)).status, 200);
+  assert.equal((await post('org/role', { org: org.id, user: cy.user.id, role: 'admin' }, cy.token)).status, 403);
+  assert.equal((await post('org/role', { org: org.id, user: cy.user.id, role: 'owner' }, bo.token)).status, 403); // admins cannot mint owners
+  assert.equal((await post('org/role', { org: org.id, user: ana.user.id, role: 'member' }, bo.token)).status, 403);
+  assert.equal((await post('org/remove', { org: org.id, user: ana.user.id }, bo.token)).status, 403);
+  assert.equal((await post('org/role', { org: org.id, user: bo.user.id, role: 'owner' }, ana.token)).status, 200);
+  assert.equal((await post('org/role', { org: org.id, user: ana.user.id, role: 'member' }, ana.token)).status, 200);
+  assert.equal((await post('org/leave', { org: org.id }, bo.token)).status, 400); // bo is now the last owner
+  assert.equal((await post('org/role', { org: org.id, user: bo.user.id, role: 'wizard' }, bo.token)).status, 400);
+});
+
+test('invites: link, addressed to a handle or email, expiry, single use', async () => {
+  const ana = await person('owner6', 'o6@o6.test');
+  const kaan = await person('kaan', 'kaan@kaan.test');
+  const zed = await person('zed', 'zed@zed.test');
+  const gmailUser = await person('gm', 'gm@gmail.com', { provider: 'google' });
+  const org = (await post('org/create', { name: 'Invite Co' }, ana.token)).org;
+  assert.equal((await post('org/invite', { org: org.id }, kaan.token)).status, 404); // not a member
+  // link invite
+  const link = (await post('org/invite', { org: org.id, role: 'admin' }, ana.token)).invite;
+  assert.match(link.id, /^i_[0-9a-f]+\.[\w-]+$/);
+  assert.ok(link.url.includes('invite='));
+  assert.equal((await post('invite/accept', { id: link.id.split('.')[0] }, zed.token)).status, 404); // no signature
+  assert.equal((await post('invite/accept', { id: `${link.id}x` }, zed.token)).status, 404);
+  assert.equal((await post('invite/accept', { id: link.id }, zed.token)).status, 200);
+  assert.equal(await roleOf(org.id, zed.user), 'admin');
+  assert.ok(await inEveryone(org.id, zed.user));
+  assert.equal((await post('invite/accept', { id: link.id }, kaan.token)).status, 404); // used
+  // addressed to a github handle
+  const toKaan = (await post('org/invite', { org: org.id, for: '@Kaan' }, ana.token)).invite;
+  assert.deepEqual((await post('invites', {}, zed.token)).invites, []);
+  assert.equal((await post('invite/accept', { id: toKaan.id }, zed.token)).status, 404); // not addressed to zed
+  const mine = (await post('invites', {}, kaan.token)).invites;
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].org.name, 'Invite Co');
+  assert.equal(mine[0].role, 'member');
+  assert.equal((await post('invite/accept', { id: toKaan.id }, kaan.token)).status, 200);
+  assert.equal(await roleOf(org.id, kaan.user), 'member');
+  assert.deepEqual((await post('invites', {}, kaan.token)).invites, []);
+  // addressed to an email: only a verified address of that person matches
+  const toMail = (await post('org/invite', { org: org.id, for: 'GM@gmail.com' }, ana.token)).invite;
+  assert.equal((await post('invites', {}, gmailUser.token)).invites.length, 1);
+  const spoof = await person('spoof', 'gm@gmail.com', { verified: false });
+  assert.equal((await post('invites', {}, spoof.token)).invites.length, 0);
+  assert.equal((await post('invite/accept', { id: toMail.id }, spoof.token)).status, 404);
+  assert.equal((await post('invite/accept', { id: toMail.id }, gmailUser.token)).status, 200);
+  // a Google user whose handle equals the handle in an invite is not that GitHub user
+  const toGh = (await post('org/invite', { org: org.id, for: '@ghosty' }, ana.token)).invite;
+  const ghost = await person('ghosty', 'gh@gh.test', { provider: 'google' });
+  assert.equal(ghost.user.handle, 'ghosty');
+  assert.equal((await post('invite/accept', { id: toGh.id }, ghost.token)).status, 404);
+  assert.deepEqual((await post('invites', {}, ghost.token)).invites, []);
+  // expired
+  const old = (await post('org/invite', { org: org.id }, ana.token)).invite;
+  await db.run('UPDATE org_invites SET expires = ? WHERE id = ?', [Date.now() - 1000, old.id.split('.')[0]]);
+  const late = await person('late2', 'l@l.test');
+  assert.equal((await post('invite/accept', { id: old.id }, late.token)).status, 400);
+  assert.equal(await roleOf(org.id, late.user), undefined);
+  // bad inputs
+  assert.equal((await post('org/invite', { org: org.id, for: 'not valid' }, ana.token)).status, 400);
+  assert.equal((await post('org/invite', { org: org.id, role: 'owner' }, zed.token)).status, 403); // admin cannot invite owners
+  assert.equal((await post('org/invite', { org: org.id, team: 'nope' }, ana.token)).status, 404);
+});
+
+test('an explicit invitation lets someone who left come back', async () => {
+  const ana = await person('owner7', 'o7@o7.test');
+  const dee = await person('dee', 'dee@o7.test');
+  const org = (await post('org/create', { name: 'Back Co' }, ana.token)).org;
+  const first = (await post('org/invite', { org: org.id }, ana.token)).invite;
+  await post('invite/accept', { id: first.id }, dee.token);
+  await post('org/leave', { org: org.id }, dee.token);
+  assert.equal(await roleOf(org.id, dee.user), undefined);
+  const again = (await post('org/invite', { org: org.id }, ana.token)).invite;
+  assert.equal((await post('invite/accept', { id: again.id }, dee.token)).status, 200);
+  assert.equal(await roleOf(org.id, dee.user), 'member');
+  assert.ok(await inEveryone(org.id, dee.user));
+});
+
+test('domain removal and the verified-domain index', async () => {
+  const ana = await person('owner8', 'o8@o8.test');
+  const org = (await post('org/create', { name: 'Rm Co' }, ana.token)).org;
+  const { txt } = await post('org/domain/add', { org: org.id, domain: 'rm.test' }, ana.token);
+  dns['rm.test'] = [txt];
+  await post('org/domain/verify', { org: org.id, domain: 'rm.test' }, ana.token);
+  await assert.rejects(db.run('INSERT INTO org_domains (org, domain, verified, token) VALUES (?, ?, 1, ?)', ['o_other', 'rm.test', 't']));
+  assert.equal((await post('org/domain/remove', { org: org.id, domain: 'rm.test' }, ana.token)).status, 200);
+  assert.equal(await db.get('SELECT 1 AS x FROM org_domains WHERE domain = ?', ['rm.test']), undefined);
+});

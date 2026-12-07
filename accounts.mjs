@@ -1,6 +1,7 @@
 // Accounts on a hub: users, their sign-in identities, browser sessions and CLI tokens. Session ids and tokens
 // are stored only as sha256 hashes, so a leaked database cannot be used to sign in.
 import crypto from 'node:crypto';
+import { autoJoin } from './orgs.mjs';
 
 export const ACCOUNTS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, handle TEXT UNIQUE, email TEXT, avatar TEXT, created INTEGER);
@@ -163,6 +164,7 @@ export async function collectDevice(db, rawCode) {
   if (!user) return { error: 'expired' };
   const token = await newToken(db, user.id, d.label);
   const { id } = await db.get('SELECT id FROM tokens WHERE hash = ?', [hash(token)]);
+  await autoJoin(db, user); // a person who signed up before their domain was verified joins when they next use the CLI
   return { token, id, user };
 }
 
@@ -186,8 +188,7 @@ export const safeNext = (next) => {
   return /^\/(?![/\\])[^\u0000-\u001f\\]*$/.test(n) ? n : '/app';
 };
 
-// Task 4 replaces this: put a new user into the organizations their email domain or invites entitle them to
-export async function autoJoin(db, user) {}
+export { autoJoin };
 
 export async function startAuth(db, provider, cfg, next, origin) {
   const state = rand(24), verifier = rand(32);

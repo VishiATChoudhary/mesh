@@ -36,11 +36,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
 import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
@@ -128,7 +129,7 @@ function libsqlStore(url, token) {
 
 // Teams, invite codes and access all live here: the hub signs its own member tokens and decides, on every
 // request, who may see, read or ask which agent. Nothing else is trusted.
-export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {} } = {}) {
+export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {}, resolveTxt } = {}) {
   let db = null;
   // sign-in providers switch the hub to accounts: people sign in instead of joining a team with an invite
   const accounts = Boolean(providers.github || providers.google);
@@ -164,6 +165,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     db = libsql?.url ? libsqlStore(libsql.url, libsql.token) : await sqliteStore(file);
     await db.script(SCHEMA);
     await db.script(ACCOUNTS_SCHEMA);
+    await db.script(ORGS_SCHEMA);
+    for (const sql of ORGS_ALTERS) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
     if (!secret) {
@@ -205,7 +208,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   const wake = (key) => { for (const fn of [...(waiters.get(key) || [])]) fn(); };
 
   const q = {
-    team: ('INSERT INTO teams VALUES (?, ?, ?)'),
+    team: ('INSERT INTO teams (id, name, created) VALUES (?, ?, ?)'),
     member: ('INSERT INTO members (id, team, name, created) VALUES (?, ?, ?, ?)'),
     memberGet: ('SELECT * FROM members WHERE id = ?'),
     memberByName: ('SELECT * FROM members WHERE team = ? AND name = ? AND gone = 0'),
@@ -577,7 +580,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   }
 
   // routes of an accounts hub that belong to a person rather than a team member
-  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke']);
+  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES]);
+  let orgHandlers = null;
   async function userRoute(req, res, name) {
     try {
       const b = await readBody(req);
@@ -602,11 +606,19 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         return r ? json(res, 200, { ok: true, label: r.label }) : json(res, 404, { error: 'no such code, or it has expired: run `mesh login` again' });
       }
       if (who.error) return refuse(who);
-      if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: [] });
+      if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: await myOrgs(db, who.user.id) });
       if (name === 'tokens') return json(res, 200, { tokens: await tokenList(db, who.user.id) });
       if (name === 'tokens/revoke') { await revokeToken(db, who.user.id, b.id); return json(res, 200, { ok: true }); }
+      if (ORG_ROUTES.includes(name)) {
+        // lookups of DNS and the creation of things are the costly or spammable ones: cap them per person
+        const cap = { 'org/domain/verify': 30, 'org/create': 20, 'org/invite': 60 }[name];
+        if (cap && await rateLimited(db, `${name}:${who.user.id}`, cap)) return json(res, 429, { error: 'too many requests: wait a few minutes' });
+        orgHandlers ||= orgRoutes(db, { resolveTxt, mac: (s) => mac(s) });
+        return json(res, 200, await orgHandlers[name](b, who.user, { origin: hubOrigin(req).origin }));
+      }
       return json(res, 404, { error: 'not found' });
     } catch (e) {
+      if (e.code >= 400 && e.code < 600) return json(res, e.code, { error: e.message });
       if (e.code === 413) return json(res, 413, { error: e.message });
       console.error(e);
       return json(res, 500, { error: 'internal error' });
