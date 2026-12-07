@@ -69,9 +69,9 @@ else say "  note     neither Claude Code nor Codex is installed: you can ask tea
 say ""
 if [ -n "$INVITE" ]; then
   "$BIN" join "$INVITE"
-elif ! "$BIN" status 2>/dev/null | grep -q '^Team '; then
-  say "Start a team, and get an invite link to send your teammates:"
-  say "  $BIN team create \"<team name>\""
+elif ! "$BIN" status 2>/dev/null | grep -q '^\(Team \|Signed in\)'; then
+  say "Sign in with GitHub or Google (opens your browser):"
+  say "  $BIN login"
 fi
 
 case ":$PATH:" in

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
+import { accountCommands } from './cli-accounts.mjs';
 import { detectSession, parentAgent, locate, KINDS } from './transcript.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -17,7 +18,16 @@ const inviteText = (hub, invite) => { const code = packInvite(hub, invite); retu
 
 const USAGE = `mesh: share what your coding agents know with your team, in the background.
 
-Get going
+Sign in (accounts)
+  mesh login [--hub URL]                   sign in with GitHub or Google in your browser; mesh logout | mesh whoami
+  mesh orgs | mesh org create <name> | mesh org use <slug> | mesh org join <link>
+  mesh org invite [--role admin] [--team T] [email|@handle]   an invitation to your organization
+  mesh org domain add|verify <domain>      let everyone with an address there join automatically
+  mesh teams | mesh team create <name> | mesh team add|remove <team> <@person> | mesh team leave <team>
+  mesh trust <@handle|email> | mesh trusted | mesh trust accept|decline <id>   share across organizations
+  mesh share --team A,B | mesh open ask --team B   choose which teams see what you share (--org <slug> picks an org)
+
+Get going (an invite link, without an account)
   mesh team create <team> [--hub URL] [--as NAME]   start a team; prints an invite link for teammates
   mesh join <invite> [--as NAME]           join a team from an invite (the link, or its mesh:... code)
   mesh invite                              a fresh invite (valid 7 days)
@@ -92,6 +102,7 @@ const caller = (f = {}) => {
   return { key: `${tool}:${process.cwd()}`, session: null, from: `${tool}-${path.basename(process.cwd())}` };
 };
 const need = () => { const c = config(); if (!c?.token) throw new Error(NOT_CONNECTED); return c; };
+const signedIn = () => Boolean(config()?.user); // accounts mode: signed in with `mesh login`
 const where = (c) => `"${c.team.name}"`;
 
 function saveMembership(hub, r) {
@@ -160,6 +171,7 @@ const COMMANDS = {
 
   async share({ f }) {
     need();
+    const teams = signedIn() ? await ACCOUNTS.shareTeams(f.team) : undefined; // checked first: a typo must not be saved
     const s = me(f);
     const transcript = f.transcript || s.transcript || locate(s.kind, s.sessionId);
     if (!transcript) throw new Error(`Cannot find the transcript of ${s.kind} session ${s.sessionId}.`);
@@ -169,14 +181,15 @@ const COMMANDS = {
     // an agent putting itself on the Mesh waits for its owner, unless the owner said agents may (mesh approve --always)
     const pending = !f.session && !c0.autoApprove;
     const share = { local: s.sessionId, sessionId: s.sessionId, kind: s.kind, transcript, cwd, project: path.basename(cwd), name, summary: typeof f.summary === 'string' ? f.summary.slice(0, 300) : '',
-      ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(pending ? { pending: true } : {}), at: Date.now() };
+      ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(pending ? { pending: true } : {}), ...(teams !== undefined ? { teams: teams || undefined } : {}), at: Date.now() };
     const was = shares().find((x) => x.local === share.local);
     if (was && !was.pending) delete share.pending; // already approved
     update(FILES.shares, [], (list) => { const i = list.findIndex((x) => x.local === share.local); if (i >= 0) list[i] = { ...list[i], ...share }; else list.push(share); });
     ensureDaemon();
     try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {} // visible now, not on the worker's next beat
     const c = config();
-    if (shares().find((x) => x.local === share.local)?.pending) return `Waiting for ${c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they run \`mesh approve ${name}\` (or \`mesh approve --always\` once, so agents may share themselves).`;
+    if (shares().find((x) => x.local === share.local)?.pending) return `Waiting for ${c.user?.handle || c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they run \`mesh approve ${name}\` (or \`mesh approve --always\` once, so agents may share themselves).`;
+    if (c.user) return `Sharing this session as ${name}@${c.user.handle}${(shares().find((x) => x.local === share.local)?.teams || []).length ? ` with ${shares().find((x) => x.local === share.local).teams.join(', ')}` : ' with everyone you share a team with'}. A background copy answers; this session is never interrupted. To let someone read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask --team <team>\`.`;
     return `Sharing this session as ${name}@${c.member.name} on ${where(c)}. A background copy answers teammates; this session is never interrupted. Teammates see its name; to let them read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask\`.`;
   },
 
@@ -252,7 +265,7 @@ const COMMANDS = {
     const pid = daemonPid();
     const list = shares();
     return [
-      c?.token ? `Team "${c.team.name}" on ${c.hub} as @${c.member.name}` : 'Not connected.',
+      c?.user && c.token ? `Signed in as @${c.user.handle} on ${c.hub}${c.org ? `, organization ${c.org}` : ''}` : c?.token ? `Team "${c.team.name}" on ${c.hub} as @${c.member.name}` : 'Not connected.',
       `Background worker: ${pid ? `running (pid ${pid})` : 'stopped'}`,
       list.length ? `Sharing:\n${list.map((s) => `  ${s.name} (${s.kind} ${s.sessionId.slice(0, 8)}, ${s.project})${s.pending ? '  waiting for your approval' : ''}${s.budget ? `  budget ${s.budget}/day` : ''}`).join('\n')}` : 'Sharing nothing.',
     ].join('\n');
@@ -292,7 +305,7 @@ const COMMANDS = {
     if (fs.existsSync(path.join(home, '.codex'))) {
       const rules = path.join(home, '.codex', 'rules');
       fs.mkdirSync(rules, { recursive: true });
-      const subs = ['ask', 'agents', 'read', 'request', 'requests', 'inbox', 'share', 'unshare', 'people', 'status', 'activity', 'help'];
+      const subs = ['ask', 'agents', 'read', 'request', 'requests', 'inbox', 'share', 'unshare', 'people', 'status', 'activity', 'whoami', 'teams', 'trusted', 'help'];
       const heads = [...new Set([shim, 'mesh', '~/.mesh/bin/mesh'])];
       const lines = heads.flatMap((h) => subs.map((c) => `prefix_rule(pattern=[${JSON.stringify(h)}, ${JSON.stringify(c)}], decision="allow")`));
       fs.writeFileSync(path.join(rules, 'mesh.rules'), `# Written by Mesh (mesh install-skill): lets agents reach the Mesh hub from Codex's sandbox.\n${lines.join('\n')}\n`);
@@ -302,8 +315,6 @@ const COMMANDS = {
   },
 };
 Object.assign(COMMANDS, {
-  async login() { throw new Error(`Mesh has no accounts: a team is an invite link. ${NOT_CONNECTED.replace(/^Not connected yet: /, '')}`); },
-
   async people({ f }) {
     need();
     const { members } = await call('members');
@@ -465,6 +476,16 @@ Object.assign(COMMANDS, {
 });
 
 COMMANDS.leave = async () => { need(); await call('leave'); fs.rmSync(FILES.config, { force: true }); return 'Left the team.'; };
+
+// Accounts mode (signed in with `mesh login`): these commands change meaning or are new. Invite mode is untouched.
+const ACCOUNTS = accountCommands({ ensureDaemon, defaultHub: DEFAULT_HUB });
+Object.assign(COMMANDS, {
+  login: ACCOUNTS.login, logout: ACCOUNTS.logout, whoami: ACCOUNTS.whoami, orgs: ACCOUNTS.orgs, org: ACCOUNTS.org, teams: ACCOUNTS.teams, trust: ACCOUNTS.trust, trusted: ACCOUNTS.trusted,
+});
+for (const name of ['team', 'people', 'open', 'grants', 'invite', 'remove', 'leave']) {
+  const was = COMMANDS[name];
+  COMMANDS[name] = (a) => (signedIn() ? ACCOUNTS[name](a) : was(a));
+}
 
 export { COMMANDS };
 

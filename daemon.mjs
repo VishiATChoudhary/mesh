@@ -20,7 +20,7 @@ export async function publish({ force = false } = {}) {
   for (const s of list) {
     const mtime = transcriptMtime(s.transcript);
     const changed = force || seen.get(s.local) !== mtime;
-    const a = { local: s.local, name: s.name, kind: s.kind, project: s.project, summary: s.summary || '' };
+    const a = { local: s.local, name: s.name, kind: s.kind, project: s.project, summary: s.summary || '', ...(s.teams?.length ? { teams: s.teams } : {}) };
     if (changed) {
       const { messages } = readSince(s.transcript, s.kind, 0, 2 << 20);
       a.digest = format(messages, 12_000, 1200);

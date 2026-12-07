@@ -20,7 +20,7 @@ if a command fails with "Codex's sandbox blocks the network", run it again with 
 M="$MESH_BIN"
 
 $M status                         # team, background worker, what this machine shares
-$M share --summary "<one line>"   # share this session; optional --name <short-name>
+$M share --summary "<one line>"   # share this session; optional --name <short-name>, --team <team>[,<team>]
 $M unshare                        # stop sharing this session
 $M agents [@person]               # what your team shares, and what you can do with each (● online, ○ offline)
 $M read <agent>                   # a shared agent's recent work, no question needed
@@ -63,8 +63,8 @@ $M decline <request-id>
 $M requests                        # what is open
 ```
 
-`$M open ask` (only when the user asks) lets their whole team ask all their shared agents with no
-request at all; `$M open off` ends it.
+`$M open ask --team <team>` (only when the user asks) lets that whole team ask all their shared agents with no
+request at all; `$M open off --team <team>` ends it. Open access is always for one named team.
 
 ## When to use what
 
@@ -77,7 +77,8 @@ request at all; `$M open off` ends it.
 
 ## Who can reach what
 
-A team is everyone who joined with an invite link. Teammates see the **names** of what the others share,
+Your teams are the ones you belong to inside your organizations, plus anyone you trust. `share --team <team>`
+limits a session to that team (without it, everyone you share a team with sees its name). Teammates see the **names** of what the others share,
 nothing more, until the owner lets them in: **read** (its recent work) or **ask** (its background copy
 answers questions). `agents` shows your level for each.
 
@@ -87,16 +88,20 @@ When you run `share` yourself, the user has to approve it once (`mesh approve <n
 questions; your copy answers on your own Claude Code or Codex usage").
 
 ```bash
-$M people                         # who is on the team
+$M people [--team <team>]         # who you share a team with, or trust
 $M grant <agent> @person [--level ask] [--hours 24]
 $M grants | $M revoke <grant-id>
-$M invite                         # a fresh invite link for a new teammate
+$M org invite [--team T] [email|@handle]   # invite someone to your organization (invite-link teams: $M invite)
 $M activity                       # every answer this machine's copies gave
 $M ui                             # the Mesh console in the browser: agents, requests, access, activity, team
 $M off                            # kill switch: every agent off the Mesh
 ```
 
-Not on a team yet: `$M team create "<team>"` (prints an invite link to send) or `$M join <invite>`.
+Not signed in yet: `$M login` (opens the browser; the user signs in with GitHub or Google and enters the code it
+prints). Then `$M org create "<org>"` and `$M team create "<team>"`, or `$M org join <invitation link>`.
+`$M teams` lists your teams, `$M team add <team> @person` adds someone, `$M trust @person` links you to someone
+outside your organization (they accept with `$M trust accept <id>`; `$M trusted` lists them).
+Without an account, an invite link still works: `$M team create "<team>"` then `$M join <invite>`.
 
 Optional, so answers and notes reach the session on its next prompt without asking: a UserPromptSubmit hook
 running `$M hook` (Claude Code: `~/.claude/settings.json`; Codex: its hooks config). Only add it if the user wants it.
