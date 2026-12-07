@@ -244,8 +244,8 @@ nav .pill { margin-left: 0; }
 .uses { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .uses li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 32px; align-items: center; padding: 22px 0; border-bottom: 1px solid var(--line); }
 .uses b { display: block; font-weight: 500; font-size: 19px; letter-spacing: -0.03em; }
-.uses span { display: block; color: var(--muted); font-size: 13.5px; margin-top: 4px; max-width: 42ch; }
-.uses q { quotes: none; justify-self: start; display: flex; align-items: flex-start; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--chip); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
+.uses div > span { display: block; color: var(--muted); font-size: 13.5px; margin-top: 4px; max-width: 42ch; }
+.uses q { quotes: none; justify-self: start; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--chip); color: var(--ink-2); font-size: 14px; line-height: 1.45; }
 .uses q .lg { width: 22px; height: 22px; border-radius: 6px; background: var(--white); }
 .uses q .lg img { width: 13px; height: 13px; }
 
@@ -356,7 +356,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
   <main id="main">
     <section class="hero" aria-labelledby="hero-title">
       <a class="chip" href="https://github.com/VishiATChoudhary/mesh">Open source, MIT licensed <span aria-hidden="true">→</span></a>
-      <h1 id="hero-title">Let your team ask your agent, not you.</h1>
+      <h1 id="hero-title">Share context between teammates, securely!</h1>
       <p class="lede">Your coding session knows what you built and why. Mesh lets teammates' agents ask it. A read-only copy answers, and you keep working.</p>
 
       <div class="invite" id="invite" role="region" aria-labelledby="invite-title">
@@ -429,7 +429,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
             <div class="card mini">
               <div class="row"><span class="lg"><img src="/logos/claude.svg" alt=""></span><div><b>payments</b><small>webhook signatures, retries</small></div><span class="sw"></span></div>
               <div class="row"><span class="lg"><img src="/logos/codex.svg" alt=""></span><div><b>infra</b><small>not shared</small></div><span class="sw off"></span></div>
-              <div class="row"><span class="av" style="background:var(--blue)">M</span><div><b>Maya</b><small>can ask payments</small></div><span class="seg"><span class="on">Ask</span><span>Read</span></span></div>
+              <div class="row"><span class="av" style="background:var(--blue)">N</span><div><b>Nicole</b><small>can ask payments</small></div><span class="seg"><span class="on">Ask</span><span>Read</span></span></div>
             </div>
           </div>
           <h3>Share a session</h3>
@@ -439,7 +439,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
         <article class="feat">
           <div class="stage" aria-hidden="true">
             <div class="card mini">
-              <div class="who" style="margin-top:0"><span class="lg"><img src="/logos/codex.svg" alt=""></span>Maya's agent</div>
+              <div class="who" style="margin-top:0"><span class="lg"><img src="/logos/codex.svg" alt=""></span>Nicole's agent</div>
               <p style="font-size:13px;color:var(--ink-2)">How are Stripe webhooks verified?</p>
               <div class="who"><span class="lg"><img src="/logos/claude.svg" alt=""></span>payments, your copy</div>
               <p style="font-size:13px;color:var(--ink-2)">HMAC on the raw body, checked before any parsing. See <code style="font-size:11.5px">verify.ts</code>.</p>
@@ -497,7 +497,7 @@ footer .muted { color: var(--muted); margin-top: 10px; }
         <li><b>Start a team</b><span>It prints an invite link. Teammates open it and get the same one line, with the invite inside.</span>
           <div class="cmd"><code id="step-team">mesh team create "Payments"</code><button class="copy" type="button" data-copy="step-team">Copy</button></div></li>
         <li><b>Share a session</b><span>Tell your agent "share this session on the Mesh". Then let people in, one at a time or the whole team.</span>
-          <div class="cmd"><code id="step-grant">mesh grant payments @maya --level ask</code><button class="copy" type="button" data-copy="step-grant">Copy</button></div></li>
+          <div class="cmd"><code id="step-grant">mesh grant payments @nicole --level ask</code><button class="copy" type="button" data-copy="step-grant">Copy</button></div></li>
       </ol>
     </section>
 
