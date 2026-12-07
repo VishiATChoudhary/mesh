@@ -20,13 +20,14 @@ export const ORGS_ALTERS = [
   'ALTER TABLE teams ADD COLUMN org TEXT',
   'ALTER TABLE teams ADD COLUMN everyone INTEGER DEFAULT 0',
   'ALTER TABLE members ADD COLUMN user TEXT',
+  'ALTER TABLE identities ADD COLUMN login TEXT', // the GitHub login, which handle-addressed invitations match
 ];
 
 // mailbox providers anyone can sign up for: owning an address there says nothing about an organization
 export const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com',
   'proton.me', 'protonmail.com', 'aol.com', 'gmx.de', 'gmx.net', 'web.de', 'yandex.com', 'mail.com']);
 
-export const ORG_ROUTES = ['orgs', 'org/create', 'org/members', 'org/role', 'org/remove', 'org/leave', 'org/domain/add', 'org/domain/verify',
+export const ORG_ROUTES = ['orgs', 'org/create', 'org/members', 'org/domains', 'org/role', 'org/remove', 'org/leave', 'org/domain/add', 'org/domain/verify',
   'org/domain/remove', 'org/invite', 'invites', 'invite/accept'];
 
 const ROLES = ['member', 'admin', 'owner'];
@@ -181,6 +182,12 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       return { ok: true };
     },
 
+    async 'org/domains'(b, user) {
+      await need(b, user, 'admin');
+      const rows = await db.all('SELECT domain, verified, token FROM org_domains WHERE org = ? ORDER BY domain', [b.org]);
+      return { domains: rows.map((d) => ({ domain: d.domain, verified: Boolean(d.verified), ...(d.verified ? {} : { txt: `mesh-verify=${d.token}` }) })) };
+    },
+
     async 'org/domain/add'(b, user) {
       await need(b, user, 'admin');
       const domain = domainOf(b);
@@ -244,10 +251,10 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
 
     async invites(b, user) {
       const emails = await verifiedEmails(db, user.id);
-      const github = await db.get("SELECT 1 AS x FROM identities WHERE user = ? AND provider = 'github'", [user.id]);
+      const logins = (await db.all("SELECT login FROM identities WHERE user = ? AND provider = 'github' AND login IS NOT NULL", [user.id])).map((r) => r.login);
       const ors = [], args = [Date.now()];
       if (emails.length) { ors.push(`(i.for_kind = 'email' AND i.for_value IN (${emails.map(() => '?').join(',')}))`); args.push(...emails); }
-      if (github && user.handle) { ors.push("(i.for_kind = 'github' AND i.for_value = ?)"); args.push(String(user.handle).toLowerCase()); }
+      if (logins.length) { ors.push(`(i.for_kind = 'github' AND i.for_value IN (${logins.map(() => '?').join(',')}))`); args.push(...logins); }
       if (!ors.length) return { invites: [] };
       const rows = await db.all(`SELECT i.id, i.role, i.expires, o.id AS org, o.name AS org_name FROM org_invites i JOIN orgs o ON o.id = i.org
         WHERE i.used = 0 AND i.expires > ? AND (${ors.join(' OR ')}) ORDER BY i.created`, args);
@@ -263,8 +270,8 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       if (inv.expires <= Date.now()) throw fail(400, 'this invitation has expired: ask for a new one');
       if (inv.for_kind === 'email' && !(await verifiedEmails(db, user.id)).includes(inv.for_value)) throw fail(404, 'no such invitation, or it was already used');
       if (inv.for_kind === 'github') {
-        const gh = await db.get("SELECT 1 AS x FROM identities WHERE user = ? AND provider = 'github'", [user.id]);
-        if (!gh || String(user.handle).toLowerCase() !== inv.for_value) throw fail(404, 'no such invitation, or it was already used');
+        const gh = await db.get("SELECT 1 AS x FROM identities WHERE user = ? AND provider = 'github' AND login = ?", [user.id, inv.for_value]);
+        if (!gh) throw fail(404, 'no such invitation, or it was already used');
       }
       // whoever flips used first owns the invitation: two accepts at once cannot both join
       if (!(await db.run('UPDATE org_invites SET used = 1 WHERE id = ? AND used = 0', [inv.id])).changes) throw fail(404, 'no such invitation, or it was already used');

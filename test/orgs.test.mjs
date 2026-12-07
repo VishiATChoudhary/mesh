@@ -244,3 +244,72 @@ test('domain removal and the verified-domain index', async () => {
   assert.equal((await post('org/domain/remove', { org: org.id, domain: 'rm.test' }, ana.token)).status, 200);
   assert.equal(await db.get('SELECT 1 AS x FROM org_domains WHERE domain = ?', ['rm.test']), undefined);
 });
+
+test('handle invites match the GitHub login, never users.handle (impersonation by handle squatting)', async () => {
+  const ana = await person('owner9', 'o9@o9.test');
+  const org = (await post('org/create', { name: 'Squat Co' }, ana.token)).org;
+  // Mallory signs in with Google first and takes the handle "squat", then links her own GitHub account by verified email
+  const g = await upsertUser(db, { provider: 'google', pid: 'g-mal', email: 'squat@mallory.test', verified: true, name: 'Squat' });
+  assert.equal(g.handle, 'squat');
+  const linked = await upsertUser(db, { provider: 'github', pid: 7777, email: 'squat@mallory.test', verified: true, login: 'mallory' });
+  assert.equal(linked.id, g.id);
+  const mal = { user: g, token: await newToken(db, g.id, 't') };
+  // the real GitHub user kaan arrives later and becomes kaan2
+  const real = await person('squat', 'squat@real.test');
+  assert.equal(real.user.handle, 'squat2');
+  const inv = (await post('org/invite', { org: org.id, for: '@squat' }, ana.token)).invite;
+  assert.deepEqual((await post('invites', {}, mal.token)).invites, []);
+  assert.equal((await post('invite/accept', { id: inv.id }, mal.token)).status, 404);
+  assert.equal(await roleOf(org.id, mal.user), undefined);
+  assert.equal((await post('invites', {}, real.token)).invites.length, 1);
+  assert.equal((await post('invite/accept', { id: inv.id }, real.token)).status, 200);
+  assert.equal(await roleOf(org.id, real.user), 'member');
+  // a login change on a later sign-in is picked up
+  await upsertUser(db, { provider: 'github', pid: real.user && (await db.get("SELECT pid FROM identities WHERE user = ? AND provider = 'github'", [real.user.id])).pid, verified: true, login: 'Squat-Renamed' });
+  assert.equal((await db.get("SELECT login FROM identities WHERE user = ? AND provider = 'github'", [real.user.id])).login, 'squat-renamed');
+});
+
+test('org/domains lists domains with the TXT record for unverified ones, to admins only', async () => {
+  const ana = await person('owner10', 'o10@o10.test');
+  const bob = await person('member10', 'm10@elsewhere.test');
+  const eve = await person('eve10', 'eve10@eve10.test');
+  const org = (await post('org/create', { name: 'List Co' }, ana.token)).org;
+  await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, bob.user.id, 'member', Date.now()]);
+  const a = await post('org/domain/add', { org: org.id, domain: 'a-list.test' }, ana.token);
+  const b = await post('org/domain/add', { org: org.id, domain: 'b-list.test' }, ana.token);
+  dns['b-list.test'] = [b.txt];
+  await post('org/domain/verify', { org: org.id, domain: 'b-list.test' }, ana.token);
+  assert.deepEqual((await post('org/domains', { org: org.id }, ana.token)).domains,
+    [{ domain: 'a-list.test', verified: false, txt: a.txt }, { domain: 'b-list.test', verified: true }]);
+  assert.equal((await post('org/domains', { org: org.id }, bob.token)).status, 403);
+  assert.equal((await post('org/domains', { org: org.id }, eve.token)).status, 404);
+});
+
+test('the OAuth callback runs autoJoin on every sign-in, not only the first', async () => {
+  const ana = await person('owner11', 'o11@other11.test');
+  const org = (await post('org/create', { name: 'Again Co' }, ana.token)).org;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u, init) => {
+    const s = String(u);
+    const j = (v) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
+    if (s === fake.token) return j({ access_token: 'a' });
+    if (s === `${fake.api}/user`) return j({ id: 9002, login: 'repeat', name: 'Re Peat' });
+    if (s === `${fake.api}/user/emails`) return j([{ email: 'repeat@again.test', primary: true, verified: true }]);
+    return real(u, init);
+  };
+  const signIn = async (state) => {
+    await db.run('INSERT INTO oauth_states (state, provider, verifier, next, created) VALUES (?, ?, ?, ?, ?)', [state, 'github', null, '/app', Date.now()]);
+    return (await finishAuth(db, 'github', fake, { state, code: 'c' }, 'http://hub')).user;
+  };
+  try {
+    const first = await signIn('st-a');
+    assert.equal(await roleOf(org.id, first), undefined); // the domain is not verified yet
+    const { txt } = await post('org/domain/add', { org: org.id, domain: 'again.test' }, ana.token);
+    dns['again.test'] = [txt];
+    // verify without the verify-time sweep reaching this user: take them out of the people it would find
+    await db.run('INSERT INTO org_domains (org, domain, verified, token) VALUES (?, ?, 1, ?) ON CONFLICT(org, domain) DO UPDATE SET verified = 1', [org.id, 'again.test', 'x']);
+    const second = await signIn('st-b');
+    assert.equal(second.id, first.id);
+    assert.equal(await roleOf(org.id, second), 'member');
+  } finally { globalThis.fetch = real; }
+});

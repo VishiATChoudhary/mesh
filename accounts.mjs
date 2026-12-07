@@ -61,7 +61,11 @@ async function freeHandle(db, want) {
 export async function upsertUser(db, { provider, pid, email, verified, name, login, avatar }) {
   pid = String(pid);
   const known = await db.get('SELECT user FROM identities WHERE provider = ? AND pid = ?', [provider, pid]);
-  if (known) return db.get('SELECT * FROM users WHERE id = ?', [known.user]);
+  const gh = provider === 'github' && login ? String(login).toLowerCase() : null;
+  if (known) {
+    if (gh) await db.run('UPDATE identities SET login = ? WHERE provider = ? AND pid = ?', [gh, provider, pid]); // GitHub logins can change
+    return db.get('SELECT * FROM users WHERE id = ?', [known.user]);
+  }
   const mail = email ? String(email).toLowerCase() : null;
   let userId = null;
   if (mail && verified) userId = (await db.get('SELECT user FROM identities WHERE email = ? AND verified = 1', [mail]))?.user || null;
@@ -71,8 +75,8 @@ export async function upsertUser(db, { provider, pid, email, verified, name, log
     await db.run('INSERT INTO users (id, name, handle, email, avatar, created) VALUES (?, ?, ?, ?, ?, ?)',
       [userId, name || login || handle, handle, mail, avatar || null, Date.now()]);
   }
-  await db.run('INSERT INTO identities (provider, pid, user, email, verified) VALUES (?, ?, ?, ?, ?) ON CONFLICT(provider, pid) DO NOTHING',
-    [provider, pid, userId, mail, verified ? 1 : 0]);
+  await db.run('INSERT INTO identities (provider, pid, user, email, verified, login) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(provider, pid) DO NOTHING',
+    [provider, pid, userId, mail, verified ? 1 : 0, gh]);
   return db.get('SELECT * FROM users WHERE id = ?', [userId]);
 }
 
