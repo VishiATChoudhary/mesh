@@ -160,9 +160,10 @@ test('open access is per team and explicit; a share narrowed to a team hides it 
   const anaSees = ok(await post('agents', {}, ana.token)).agents;
   assert.deepEqual([anaSees[0].level, anaSees[0].teams], ['see', ['A']]);
   assert.deepEqual(ok(await post('agents', {}, kaan.token)).agents[0].teams, ['A']);
-  // an unknown team name is refused, and the share keeps its teams
-  assert.equal((await post('publish', { agents: [{ local: 's1', name: 'billing', teams: ['Nope'] }] }, kaan.token)).status, 400);
+  // a team name that is not (or no longer) one of mine is dropped, never widening: the share is on no team at all
+  ok(await post('publish', { agents: [{ local: 's1', name: 'billing', teams: ['Nope'] }] }, kaan.token));
   assert.deepEqual(ok(await post('agents', {}, mia.token)).agents, []);
+  assert.deepEqual(ok(await post('agents', {}, ana.token)).agents, []);
   // closing B
   ok(await post('open', { set: true, level: 'off', team: 'B' }, kaan.token));
   assert.equal(ok(await post('open', {}, kaan.token)).teams.length, 0);

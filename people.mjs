@@ -20,7 +20,7 @@ export const PEOPLE_SCHEMA = `
 `;
 
 // the device (CLI token) that asked, so its answer goes back to the daemon that files it
-export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT'];
+export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'ALTER TABLE uagents ADD COLUMN device TEXT'];
 
 export const PEOPLE_ROUTES = ['publish', 'agents', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave'];
 
@@ -92,10 +92,15 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
   };
 
   // one of my teams by id, "org-slug/name" or a name that is unique among my teams
+  const myTeams = (uid) => db.all('SELECT t.id, t.name, o.slug FROM members m JOIN teams t ON t.id = m.team LEFT JOIN orgs o ON o.id = t.org WHERE m.user = ? AND m.gone = 0', [uid]);
+  const teamsCalled = (rows, raw) => {
+    const want = clean(raw, 120).toLowerCase();
+    return want ? rows.filter((t) => t.id === want || `${t.slug}/${t.name}`.toLowerCase() === want || String(t.name).toLowerCase() === want) : [];
+  };
+  const pickTeam = (rows, raw) => { const hit = teamsCalled(rows, raw); return hit.find((t) => t.id === raw) || (hit.length === 1 ? hit[0] : null); };
   async function myTeam(uid, raw) {
     const want = clean(raw, 120).toLowerCase();
-    const rows = await db.all('SELECT t.id, t.name, o.slug FROM members m JOIN teams t ON t.id = m.team LEFT JOIN orgs o ON o.id = t.org WHERE m.user = ? AND m.gone = 0', [uid]);
-    const hit = rows.filter((t) => t.id === want || `${t.slug}/${t.name}`.toLowerCase() === want || String(t.name).toLowerCase() === want);
+    const hit = teamsCalled(await myTeams(uid), raw);
     if (!want || !hit.length) throw fail(400, `you are not on a team called "${clean(raw, 60)}" (\`mesh teams\` lists yours)`);
     if (hit.length > 1) throw fail(409, `more than one of your teams is called "${clean(raw, 60)}": write it as ${hit.map((t) => `${t.slug}/${t.name}`).join(' or ')}`);
     return hit[0];
@@ -146,11 +151,16 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
     async publish(b, me) {
       const now = Date.now();
       const list = (Array.isArray(b.agents) ? b.agents.slice(0, LIMITS.agents) : []).filter((a) => clean(a?.local, 80));
-      const teamsOf = new Map(); // check every team name before writing anything
+      // which teams see each agent: ids (or, from older clients, unambiguous names) of teams I am on now. A team I
+      // left, or a name that no longer picks one team, is dropped: fewer teams, never all of them, and never an error
+      // that would take every agent on this machine offline
+      if (list.some((a) => a.teams != null && !Array.isArray(a.teams))) throw fail(400, 'teams is a list of team ids, or null for every team');
+      const teamsOf = new Map();
+      let mine = null;
       for (const a of list) {
         if (!Array.isArray(a.teams)) continue;
-        const ids = [];
-        for (const name of a.teams.slice(0, 50)) ids.push((await myTeam(me.id, name)).id);
+        mine ||= await myTeams(me.id);
+        const ids = a.teams.slice(0, 50).map((t) => pickTeam(mine, t)).filter(Boolean).map((t) => t.id);
         teamsOf.set(a, JSON.stringify([...new Set(ids)]));
       }
       const device = me.device || null;

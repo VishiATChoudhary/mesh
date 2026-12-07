@@ -181,7 +181,7 @@ const COMMANDS = {
     // an agent putting itself on the Mesh waits for its owner, unless the owner said agents may (mesh approve --always)
     const pending = !f.session && !c0.autoApprove;
     const share = { local: s.sessionId, sessionId: s.sessionId, kind: s.kind, transcript, cwd, project: path.basename(cwd), name, summary: typeof f.summary === 'string' ? f.summary.slice(0, 300) : '',
-      ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(pending ? { pending: true } : {}), ...(teams !== undefined ? { teams: teams || undefined } : {}), at: Date.now() };
+      ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(pending ? { pending: true } : {}), ...(teams !== undefined ? { teams: teams?.ids, teamNames: teams?.names } : {}), at: Date.now() };
     const was = shares().find((x) => x.local === share.local);
     if (was && !was.pending) delete share.pending; // already approved
     update(FILES.shares, [], (list) => { const i = list.findIndex((x) => x.local === share.local); if (i >= 0) list[i] = { ...list[i], ...share }; else list.push(share); });
@@ -189,7 +189,7 @@ const COMMANDS = {
     try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {} // visible now, not on the worker's next beat
     const c = config();
     if (shares().find((x) => x.local === share.local)?.pending) return `Waiting for ${c.user?.handle || c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they run \`mesh approve ${name}\` (or \`mesh approve --always\` once, so agents may share themselves).`;
-    if (c.user) return `Sharing this session as ${name}@${c.user.handle}${(shares().find((x) => x.local === share.local)?.teams || []).length ? ` with ${shares().find((x) => x.local === share.local).teams.join(', ')}` : ' with everyone you share a team with'}. A background copy answers; this session is never interrupted. To let someone read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask --team <team>\`.`;
+    if (c.user) { const saved = shares().find((x) => x.local === share.local); return `Sharing this session as ${name}@${c.user.handle}${saved?.teams?.length ? ` with ${(saved.teamNames || saved.teams).join(', ')}` : ' with everyone you share a team with'}. A background copy answers; this session is never interrupted. To let someone read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask --team <team>\`.`; }
     return `Sharing this session as ${name}@${c.member.name} on ${where(c)}. A background copy answers teammates; this session is never interrupted. Teammates see its name; to let them read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask\`.`;
   },
 

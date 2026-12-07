@@ -52,16 +52,18 @@ export function trustRoutes(db) {
         if (!target) throw fail(404, 'nobody has that handle');
       } else if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
         target = (await db.get('SELECT user AS id FROM identities WHERE verified = 1 AND LOWER(email) = ? ORDER BY user LIMIT 1', [to]))?.id || null;
-        if (!target) email = to;
+        email = to;
       } else throw fail(400, 'ask for a @handle or an email address');
       if (target === user.id) throw fail(400, 'that is you');
-      if (!target) {
-        const dup = await db.get('SELECT id FROM trust WHERE a = ? AND b IS NULL AND to_email = ?', [user.id, email]);
+      if (email) {
+        // an address answers the same whoever owns it: always a pending request of its own, shown to the asker by
+        // the address, so asking cannot tell you whose it is or whether you already trust them
+        const dup = await db.get("SELECT id FROM trust WHERE a = ? AND to_email = ? AND status = 'pending'", [user.id, email]);
         if (dup) return { id: dup.id, state: 'pending' };
       } else {
-        const have = await db.get('SELECT id, a, status FROM trust WHERE (a = ? AND b = ?) OR (a = ? AND b = ?)', [user.id, target, target, user.id]);
+        const have = await db.get("SELECT id, a, status FROM trust WHERE (a = ? AND b = ?) OR (a = ? AND b = ?) ORDER BY status = 'accepted' DESC, a = ? DESC", [user.id, target, target, user.id, target]);
         if (have && have.status === 'pending' && have.a !== user.id) { // they already asked: asking back is accepting
-          await db.run("UPDATE trust SET status = 'accepted' WHERE id = ?", [have.id]);
+          await routes['trust/accept']({ id: have.id }, user);
           return { id: have.id, state: 'accepted' };
         }
         if (have) return { id: have.id, state: have.status };
@@ -73,7 +75,13 @@ export function trustRoutes(db) {
     },
 
     async 'trust/accept'(b, user) {
-      if (!(await db.run("UPDATE trust SET status = 'accepted' WHERE id = ? AND b = ? AND status = 'pending'", [String(b.id || ''), user.id])).changes) throw fail(404, 'no such request');
+      const row = await db.get("SELECT id, a FROM trust WHERE id = ? AND b = ? AND status = 'pending'", [String(b.id || ''), user.id]);
+      if (!row) throw fail(404, 'no such request');
+      // one row per pair once accepted: other requests between the two (by address or handle) are settled by this one
+      const pair = '((a = ? AND b = ?) OR (a = ? AND b = ?))';
+      const have = await db.get(`SELECT id FROM trust WHERE status = 'accepted' AND ${pair}`, [row.a, user.id, user.id, row.a]);
+      if (!have) await db.run("UPDATE trust SET status = 'accepted' WHERE id = ? AND status = 'pending'", [row.id]);
+      await db.run(`DELETE FROM trust WHERE status = 'pending' AND ${pair}`, [row.a, user.id, user.id, row.a]);
       return { ok: true };
     },
 
@@ -91,7 +99,7 @@ export function trustRoutes(db) {
         const mine = r.a === user.id;
         const other = mine ? { user: r.b, handle: r.bh, name: r.bn } : { user: r.a, handle: r.ah, name: r.an };
         if (r.status === 'accepted') out.trusted.push({ id: r.id, ...other });
-        else if (mine) out.outgoing.push({ id: r.id, to: r.bh ? `@${r.bh}` : r.to_email, created: r.created });
+        else if (mine) out.outgoing.push({ id: r.id, to: r.to_email || `@${r.bh}`, created: r.created }); // by address: never whose it is
         else out.incoming.push({ id: r.id, from: other, created: r.created });
       }
       return out;

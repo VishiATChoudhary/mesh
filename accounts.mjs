@@ -6,7 +6,7 @@ import { autoJoin } from './orgs.mjs';
 export const ACCOUNTS_SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, handle TEXT UNIQUE, email TEXT, avatar TEXT, created INTEGER);
   CREATE TABLE IF NOT EXISTS identities (
-    provider TEXT, pid TEXT, user TEXT, email TEXT, verified INTEGER DEFAULT 0, PRIMARY KEY (provider, pid));
+    provider TEXT, pid TEXT, user TEXT, email TEXT, verified INTEGER DEFAULT 0, login TEXT, PRIMARY KEY (provider, pid));
   CREATE INDEX IF NOT EXISTS identities_user ON identities (user);
   CREATE TABLE IF NOT EXISTS sessions (hash TEXT PRIMARY KEY, user TEXT, created INTEGER, seen INTEGER, expires INTEGER);
   CREATE TABLE IF NOT EXISTS tokens (hash TEXT PRIMARY KEY, id TEXT, user TEXT, label TEXT, created INTEGER, used INTEGER);
@@ -62,11 +62,11 @@ export async function upsertUser(db, { provider, pid, email, verified, name, log
   pid = String(pid);
   const known = await db.get('SELECT user FROM identities WHERE provider = ? AND pid = ?', [provider, pid]);
   const gh = provider === 'github' && login ? String(login).toLowerCase() : null;
-  if (known) {
-    if (gh) await db.run('UPDATE identities SET login = ? WHERE provider = ? AND pid = ?', [gh, provider, pid]); // GitHub logins can change
+  const mail = email ? String(email).toLowerCase() : null;
+  if (known) { // the provider's word now: an address can change or become verified (GitHub logins change too); never relinked
+    await db.run('UPDATE identities SET email = ?, verified = ?, login = COALESCE(?, login) WHERE provider = ? AND pid = ?', [mail, verified ? 1 : 0, gh, provider, pid]);
     return db.get('SELECT * FROM users WHERE id = ?', [known.user]);
   }
-  const mail = email ? String(email).toLowerCase() : null;
   let userId = null;
   if (mail && verified) userId = (await db.get('SELECT user FROM identities WHERE email = ? AND verified = 1', [mail]))?.user || null;
   if (!userId) {
@@ -144,14 +144,25 @@ export async function startDevice(db, label, origin) {
   }
 }
 
+const userCodeOf = (raw) => {
+  const letters = String(raw || '').toUpperCase().replace(/[^A-Z]/g, '');
+  return letters.length === 8 ? `${letters.slice(0, 4)}-${letters.slice(4)}` : null;
+};
+
 // a signed-in person confirms the code shown by their CLI; null when no live, unclaimed device has it
 export async function approveDevice(db, userId, raw) {
-  const letters = String(raw || '').toUpperCase().replace(/[^A-Z]/g, '');
-  if (letters.length !== 8) return null;
-  const uc = `${letters.slice(0, 4)}-${letters.slice(4)}`;
+  const uc = userCodeOf(raw);
+  if (!uc) return null;
   const r = await db.run('UPDATE devices SET user = ? WHERE user_code = ? AND user IS NULL AND expires > ?', [userId, uc, Date.now()]);
   if (!r.changes) return null;
   return { label: (await db.get('SELECT label FROM devices WHERE user_code = ?', [uc]))?.label ?? null };
+}
+
+// what the browser shows before approving: which machine asked and how long ago, so a code someone else started stands out
+export async function checkDevice(db, raw) {
+  const uc = userCodeOf(raw);
+  const d = uc && await db.get('SELECT label, created FROM devices WHERE user_code = ? AND user IS NULL AND expires > ?', [uc, Date.now()]);
+  return d ? { label: d.label, age_s: Math.max(0, Math.floor((Date.now() - d.created) / 1000)) } : null;
 }
 
 // the CLI's poll: {pending}, {error: 'expired'} (also for codes never issued or already collected), or the token, once
@@ -168,7 +179,9 @@ export async function collectDevice(db, rawCode) {
   if (!user) return { error: 'expired' };
   const token = await newToken(db, user.id, d.label);
   const { id } = await db.get('SELECT id FROM tokens WHERE hash = ?', [hash(token)]);
-  await autoJoin(db, user); // a person who signed up before their domain was verified joins when they next use the CLI
+  // a person who signed up before their domain was verified joins when they next use the CLI; the token is minted
+  // and the device row spent already, so a failure here must not lose it: it is tried again at the next sign-in
+  try { await autoJoin(db, user); } catch (e) { console.error('auto-join after device sign-in failed:', e.message); }
   return { token, id, user };
 }
 

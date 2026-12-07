@@ -74,7 +74,7 @@ async function addMember(db, orgId, user, role, teamId) {
 async function leaveOrg(db, orgId, userId) {
   await db.run('DELETE FROM org_members WHERE org = ? AND user = ?', [orgId, userId]);
   await db.run('INSERT INTO org_left (org, user) VALUES (?, ?) ON CONFLICT(org, user) DO NOTHING', [orgId, userId]);
-  await db.run('UPDATE members SET gone = 1 WHERE user = ? AND team IN (SELECT id FROM teams WHERE org = ?)', [userId, orgId]);
+  await db.run('UPDATE members SET gone = 1, admin = 0 WHERE user = ? AND team IN (SELECT id FROM teams WHERE org = ?)', [userId, orgId]);
   await pruneDisconnected(db, userId);
 }
 

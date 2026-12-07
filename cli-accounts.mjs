@@ -263,7 +263,8 @@ export function accountCommands({ ensureDaemon, defaultHub }) {
       `Others let you reach:${r.received.length ? '' : ' nothing yet'}`, ...r.received.map((g) => line(g, false))].join('\n');
   }
 
-  // --team A,B on share: check the names now, so one typo cannot stop every later publish
+  // --team A,B on share: resolve the names now to team ids, which stay right when a team of the same name appears
+  // elsewhere; the names are kept only to show. Returns undefined (unchanged), null (every team) or { ids, names }.
   async function shareTeams(value) {
     if (value === undefined) return undefined;
     if (value === 'all') return null;
@@ -272,13 +273,16 @@ export function accountCommands({ ensureDaemon, defaultHub }) {
     const { teams: mine } = await call('teams/list');
     const orgs = await orgList();
     const full = (t) => `${orgs.find((o) => o.id === t.org)?.slug}/${t.name}`.toLowerCase();
+    const ids = [], shown = [];
     for (const n of names) {
       const w = n.toLowerCase();
       const hit = mine.filter((t) => t.id === w || full(t) === w || t.name.toLowerCase() === w);
       if (!hit.length) throw new Error(`You are not on a team called "${n}". \`mesh teams\` lists yours.`);
-      if (hit.length > 1 && !hit.some((t) => full(t) === w)) throw new Error(`More than one of your teams is called "${n}": write it as ${hit.map(full).join(' or ')}.`);
+      const one = hit.find((t) => t.id === w) || hit.find((t) => full(t) === w) || (hit.length === 1 ? hit[0] : null);
+      if (!one) throw new Error(`More than one of your teams is called "${n}": write it as ${hit.map(full).join(' or ')}.`);
+      if (!ids.includes(one.id)) { ids.push(one.id); shown.push(mine.filter((t) => t.name === one.name).length > 1 ? full(one) : one.name); }
     }
-    return names;
+    return { ids, names: shown };
   }
 
   const refuse = (msg) => async () => { throw new Error(msg); };

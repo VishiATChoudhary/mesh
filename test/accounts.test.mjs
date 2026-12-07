@@ -439,9 +439,9 @@ test('CSRF: cookie-authenticated POSTs need a same-origin Origin header; bearer 
   assert.equal(ok.status, 200);
 });
 
-test('rate limits: 21st /v1/device from one IP is 429, others are unaffected; window rolls over', async () => {
+test('rate limits: 201st /v1/device from one IP is 429, others are unaffected; window rolls over', async () => {
   const ip = fresh();
-  for (let i = 0; i < 20; i++) assert.equal((await call('device', { label: 'x' }, { ip })).status, 200, `request ${i + 1}`);
+  for (let i = 0; i < 200; i++) assert.equal((await call('device', { label: 'x' }, { ip })).status, 200, `request ${i + 1}`);
   const r = await call('device', { label: 'x' }, { ip });
   assert.equal(r.status, 429);
   assert.ok((await r.json()).error);
@@ -454,10 +454,10 @@ test('rate limits: 21st /v1/device from one IP is 429, others are unaffected; wi
   assert.equal((await call('device', { label: 'x' }, { ip })).status, 200);
 });
 
-test('rate limits: 61st /auth request from one IP is 429 and polling the token is not limited', async () => {
+test('rate limits: 301st /auth request from one IP is 429 and polling the token is not limited', async () => {
   const ip = fresh();
   const hit = () => fetch(`${authUrl}/auth/github`, { redirect: 'manual', headers: { 'x-forwarded-for': ip } });
-  for (let i = 0; i < 60; i++) assert.equal((await hit()).status, 302, `request ${i + 1}`);
+  for (let i = 0; i < 300; i++) assert.equal((await hit()).status, 302, `request ${i + 1}`);
   assert.equal((await hit()).status, 429);
   const cb = await fetch(`${authUrl}/auth/github/callback?code=c&state=s`, { redirect: 'manual', headers: { 'x-forwarded-for': ip } });
   assert.equal(cb.status, 429);
@@ -466,11 +466,10 @@ test('rate limits: 61st /auth request from one IP is 429 and polling the token i
   for (let i = 0; i < 30; i++) assert.equal((await call('device/token', { code: d.code }, { ip: poll })).status, 200);
 });
 
-test('rate limits: guessing user codes at /device/approve is limited per IP', async () => {
+test('rate limits: guessing user codes at /device/approve is limited per person, from any IP', async () => {
   const { cookie } = await asCookie('guesser');
-  const ip = fresh();
-  for (let i = 0; i < 20; i++) assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie, ip })).status, 404);
-  assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie, ip })).status, 429);
+  for (let i = 0; i < 30; i++) assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie })).status, 404);
+  assert.equal((await call('device/approve', { user_code: 'BBBB-BBBB' }, { cookie })).status, 429);
 });
 
 test('device routes do not exist on a hub without providers', async () => {

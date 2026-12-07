@@ -36,7 +36,7 @@
 // Accounts mode adds:
 //   GET  /login  /app  /device  /invite/<id>      -> the web pages (sign in, dashboard, CLI approval, org invitation)
 //   GET  /auth/<github|google>  /auth/<provider>/callback   -> OAuth sign-in;  POST /auth/logout
-//   POST /v1/me  /v1/device  /v1/device/token  /v1/device/approve   -> who I am, `mesh login`
+//   POST /v1/me  /v1/device  /v1/device/token  /v1/device/check  /v1/device/approve   -> who I am, `mesh login`
 //   POST /v1/tokens  /v1/tokens/revoke                              -> my CLI tokens
 //   POST /v1/<org routes>   (orgs.mjs: organizations, teams, invitations, verified domains)
 //   POST /v1/trust/...      (trust.mjs: trusted people)
@@ -48,7 +48,7 @@ import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -86,7 +86,7 @@ function serveStatic(req, res, p) {
 
 export const LIMITS = {
   body: 1 << 20, question: 4000, answer: 8000, digest: 60_000, summary: 300, agents: 50,
-  asksPerHour: 240, waitMs: 25_000, onlineMs: 90_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
+  asksPerHour: 240, devicePerIp: 200, deviceCodesPerUser: 30, authPerIp: 300, waitMs: 25_000, onlineMs: 90_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
 };
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
@@ -554,7 +554,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const { origin } = hubOrigin(req);
     const url = new URL(req.url, 'http://x');
     try {
-      if (await rateLimited(db, `auth:${clientIp(req)}`, 60)) return html(res, 429, 'too many sign-in attempts: wait a few minutes');
+      if (await rateLimited(db, `auth:${clientIp(req)}`, LIMITS.authPerIp)) return html(res, 429, 'too many sign-in attempts: wait a few minutes');
       if (!callback) {
         const to = await startAuth(db, provider, cfg, url.searchParams.get('next'), origin);
         res.writeHead(302, { location: to, 'set-cookie': oauthCookie(new URL(to).searchParams.get('state'), { secure: secureCookie(req) }), 'cache-control': 'no-store' });
@@ -598,35 +598,44 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   }
 
   // routes of an accounts hub that belong to a person rather than a team member
-  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES, ...TRUST_ROUTES]);
+  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/check', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES, ...TRUST_ROUTES]);
   let orgHandlers = null, trustHandlers = null, peopleHandlers = null;
   async function userRoute(req, res, name) {
     try {
       const b = await readBody(req);
       res.setHeader('cache-control', 'no-store');
-      const tooMany = async (scope) => {
-        if (!(await rateLimited(db, `${scope}:${clientIp(req)}`, 20))) return false;
+      const tooMany = async (key, limit) => {
+        if (!(await rateLimited(db, key, limit))) return false;
         json(res, 429, { error: 'too many requests: wait a few minutes' });
         return true;
       };
       const refuse = (who) => json(res, who.error[0], { error: who.error[1] });
-      if (name === 'device') return (await tooMany('device')) ? undefined : json(res, 200, await startDevice(db, b.label, hubOrigin(req).origin));
+      // starting sign-ins is per address, with room for an office behind one NAT
+      if (name === 'device') return (await tooMany(`device:${clientIp(req)}`, LIMITS.devicePerIp)) ? undefined : json(res, 200, await startDevice(db, b.label, hubOrigin(req).origin));
       if (name === 'device/token') { // the CLI polls this every few seconds: its secret code is its only credential
         const r = await collectDevice(db, b.code);
         return json(res, r.error ? 400 : 200, r);
       }
       const who = await whoAsks(req);
-      if (name === 'device/approve') {
-        if (await tooMany('approve')) return;
+      if (name === 'device/approve' || name === 'device/check') {
         if (who.error) return refuse(who);
         if (who.via !== 'cookie') return json(res, 403, { error: 'approve a device from the signed-in browser, not with a token' });
+        // guessing user codes, by looking them up or by claiming them, is limited per person wherever they come from
+        if (await tooMany(`devcode:${who.user.id}`, LIMITS.deviceCodesPerUser)) return;
+        if (name === 'device/check') {
+          const c = await checkDevice(db, b.user_code);
+          return c ? json(res, 200, c) : json(res, 404, { error: 'no such code, or it has expired: run `mesh login` again' });
+        }
         const r = await approveDevice(db, who.user.id, b.user_code);
         return r ? json(res, 200, { ok: true, label: r.label }) : json(res, 404, { error: 'no such code, or it has expired: run `mesh login` again' });
       }
       if (who.error) return refuse(who);
       if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: await myOrgs(db, who.user.id) });
       if (name === 'tokens') return json(res, 200, { tokens: await tokenList(db, who.user.id) });
-      if (name === 'tokens/revoke') { await revokeToken(db, who.user.id, b.id); return json(res, 200, { ok: true }); }
+      if (name === 'tokens/revoke') {
+        if (await revokeToken(db, who.user.id, b.id)) await machineGone(who.user.id, String(b.id));
+        return json(res, 200, { ok: true });
+      }
       if (ORG_ROUTES.includes(name)) {
         // lookups of DNS and the creation of things are the costly or spammable ones: cap them per person
         const cap = { 'org/domain/verify': 30, 'org/create': 20, 'org/invite': 60 }[name];
@@ -646,6 +655,20 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       console.error(e);
       return json(res, 500, { error: 'internal error' });
     }
+  }
+
+  // a signed-out machine shares nothing: its agents leave the hub and questions waiting for them fail now
+  async function machineGone(uid, device) {
+    const agents = (await db.all('SELECT id FROM uagents WHERE user = ? AND device = ?', [uid, device])).map((a) => a.id);
+    if (!agents.length) return;
+    const marks = agents.map(() => '?').join(',');
+    const asks = await db.all(`SELECT id, from_member FROM asks WHERE team IS NULL AND to_member = ? AND to_agent IN (${marks}) AND status IN ('queued', 'delivered')`, [uid, ...agents]);
+    const now = Date.now();
+    for (const x of asks) {
+      await db.run("UPDATE asks SET status = 'failed', error = ?, updated = ? WHERE id = ? AND status IN ('queued', 'delivered')", ['that machine signed out of Mesh', now, x.id]);
+      wake(`a:${x.id}`); wake(`m:${x.from_member}`);
+    }
+    await db.run(`DELETE FROM uagents WHERE user = ? AND id IN (${marks})`, [uid, ...agents]);
   }
 
   // the signed-in web pages of an accounts hub: sign in, approve a CLI, the dashboard and invitations. Signed out,

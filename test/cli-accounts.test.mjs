@@ -132,7 +132,10 @@ test('share to a team, grant, and a teammate asks it', async () => {
   await mesh('ana', ['approve', '--always']);
   const r = await mesh('ana', ['share', '--name', 'billing', '--summary', 'invoice export', '--team', 'Billing', '--transcript', transcript], x);
   assert.equal(r.code, 0, r.err);
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(home('ana'), 'shares.json'), 'utf8'))[0].teams, ['Billing']);
+  const saved = JSON.parse(fs.readFileSync(path.join(home('ana'), 'shares.json'), 'utf8'))[0];
+  const billing = await hub.db.get("SELECT id FROM teams WHERE name = 'Billing'");
+  assert.deepEqual([saved.teams, saved.teamNames], [[billing.id], ['Billing']]); // the id is what is published
+  assert.match(r.out, /with Billing/);
   const bad = await mesh('ana', ['share', '--name', 'billing', '--team', 'Nope', '--transcript', transcript], x);
   assert.notEqual(bad.code, 0);
   assert.match(bad.err, /Nope/);
