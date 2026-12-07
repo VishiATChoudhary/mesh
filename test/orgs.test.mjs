@@ -325,7 +325,7 @@ test('teams: a member creates one and administers it; org admins add anyone; pla
   for (const p of [eve, fay]) await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, p.user.id, 'member', Date.now()]);
   await autoJoin(db, eve.user); // no verified domain: nothing happens, so join them to everyone by hand
   const every = (await post('teams/list', { org: org.id }, owner.token)).teams.find((t) => t.everyone);
-  assert.ok(every && every.admin === false && every.org === org.id);
+  assert.ok(every && every.admin === true && every.org === org.id); // the org owner administers every team
   for (const p of [eve, fay]) await db.run('INSERT INTO members (id, team, name, created, gone, user) VALUES (?, ?, ?, ?, 0, ?)', [`m_${p.user.id}`, every.id, p.user.handle, Date.now(), p.user.id]);
 
   const made = await post('team/create', { org: org.id, name: 'Backend' }, eve.token);

@@ -299,7 +299,9 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
     // ---- teams inside an organization
     async 'teams/list'(b, user) {
       if (b.org) await need(b, user, 'member');
-      const rows = await db.all(`SELECT t.id, t.name, t.org, t.everyone, m.admin FROM members m JOIN teams t ON t.id = m.team
+      // admin is the effective flag: a team admin, or an owner or admin of the team's organization
+      const rows = await db.all(`SELECT t.id, t.name, t.org, t.everyone, (m.admin = 1 OR o.role IN ('owner', 'admin')) AS admin
+        FROM members m JOIN teams t ON t.id = m.team LEFT JOIN org_members o ON o.org = t.org AND o.user = m.user
         WHERE m.user = ? AND m.gone = 0 AND t.org IS NOT NULL ${b.org ? 'AND t.org = ?' : ''} ORDER BY t.created, t.id`, b.org ? [user.id, b.org] : [user.id]);
       return { teams: rows.map(teamView) };
     },

@@ -62,14 +62,17 @@ test('tokens are stored only as hashes and resolve to the user', async () => {
 
 test('accounts mode: member tokens get 401, account tokens pass auth', async () => {
   assert.equal(hub.accounts, true);
-  const member = (await (await post('teams', { team: 'T', name: 'a' })).json()).token;
+  assert.equal((await post('teams', { team: 'T', name: 'a' })).status, 403); // anonymous teams are off: sign in instead
+  const body = Buffer.from(JSON.stringify({ k: 'member', m: 'x', t: 'y' })).toString('base64url');
+  const member = `${body}.${crypto.createHmac('sha256', 'test').update(body).digest('base64url')}`;
   const r = await post('agents', {}, member);
   assert.equal(r.status, 401);
   assert.match((await r.json()).error, /mesh login/);
   const u = await upsertUser(db, { provider: 'github', pid: 9, verified: true, login: 'auth' });
   const raw = await newToken(db, u.id, 'cli');
   const ok = await post('agents', {}, raw);
-  assert.equal(ok.status, 403); // authenticated, but no user routes yet
+  assert.equal(ok.status, 200);
+  assert.deepEqual((await ok.json()).agents, []);
 });
 
 test('without providers the hub is unchanged', async () => {

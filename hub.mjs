@@ -31,6 +31,8 @@
 //   GET  /dl/<file>                         -> the client files the installer fetches
 //
 // Every /v1 call but teams and join carries "authorization: Bearer <member token>".
+// A hub with sign-in providers (accounts mode) takes an account token or session cookie instead, answers the
+// routes above per person (people.mjs), and switches off anonymous teams and join.
 import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -38,11 +40,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
+import { PEOPLE_SCHEMA, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
 import { ACCOUNTS_SCHEMA, providersFromEnv, startDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
@@ -168,6 +171,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     await db.script(ACCOUNTS_SCHEMA);
     await db.script(ORGS_SCHEMA);
     await db.script(TRUST_SCHEMA);
+    await db.script(PEOPLE_SCHEMA);
     for (const sql of ORGS_ALTERS) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
@@ -583,7 +587,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
 
   // routes of an accounts hub that belong to a person rather than a team member
   const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES, ...TRUST_ROUTES]);
-  let orgHandlers = null, trustHandlers = null;
+  let orgHandlers = null, trustHandlers = null, peopleHandlers = null;
   async function userRoute(req, res, name) {
     try {
       const b = await readBody(req);
@@ -644,15 +648,18 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     try {
       const b = await readBody(req);
       let me = null;
+      if (accounts && OPEN.has(name)) return json(res, 403, { error: 'this hub uses accounts: sign in with `mesh login`' });
       if (!OPEN.has(name)) {
         const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
         const t = verify(bearer, 'member');
         if (t && accounts) return json(res, 401, { error: 'Mesh now has accounts on this hub: run `mesh login`' });
-        const user = !t && accounts ? await tokenUser(db, bearer) : null;
-        if (user) {
-          me = { kind: 'user', user };
-          // routes that take a team member become user routes in the next tasks
-          return json(res, 403, { error: 'this route is not available to accounts yet' });
+        if (accounts) {
+          // a person signed in with `mesh login` (token) or in the browser (cookie): their own agents, grants and asks
+          const who = await whoAsks(req);
+          if (who.error) return json(res, who.error[0], { error: who.error[0] === 401 ? 'not signed in: run `mesh login`' : who.error[1] });
+          if (!PEOPLE_ROUTES.includes(name)) return json(res, 403, { error: 'teams on this hub belong to organizations: use `mesh org` and `mesh team`' });
+          peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id });
+          return json(res, 200, await peopleHandlers[name](b, who.user));
         }
         const m = t && await Q('memberGet').get(t.m);
         if (!m || m.gone) return json(res, 401, { error: 'not a member of a team on this hub (removed, or the hub was reset): join again with an invite' });
