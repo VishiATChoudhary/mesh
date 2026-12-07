@@ -119,9 +119,16 @@ async function begin(provider, next) {
   const r = await fetch(`${authUrl}/auth/${provider}${next ? `?next=${encodeURIComponent(next)}` : ''}`, { redirect: 'manual' });
   assert.equal(r.status, 302);
   const loc = new URL(r.headers.get('location'));
-  return { loc, state: loc.searchParams.get('state') };
+  const state = loc.searchParams.get('state');
+  const set = r.headers.getSetCookie().find((c) => c.startsWith('mesh_oauth='));
+  assert.match(set, new RegExp(`^mesh_oauth=${state};`));
+  assert.match(set, /HttpOnly/); assert.match(set, /SameSite=Lax/); assert.match(set, /Path=\/auth/); assert.match(set, /Max-Age=600/);
+  states.set(state, `mesh_oauth=${state}`);
+  return { loc, state };
 }
-const callback = (provider, code, state) => fetch(`${authUrl}/auth/${provider}/callback?code=${code}&state=${state}`, { redirect: 'manual' });
+// the browser that began sign-in sends its mesh_oauth cookie back; pass cookie to override
+const states = new Map();
+const callback = (provider, code, state, cookie = states.get(state)) => fetch(`${authUrl}/auth/${provider}/callback?code=${code}&state=${state}`, { redirect: 'manual', headers: cookie ? { cookie } : {} });
 
 test('GitHub round trip ends in a session cookie and /v1/me', async () => {
   const { loc, state } = await begin('github', '/app/teams');
@@ -149,7 +156,8 @@ test('the cookie is Secure behind an https proxy', async () => {
   const r0 = await fetch(`${authUrl}/auth/github`, { redirect: 'manual', headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mesh.example' } });
   const loc = new URL(r0.headers.get('location'));
   assert.equal(loc.searchParams.get('redirect_uri'), 'https://mesh.example/auth/github/callback');
-  const r = await fetch(`${authUrl}/auth/github/callback?code=code-github&state=${loc.searchParams.get('state')}`, { redirect: 'manual', headers: { 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mesh.example' } });
+  assert.match(r0.headers.getSetCookie().find((c) => c.startsWith('mesh_oauth=')), /; Secure/);
+  const r = await fetch(`${authUrl}/auth/github/callback?code=code-github&state=${loc.searchParams.get('state')}`, { redirect: 'manual', headers: { cookie: `mesh_oauth=${loc.searchParams.get('state')}`, 'x-forwarded-proto': 'https', 'x-forwarded-host': 'mesh.example' } });
   assert.match(r.headers.getSetCookie().find((c) => c.startsWith('mesh_session=')), /; Secure/);
 });
 
@@ -172,7 +180,7 @@ test('Google round trip uses PKCE and links to the same user by verified email',
 test('a callback with an unknown state is refused with no cookie', async () => {
   const r = await callback('github', 'code-github', 'never-issued');
   assert.equal(r.status, 400);
-  assert.equal(r.headers.getSetCookie().length, 0);
+  assert.equal(r.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
   assert.equal((await callback('github', 'code-github', '')).status, 400);
   assert.equal((await fetch(`${authUrl}/auth/github/callback`, { redirect: 'manual' })).status, 400);
 });
@@ -182,23 +190,23 @@ test('a state works once, only for its provider, and not after ten minutes', asy
   assert.equal((await callback('github', 'code-github', state)).status, 302);
   const again = await callback('github', 'code-github', state);
   assert.equal(again.status, 400);
-  assert.equal(again.headers.getSetCookie().length, 0);
+  assert.equal(again.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
   const other = (await begin('github')).state;
   assert.equal((await callback('google', 'code-google', other)).status, 400); // wrong provider
   const old = (await begin('github')).state;
   await authHub.db.run('UPDATE oauth_states SET created = ? WHERE state = ?', [Date.now() - 11 * 60_000, old]);
   const late = await callback('github', 'code-github', old);
   assert.equal(late.status, 400);
-  assert.equal(late.headers.getSetCookie().length, 0);
+  assert.equal(late.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
 });
 
 test('a bad code, or the user denying access, gives no cookie', async () => {
   const bad = await callback('github', 'wrong', (await begin('github')).state);
   assert.ok(bad.status >= 400);
-  assert.equal(bad.headers.getSetCookie().length, 0);
+  assert.equal(bad.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
   const denied = await fetch(`${authUrl}/auth/github/callback?error=access_denied&state=${(await begin('github')).state}`, { redirect: 'manual' });
   assert.equal(denied.status, 400);
-  assert.equal(denied.headers.getSetCookie().length, 0);
+  assert.equal(denied.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
 });
 
 test('a GitHub user with only an unverified email becomes a separate user', async () => {
@@ -270,4 +278,17 @@ test('/auth routes do not exist on a hub without providers', async () => {
     assert.equal((await fetch(`${u}/auth/github`, { redirect: 'manual' })).status, 404);
     assert.equal((await fetch(`${u}/v1/me`, { method: 'POST' })).status, 404);
   } finally { await stop(h); }
+});
+
+test('login CSRF: a callback without this browser\'s mesh_oauth cookie is refused and does not spend the state', async () => {
+  const { state } = await begin('github');
+  for (const cookie of [null, 'mesh_oauth=someone-elses-state', 'mesh_oauth=']) {
+    const r = await callback('github', 'code-github', state, cookie);
+    assert.equal(r.status, 400);
+    assert.equal(r.headers.getSetCookie().filter((c) => c.startsWith('mesh_session=')).length, 0);
+  }
+  const ok = await callback('github', 'code-github', state); // the real browser can still finish
+  assert.equal(ok.status, 302);
+  assert.ok(cookieOf(ok));
+  assert.match(ok.headers.getSetCookie().find((c) => c.startsWith('mesh_oauth=')), /Max-Age=0/);
 });

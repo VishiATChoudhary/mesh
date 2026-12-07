@@ -36,7 +36,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, userView } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -538,15 +538,20 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     try {
       if (!callback) {
         const to = await startAuth(db, provider, cfg, url.searchParams.get('next'), origin);
-        res.writeHead(302, { location: to, 'cache-control': 'no-store' });
+        res.writeHead(302, { location: to, 'set-cookie': oauthCookie(new URL(to).searchParams.get('state'), { secure: secureCookie(req) }), 'cache-control': 'no-store' });
         return res.end();
       }
+      // the state must come back in the cookie of the browser that began sign-in; a mismatch leaves the row unspent
+      const wanted = url.searchParams.get('state');
+      if (!wanted || readCookie(req, 'mesh_oauth') !== wanted) return html(res, 400, 'this sign-in was not started in this browser: start again');
       const { user, next } = await finishAuth(db, provider, cfg, Object.fromEntries(url.searchParams), origin);
       const raw = await newSession(db, user.id);
-      res.writeHead(302, { location: next, 'set-cookie': sessionCookie(raw, { secure: secureCookie(req) }), 'cache-control': 'no-store' });
+      const secure = secureCookie(req);
+      res.writeHead(302, { location: next, 'set-cookie': [sessionCookie(raw, { secure }), oauthCookie('', { secure })], 'cache-control': 'no-store' });
       return res.end();
     } catch (e) {
       if (!e.code) console.error('sign-in failed:', e.message);
+      if (callback) res.setHeader('set-cookie', oauthCookie('', { secure: secureCookie(req) }));
       return html(res, e.code >= 400 && e.code < 600 ? e.code : 500, e.code ? e.message : 'sign-in failed');
     }
   }

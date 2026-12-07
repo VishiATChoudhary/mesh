@@ -199,4 +199,9 @@ export function sessionCookie(raw, { secure }) {
   return `${SESSION_COOKIE}=${raw}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Lax; Path=/; Max-Age=${raw ? SESSION_MS / 1000 : 0}`;
 }
 
+// binds a sign-in to the browser that began it: the callback must carry the state it was given
+export function oauthCookie(state, { secure }) {
+  return `mesh_oauth=${state || ''}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Lax; Path=/auth; Max-Age=${state ? STATE_MS / 1000 : 0}`;
+}
+
 export const userView = (u) => ({ id: u.id, name: u.name, handle: u.handle, email: u.email, avatar: u.avatar });
