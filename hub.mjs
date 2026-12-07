@@ -36,6 +36,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { ACCOUNTS_SCHEMA, providersFromEnv, tokenUser } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -124,8 +125,10 @@ function libsqlStore(url, token) {
 
 // Teams, invite codes and access all live here: the hub signs its own member tokens and decides, on every
 // request, who may see, read or ask which agent. Nothing else is trusted.
-export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null } = {}) {
+export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {} } = {}) {
   let db = null;
+  // sign-in providers switch the hub to accounts: people sign in instead of joining a team with an invite
+  const accounts = Boolean(providers.github || providers.google);
   const SCHEMA = `
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -157,6 +160,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   async function start() {
     db = libsql?.url ? libsqlStore(libsql.url, libsql.token) : await sqliteStore(file);
     await db.script(SCHEMA);
+    await db.script(ACCOUNTS_SCHEMA);
     try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
     if (!secret) {
@@ -518,6 +522,13 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       if (!OPEN.has(name)) {
         const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
         const t = verify(bearer, 'member');
+        if (t && accounts) return json(res, 401, { error: 'Mesh now has accounts on this hub: run `mesh login`' });
+        const user = !t && accounts ? await tokenUser(db, bearer) : null;
+        if (user) {
+          me = { kind: 'user', user };
+          // routes that take a team member become user routes in the next tasks
+          return json(res, 403, { error: 'this route is not available to accounts yet' });
+        }
         const m = t && await Q('memberGet').get(t.m);
         if (!m || m.gone) return json(res, 401, { error: 'not a member of a team on this hub (removed, or the hub was reset): join again with an invite' });
         me = await reach(m);
@@ -530,7 +541,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   };
   const server = http.createServer(listener);
   server.on('close', () => { for (const k of [...waiters.keys()]) wake(k); ready().then(() => db.close()).catch(() => {}); });
-  return { server, listener, ready };
+  return { server, listener, ready, accounts, get db() { return db; } };
 }
 
 // Turso / libSQL from the environment: the names the Vercel Marketplace integration sets, or plain LIBSQL_*
@@ -541,6 +552,6 @@ export function libsqlEnv(env = process.env) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 8790);
-  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv() });
+  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers: providersFromEnv() });
   server.listen(port, '0.0.0.0', () => console.log(`mesh hub on :${port}`));
 }
