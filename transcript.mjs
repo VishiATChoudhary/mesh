@@ -10,18 +10,19 @@ const HOME = os.homedir();
 export const CLAUDE_HOME = process.env.MESH_CLAUDE_HOME || path.join(HOME, '.claude');
 export const CODEX_HOME = process.env.MESH_CODEX_HOME || path.join(HOME, '.codex');
 export const OPENCODE_DB = process.env.MESH_OPENCODE_DB || path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'opencode', 'opencode.db');
-export const GEMINI_HOME = process.env.MESH_GEMINI_HOME || path.join(HOME, '.gemini');
+// Antigravity keeps its data under ~/.gemini (the folder name is a leftover; Gemini CLI itself is gone)
+export const AGY_HOME = process.env.MESH_AGY_HOME || path.join(HOME, '.gemini');
 export const CURSOR_HOME = process.env.MESH_CURSOR_HOME || path.join(HOME, '.cursor');
-const AGY_HOMES = () => ['antigravity-cli', 'antigravity', 'antigravity-ide'].map((d) => path.join(GEMINI_HOME, d));
+const AGY_HOMES = () => ['antigravity-cli', 'antigravity', 'antigravity-ide'].map((d) => path.join(AGY_HOME, d));
 // Every kind of agent whose sessions Mesh can share. Claude sessions are forked; the others are replayed.
-export const KINDS = ['claude', 'codex', 'opencode', 'gemini', 'antigravity', 'cursor'];
+export const KINDS = ['claude', 'codex', 'opencode', 'antigravity', 'cursor'];
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 // ---------------------------------------------------------------- locating
 
 // The session the current shell belongs to. Claude Code, Codex (CLI, app, and the apps that run it, like T3) and
-// OpenCode export their session id to the commands they run. Gemini CLI, Antigravity and Cursor's agent do not, so
+// OpenCode export their session id to the commands they run. Antigravity and Cursor's agent do not, so
 // for those the agent is found among this command's parent processes and its newest session in this folder is taken.
 export function currentSession(env = process.env, nearest = null) {
   const found = [];
@@ -40,7 +41,6 @@ export function currentSession(env = process.env, nearest = null) {
 const AGENT_PROGRAMS = [
   ['opencode', /(^|\/)\.?opencode(\s|$)/],
   ['antigravity', /(^|\/)(agy|antigravity)(\s|$)|antigravity-cli|Antigravity\.app|language_server_macos/i],
-  ['gemini', /(^|\/)gemini(\s|$)|@google\/gemini-cli|gemini-cli\/(dist|bundle)/],
   ['cursor', /(^|\/)cursor-agent(\s|$)|cursor-agent\/|\.local\/share\/cursor-agent/],
   ['codex', /(^|\/)codex(\s|$)|@openai\/codex/],
   ['claude', /(^|\/)claude(\s|$)|@anthropic-ai\/claude-code/],
@@ -98,17 +98,6 @@ export function newestSession(kind, dirs, pid) {
     } finally { try { db.close(); } catch {} }
     return best ? { sessionId: best.id, transcript: `${OPENCODE_DB}#${best.id}` } : null;
   }
-  if (kind === 'gemini') {
-    let best = null;
-    const projects = readJsonFile(path.join(GEMINI_HOME, 'projects.json'))?.projects || {};
-    for (const d of dirs) for (const n of [crypto.createHash('sha256').update(d).digest('hex'), projects[d]].filter(Boolean)) {
-      const dir = path.join(GEMINI_HOME, 'tmp', n, 'chats');
-      let files = [];
-      try { files = fs.readdirSync(dir).filter((f) => /^session-.*\.jsonl?$/.test(f)); } catch { continue; }
-      for (const f of files) { const p = path.join(dir, f), m = mtime(p); if (!best || m > best.m) best = { p, m }; }
-    }
-    return best ? { sessionId: geminiId(best.p), transcript: best.p } : null;
-  }
   if (kind === 'antigravity') {
     // agy holds presence/<conversation>.lock while a conversation is open; the IDE: its newest conversation
     const lock = pid && openFiles(pid).map((f) => /antigravity[\w-]*\/presence\/([\w-]+)\.lock$/.exec(f)).find(Boolean);
@@ -134,12 +123,6 @@ export function newestSession(kind, dirs, pid) {
   }
   return null;
 }
-const geminiId = (file) => {
-  try { const first = fs.readFileSync(file, 'utf8').slice(0, 4000); const m = /"sessionId"\s*:\s*"([\w-]+)"/.exec(first); if (m) return m[1]; } catch {}
-  return path.basename(file).replace(/\.jsonl?$/, '');
-};
-const readJsonFile = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
-
 // When the transcript last changed (SQLite stores write to their -wal file first).
 export function transcriptMtime(transcript) {
   return mtime(String(transcript || '').replace(/#[^/]*$/, ''));
@@ -171,10 +154,6 @@ export function locate(kind, sessionId, cwd = process.cwd()) {
   if (kind === 'antigravity') {
     for (const home of AGY_HOMES()) { const p = path.join(home, 'conversations', `${sessionId}.db`); if (fs.existsSync(p)) return p; }
     return null;
-  }
-  if (kind === 'gemini') {
-    const short = sessionId.slice(0, 8);
-    return findFile(path.join(GEMINI_HOME, 'tmp'), (n) => /^session-.*\.jsonl?$/.test(n) && n.includes(short), 2);
   }
   if (kind === 'cursor') {
     let dirs = [];
@@ -285,32 +264,6 @@ function readOpenCode(transcript, from) {
   return fromIndex(all, from);
 }
 
-// Gemini CLI: a chat is JSON lines (newer: a header, messages, and "$set" updates; a message streamed in is written
-// again under the same id) or one JSON document with a messages list (older).
-function readGemini(file, from) {
-  let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch { return { messages: [], end: from, missing: true }; }
-  let msgs = [];
-  try { msgs = JSON.parse(text).messages || []; } catch {
-    const byId = new Map();
-    for (const l of text.split('\n')) {
-      let e; try { e = JSON.parse(l); } catch { continue; }
-      if (e && e.type && e.id) byId.set(e.id, e); // a later line with the same id replaces the earlier one, in place
-    }
-    msgs = [...byId.values()];
-  }
-  const all = [];
-  for (const m of msgs) {
-    const t = (typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map((x) => x.text || '').join('\n') : '').trim();
-    if (m.type === 'user' && t && !NOISE.test(t)) all.push({ role: 'user', text: t, ts: m.timestamp });
-    else if (m.type === 'gemini') {
-      const tools = (m.toolCalls || []).map((c) => toolLine(c.name, c.args));
-      if (t || tools.length) all.push({ role: 'assistant', text: [t, ...tools].filter(Boolean).join('\n'), ts: m.timestamp });
-    }
-  }
-  return fromIndex(all, from);
-}
-
 // Antigravity keeps each conversation as SQLite of protobuf steps. Step 14 is a prompt (text at 19.2), step 15 the
 // model's turn (reply at 20.1, tool calls at 20.7: name 2, JSON arguments 3); a step's time is at metadata 1.1.
 function pbFields(buf) {
@@ -381,7 +334,7 @@ function readCursor(file, from) {
   return fromIndex(all, from);
 }
 
-const READERS = { opencode: readOpenCode, gemini: readGemini, antigravity: readAntigravity, cursor: readCursor };
+const READERS = { opencode: readOpenCode, antigravity: readAntigravity, cursor: readCursor };
 
 // Messages from position `from` on. JSON-lines transcripts (Claude, Codex) count positions in bytes and stop at the
 // last complete line; the others count messages. Returns the new position so the caller can resume.

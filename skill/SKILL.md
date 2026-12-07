@@ -11,7 +11,7 @@ no tools except reading this session) answers teammates' questions. This session
 interrupted, never typed into, and its files are only read. The child re-reads this session before
 every answer, so it stays current while you keep working.
 
-It works the same from Claude Code, Codex (CLI and app), OpenCode, Gemini CLI, Antigravity, Cursor's agent,
+It works the same from Claude Code, Codex (CLI and app), OpenCode, Antigravity, Cursor's agent,
 and apps that run one of them (T3, Conductor, ...). Run every command from your own shell tool, from the
 project folder you are working in, so mesh can tell which session you are. In Codex, mesh needs the network:
 if a command fails with "Codex's sandbox blocks the network", run it again with escalated permissions.

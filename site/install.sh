@@ -3,7 +3,7 @@
 #   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh team create "<team>")
 #   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite
 # Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin, the skill in ~/.agents/skills/mesh (Codex,
-# OpenCode, Gemini CLI, Antigravity, Cursor, ...) and ~/.claude/skills/mesh (Claude Code), and, with Codex
+# OpenCode, Antigravity, Cursor, ...) and ~/.claude/skills/mesh (Claude Code), and, with Codex
 # installed, ~/.codex/rules/mesh.rules so mesh can reach the hub from Codex's sandbox. Nothing runs as root.
 set -eu
 
@@ -60,7 +60,7 @@ node "$APP/cli.mjs" install-skill >/dev/null
 say ""
 bold "Installed."
 say "  command  $BIN"
-say "  skill    ~/.agents/skills/mesh (Codex, OpenCode, Gemini, Antigravity, Cursor), ~/.claude/skills/mesh (Claude Code)"
+say "  skill    ~/.agents/skills/mesh (Codex, OpenCode, Antigravity, Cursor), ~/.claude/skills/mesh (Claude Code)"
 [ -d "$HOME/.codex" ] && say "  codex    ~/.codex/rules/mesh.rules lets mesh reach the hub from Codex's sandbox"
 if command -v claude >/dev/null 2>&1; then :
 elif command -v codex >/dev/null 2>&1; then say "  answers  your shared sessions are answered with Codex (Claude Code is not installed)"
@@ -80,7 +80,7 @@ case ":$PATH:" in
 esac
 
 say ""
-[ -n "$INVITE" ] || say "Next, in any agent (Claude Code, Codex, OpenCode, Gemini, Antigravity, ...):  \"share this session on the Mesh\""
+[ -n "$INVITE" ] || say "Next, in any agent (Claude Code, Codex, OpenCode, Antigravity, Cursor, ...):  \"share this session on the Mesh\""
 say "Optional, so answers reach a session on its next prompt: a UserPromptSubmit hook running"
 say "  $BIN hook"
 say "in ~/.claude/settings.json or ~/.codex/hooks.json. More: $HUB"

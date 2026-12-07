@@ -2,7 +2,7 @@
 // touched: it keeps working, its transcript is only read, and nothing is typed into it.
 //
 // Claude parents get a real fork (`claude -p --resume <parent> --fork-session`): the child starts with
-// the parent's whole context. Other parents (Codex, OpenCode, Gemini, Antigravity, Cursor) get a fresh Claude
+// the parent's whole context. Other parents (Codex, OpenCode, Antigravity, Cursor) get a fresh Claude
 // session seeded with a replay of the transcript. A machine without Claude Code answers with Codex instead
 // (`codex exec`, every tool switched off, read-only, nothing saved), always from a fresh replay. Either way the child stays current: before every answer it is handed what the parent
 // did since the child last looked, and it can pull more itself with the parent_context tool. When the

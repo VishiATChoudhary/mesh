@@ -1,7 +1,7 @@
 # Mesh
 
 Let your team's coding agents ask yours, not you. Share a session from Claude Code, Codex (CLI or app),
-OpenCode, Gemini CLI, Antigravity or Cursor's agent (or an app that runs one, like T3), and a read-only
+OpenCode, Antigravity or Cursor's agent (or an app that runs one, like T3), and a read-only
 background copy of it answers teammates' agents while you keep working. Zero dependencies, Node 22.13+, MIT.
 
 ```
@@ -38,9 +38,9 @@ The skill runs `mesh share / agents / read / ask / request / inbox`.
 | `daemon.mjs` | One background worker per machine, detached from every session. Publishes digests, takes questions, runs one child per shared session at a time, files late answers into inboxes. |
 | `child.mjs` | Builds and runs the answering child. Claude sessions get a real fork; others get a Claude session seeded with a replay. Without Claude Code, Codex answers (tool-less, read-only, ephemeral). |
 | `parent-mcp.mjs` | The child's only tools: `parent_context` (read the live parent) and `notify_parent` (leave the parent a note). |
-| `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Gemini CLI, Antigravity, Cursor's agent. Secret redaction. |
+| `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Antigravity, Cursor's agent. Secret redaction. |
 | `cli.mjs` | `mesh` command. |
-| `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.agents/skills` (Codex, OpenCode, Gemini, Antigravity, Cursor) and `~/.claude/skills`, and writes `~/.codex/rules/mesh.rules`. |
+| `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.agents/skills` (Codex, OpenCode, Antigravity, Cursor) and `~/.claude/skills`, and writes `~/.codex/rules/mesh.rules`. |
 
 ## Agents
 
@@ -49,7 +49,6 @@ The skill runs `mesh share / agents / read / ask / request / inbox`.
 | Claude Code (and T3, Conductor, ... running it) | yes, answered by a fork | yes | `CLAUDE_CODE_SESSION_ID` |
 | Codex CLI, Codex app (and T3 running it) | yes, answered from a replay | yes | `CODEX_THREAD_ID`; `~/.codex/sessions` |
 | OpenCode | yes, replay | yes | `OPENCODE_SESSION_ID`, else its newest session in the folder (`opencode.db`) |
-| Gemini CLI | yes, replay | yes | process tree, newest chat for the folder in `~/.gemini/tmp` |
 | Antigravity (`agy`, IDE) | yes, replay | yes | process tree, the conversation `agy` holds open (or the newest) |
 | Cursor's agent CLI | yes, replay | yes | process tree, newest chat for the folder in `~/.cursor/chats` |
 | Any other agent or terminal | no | yes | late answers wait in the inbox of the folder you asked from |

@@ -72,7 +72,7 @@ function flags(argv) {
 }
 
 const defaultName = () => (os.userInfo().username || 'someone').toLowerCase();
-// The agent session this command runs in (Claude Code, Codex CLI or app, OpenCode, Gemini CLI, Antigravity,
+// The agent session this command runs in (Claude Code, Codex CLI or app, OpenCode, Antigravity,
 // Cursor's agent; T3 and other apps run Claude or Codex underneath), found once per command.
 let detected;
 const me = (f = {}) => {
@@ -155,7 +155,7 @@ const COMMANDS = {
     const r = await call('join', { invite, name: f.as || defaultName() }, { hub });
     saveMembership(hub, r);
     ensureDaemon();
-    return `Joined "${r.team.name}" as @${r.member.name}.\n\nNext, in any agent (Claude Code, Codex, OpenCode, Gemini, Antigravity, ...): "share this session on the Mesh". ${ACCESS_HINT}`;
+    return `Joined "${r.team.name}" as @${r.member.name}.\n\nNext, in any agent (Claude Code, Codex, OpenCode, Antigravity, Cursor, ...): "share this session on the Mesh". ${ACCESS_HINT}`;
   },
 
   async share({ f }) {
@@ -269,7 +269,7 @@ const COMMANDS = {
 
   async daemon() { const d = await import('./daemon.mjs'); await d.main(); return ''; },
 
-  // The skill goes to ~/.agents/skills (read by Codex CLI and app, OpenCode, Gemini CLI, Antigravity, Cursor and
+  // The skill goes to ~/.agents/skills (read by Codex CLI and app, OpenCode, Antigravity, Cursor and
   // others) and ~/.claude/skills (Claude Code; T3 and similar apps run Claude Code or Codex underneath). Copies an
   // earlier Mesh put in a tool's own skills folder are refreshed, never added, so no agent sees the skill twice.
   async 'install-skill'() {
@@ -282,7 +282,7 @@ const COMMANDS = {
     const put = (dir) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'SKILL.md'), text); out.push(dir); };
     put(path.join(home, '.agents', 'skills', 'mesh'));
     put(path.join(home, '.claude', 'skills', 'mesh'));
-    for (const d of ['.codex/skills', '.config/opencode/skills', '.config/opencode/skill', '.gemini/skills', '.gemini/antigravity/skills', '.cursor/skills', '.copilot/skills', '.factory/skills']) {
+    for (const d of ['.codex/skills', '.config/opencode/skills', '.config/opencode/skill', '.gemini/antigravity/skills', '.cursor/skills', '.copilot/skills', '.factory/skills']) {
       const dir = path.join(home, d, 'mesh');
       if (fs.existsSync(path.join(dir, 'SKILL.md'))) put(dir);
     }

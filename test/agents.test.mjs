@@ -1,4 +1,4 @@
-// Mesh beyond Claude Code: transcripts of OpenCode, Gemini CLI and Antigravity, answering with Codex on a machine
+// Mesh beyond Claude Code: transcripts of OpenCode and Antigravity, answering with Codex on a machine
 // without Claude Code, asking from a folder whose agent Mesh cannot read, and the skill reaching every agent.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,17 +39,6 @@ const ocDb = path.join(tmp, 'opencode.db');
   db.close();
 }
 
-// Gemini CLI: JSON lines, a message streamed in is written again under the same id
-const gemini = path.join(tmp, 'session-2026-12-07T10-00-abcd1234.jsonl');
-fs.writeFileSync(gemini, [
-  { sessionId: 'abcd1234-0000-4000-8000-000000000000', kind: 'main' },
-  { id: 'u1', type: 'user', content: [{ text: '<session_context>\nThis is the Gemini CLI.' }] },
-  { id: 'u2', type: 'user', content: [{ text: 'Where do invoices render?' }] },
-  { id: 'g1', type: 'gemini', content: 'Looking', toolCalls: [] },
-  { $set: { lastUpdated: 'x' } },
-  { id: 'g1', type: 'gemini', content: 'Invoices render with Typst.', toolCalls: [{ name: 'read_file', args: { file_path: 'invoice.typ' } }] },
-].map((x) => JSON.stringify(x)).join('\n') + '\n');
-
 // Antigravity: SQLite of protobuf steps (14 a prompt, text at 19.2; 15 the model, reply at 20.1)
 const varint = (n) => { const b = []; while (n > 127) { b.push((n & 127) | 128); n = Math.floor(n / 128); } b.push(n); return Buffer.from(b); };
 const field = (f, v) => { const body = Buffer.isBuffer(v) ? v : Buffer.from(v); return Buffer.concat([varint(f * 8 + 2), varint(body.length), body]); };
@@ -83,12 +72,6 @@ test('an agent started from another agent\'s terminal is told apart by the proce
   const both = { CLAUDE_CODE_SESSION_ID: 'outer-claude', CODEX_THREAD_ID: 'inner-codex' };
   assert.equal(T.currentSession(both, () => ({ kind: 'codex' })).sessionId, 'inner-codex');
   assert.equal(T.currentSession(both, () => ({ kind: 'claude' })).sessionId, 'outer-claude');
-});
-
-test('Gemini CLI chats read with streamed updates folded in and its own context left out', () => {
-  const r = T.readSince(gemini, 'gemini', 0);
-  assert.deepEqual(r.messages.map((m) => m.role), ['user', 'assistant']);
-  assert.match(r.messages[1].text, /^Invoices render with Typst\.\n\[read_file: invoice\.typ\]$/);
 });
 
 test('Antigravity conversations read from their protobuf steps', () => {
@@ -150,13 +133,13 @@ test('an OpenCode session shared from its own shell is answered by Codex, with n
   assert.match(call.input, /you have no tools/);
 });
 
-// An agent that exports no session id (Gemini CLI, Antigravity, Cursor's agent): mesh finds it up the process
+// An agent that exports no session id (Antigravity, Cursor's agent): mesh finds it up the process
 // tree and takes its newest session in this folder. A stand-in program with the agent's name runs mesh the way the
 // agent's shell tool would.
-test('Gemini CLI and OpenCode sessions are found from the agent up the process tree', async () => {
+test('Antigravity and OpenCode sessions are found from the agent up the process tree', async () => {
   const bin = path.join(tmp, 'agentbin');
   fs.mkdirSync(bin, { recursive: true });
-  for (const name of ['gemini', 'opencode']) {
+  for (const name of ['agy', 'opencode']) {
     fs.writeFileSync(path.join(bin, name), `#!/usr/bin/env node
 const { spawnSync } = require('node:child_process');
 const r = spawnSync('/bin/sh', ['-c', process.argv.slice(2).join(' ')], { encoding: 'utf8' });
@@ -169,20 +152,19 @@ process.stdout.write(r.stdout + r.stderr);
   db.prepare('INSERT INTO session_v2 VALUES (?, ?, NULL, ?)').run('ses_inv', folder, 3000);
   db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('i1', 'ses_inv', 'user', 1, 3000, JSON.stringify({ text: 'Render invoices' }));
   db.close();
-  const gHome = path.join(tmp, 'gemini-home');
-  const chats = path.join(gHome, 'tmp', (await import('node:crypto')).createHash('sha256').update(folder).digest('hex'), 'chats');
-  fs.mkdirSync(chats, { recursive: true });
-  fs.copyFileSync(gemini, path.join(chats, path.basename(gemini)));
+  const agyHome = path.join(tmp, 'agy-home');
+  fs.mkdirSync(path.join(agyHome, 'antigravity-cli', 'conversations'), { recursive: true });
+  fs.copyFileSync(agy, path.join(agyHome, 'antigravity-cli', 'conversations', 'conv9f3e-a1b2.db'));
   const run = (agent, extra) => new Promise((resolve) => {
-    const p = spawn(path.join(bin, agent), [`${process.execPath} ${CLI} share --name via-${agent} && ${process.execPath} ${CLI} approve via-${agent}`], { env: env('ana', { MESH_GEMINI_HOME: gHome, ...extra }), cwd: folder });
+    const p = spawn(path.join(bin, agent), [`${process.execPath} ${CLI} share --name via-${agent} && ${process.execPath} ${CLI} approve via-${agent}`], { env: env('ana', { MESH_AGY_HOME: agyHome, ...extra }), cwd: folder });
     let out = ''; p.stdout.on('data', (d) => { out += d; }); p.on('close', () => resolve(out));
   });
-  assert.match(await run('gemini'), /via-gemini is on the Mesh/);
+  assert.match(await run('agy'), /via-agy is on the Mesh/);
   assert.match(await run('opencode'), /via-opencode is on the Mesh/);
   const status = (await mesh('ana', ['status'])).out;
-  assert.match(status, /via-gemini \(gemini abcd1234/);
+  assert.match(status, /via-agy \(antigravity conv9f3e/);
   assert.match(status, /via-opencode \(opencode ses_inv/);
-  await mesh('ana', ['unshare', 'via-gemini']);
+  await mesh('ana', ['unshare', 'via-agy']);
   await mesh('ana', ['unshare', 'via-opencode']);
 });
 
@@ -199,12 +181,12 @@ test('asking works from a folder whose agent Mesh cannot read, and late answers 
 test('install-skill reaches every agent once and lets mesh through Codex\'s sandbox', async () => {
   const h = path.join(tmp, 'userhome');
   fs.mkdirSync(path.join(h, '.codex'), { recursive: true });
-  fs.mkdirSync(path.join(h, '.gemini', 'skills', 'mesh'), { recursive: true });
-  fs.writeFileSync(path.join(h, '.gemini', 'skills', 'mesh', 'SKILL.md'), 'old copy');
+  fs.mkdirSync(path.join(h, '.cursor', 'skills', 'mesh'), { recursive: true });
+  fs.writeFileSync(path.join(h, '.cursor', 'skills', 'mesh', 'SKILL.md'), 'old copy');
   const r = await mesh('ana', ['install-skill'], { HOME: h });
   assert.equal(r.code, 0, r.err);
-  for (const d of ['.agents/skills/mesh', '.claude/skills/mesh', '.gemini/skills/mesh']) {
-    assert.match(fs.readFileSync(path.join(h, d, 'SKILL.md'), 'utf8'), /name: mesh[\s\S]*OpenCode, Gemini CLI, Antigravity/, d);
+  for (const d of ['.agents/skills/mesh', '.claude/skills/mesh', '.cursor/skills/mesh']) {
+    assert.match(fs.readFileSync(path.join(h, d, 'SKILL.md'), 'utf8'), /name: mesh[\s\S]*OpenCode, Antigravity, Cursor/, d);
   }
   assert.ok(!fs.existsSync(path.join(h, '.codex', 'skills', 'mesh')), 'Codex reads ~/.agents/skills; no second copy');
   assert.ok(!fs.existsSync(path.join(h, '.config', 'opencode')), 'no folder of a tool that is not installed');
