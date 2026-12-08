@@ -3,16 +3,24 @@
 React 19, TypeScript and Vite, with framer-motion and lucide-react. The build writes straight into `../site/`, and the
 built files are committed, so `node hub.mjs`, self-hosting and Vercel need nothing from here at run time.
 
-Pages built from here: `login` (sign in), `device` (connect a terminal) and `app` (the dashboard, also served for
-`/invite/<id>`). `index` is still the plain HTML in `site/` and moves over later: add `<name>.html` here, an entry in
-`src/pages/`, and the name to `PAGES` in `vite.config.ts`.
+Pages built from here: `index` (the public landing page, also served for `/join`), `login` (sign in), `device`
+(connect a terminal) and `app` (the dashboard, also served for `/invite/<id>`). A new page: add `<name>.html` here, an
+entry in `src/pages/`, and the name to `PAGES` in `vite.config.ts`.
+
+The landing page is prerendered: after `vite build`, `scripts/prerender.mjs` renders `src/pages/landing/Landing.tsx`
+to static HTML (with the animated parts already loaded, and no streamed Suspense scripts) and writes it, with the
+canonical/Open Graph tags, into `site/index.html`; the browser then hydrates it. The hub's address stays as the
+`__HUB__` placeholder (install line, canonical, og tags, `<meta name="mesh-hub">`), which the hub fills when it serves
+the page; the script reads the same meta, so the hydrated text matches. The landing entry imports nothing from `ui/`
+or `lib/` as JavaScript (only their CSS, by `@import`), so it loads React and its own chunk; framer-motion comes in
+with the Kaan story and the question stack, after first paint.
 
 ## Work on it
 
 ```bash
 cd web
 npm install
-npm run dev        # http://localhost:5173/login.html and /device.html
+npm run dev        # http://localhost:5173/ (landing), /login.html and /device.html
 ```
 
 The dev server sends `/v1`, `/auth`, `/fonts` and `/app` to a hub, by default the dev hub on http://localhost:8790
@@ -23,7 +31,7 @@ rebuild shows on the next reload.
 ## Build
 
 ```bash
-npm run build      # type-checks, then writes ../site/{login,device,app}.html and ../site/assets/*
+npm run build      # type-checks, writes ../site/{index,login,device,app}.html and ../site/assets/*, prerenders index
 ```
 
 The build only clears `site/assets/` (every file there is a hashed file it wrote) and overwrites its own pages; the rest

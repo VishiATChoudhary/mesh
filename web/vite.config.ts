@@ -4,10 +4,11 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The pages are built straight into the hub's site/ folder, next to the files that are not React yet
-// (index.html, app.css, fonts, logos). So the build must never empty site/: it only clears
+// (app.css, fonts, logos, og.png, install.sh). So the build must never empty site/: it only clears
 // site/assets, where every file is a hashed one it wrote itself, and overwrites the pages it owns.
+// The landing page (index) is then prerendered to static HTML by scripts/prerender.mjs.
 const SITE = path.resolve(import.meta.dirname, "../site");
-const PAGES = ["login", "device", "app"]; // room for "index" when it moves over
+const PAGES = ["index", "login", "device", "app"];
 
 const clearAssets = (): Plugin => ({
   name: "mesh-clear-assets",
@@ -30,10 +31,13 @@ export default defineConfig({
     assetsInlineLimit: 0,
     rollupOptions: {
       input: Object.fromEntries(PAGES.map((p) => [p, path.resolve(import.meta.dirname, `${p}.html`)])),
-      // React, framer-motion and the icons in one long-lived chunk, the shared Mesh UI in another, each page its own
+      // React in one long-lived chunk, framer-motion in its own (the landing page loads it only for its animated
+      // parts), the rest of node_modules (icons) in a third, the shared Mesh UI in another, each page its own
       output: {
         codeSplitting: {
           groups: [
+            { name: "react", test: /node_modules\/(react|react-dom|scheduler)\//, priority: 4 },
+            { name: "motion", test: /node_modules\/(framer-motion|motion-dom|motion-utils)\//, priority: 3 },
             { name: "vendor", test: /node_modules/, priority: 2 },
             { name: "ui", test: /\/src\/(ui|lib|blocks\/toast-stack|blocks\/sounds)\//, priority: 1 },
           ],
@@ -42,6 +46,6 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: Object.fromEntries(["/v1", "/auth", "/fonts", "/favicon.svg", "/app"].map((p) => [p, { target: HUB, changeOrigin: false }])),
+    proxy: Object.fromEntries(["/v1", "/auth", "/fonts", "/logos", "/favicon.svg", "/og.png", "/app"].map((p) => [p, { target: HUB, changeOrigin: false }])),
   },
 });

@@ -181,13 +181,24 @@ test('console in accounts mode: standing access is set per team', async () => {
   }
 });
 
-test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em dash, script parses', () => {
+test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em dash, built and prerendered', () => {
   const idx = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
-  assert.ok(scripts(idx).length > 0);
-  for (const js of scripts(idx)) assert.doesNotThrow(() => new Function(js));
+  // built from web/ like the other pages: no inline script; JSON-LD is data, not code
+  const tags = [...idx.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
+  for (const [, attrs, body] of tags) {
+    if (/type="application\/ld\+json"/.test(attrs)) { assert.doesNotThrow(() => JSON.parse(body)); continue; }
+    assert.match(attrs, /\bsrc="\/assets\/[^"]+\.js"/, `script is a file: ${attrs}`);
+    assert.equal(body.trim(), '', 'no inline code');
+  }
+  for (const a of [...idx.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])) assert.ok(fs.existsSync(path.join(SITE, a)), `${a} exists`);
+  // prerendered: the copy is in the HTML, so it reads without JavaScript
+  assert.match(idx, /<h1[^>]*>Share context between teammates, securely!<\/h1>/);
+  for (const t of ["You ask Kaan&#x27;s Mesh", "Kaan&#x27;s agent spawns a copy", 'The copy reads up', 'The answer comes back', 'Is Kaan already working on this?', 'You have access', 'Works with your agents', 'Running in four steps.', 'Run your own hub.']) assert.ok(idx.includes(t), t);
+  assert.doesNotMatch(idx, /Gemini/);
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign in<\/a>/, 'nav Sign in');
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign up<\/a>/, 'hero Sign up');
   assert.match(idx, /mesh login/, 'get started has mesh login');
+  assert.match(idx, /curl -fsSL __HUB__\/install\.sh \| sh/, 'the install line keeps the placeholder for the hub');
   assert.doesNotMatch(idx, /no accounts/i);
   assert.doesNotMatch(idx, /Do I need an account\?/);
   assert.match(fs.readFileSync(path.join(SITE, 'install.sh'), 'utf8'), /mesh login|\$BIN login/);
@@ -195,6 +206,27 @@ test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em 
     if (!/\.(html|css|sh|svg)$/.test(f)) continue;
     assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), `${f} has an em dash`);
   }
+});
+
+test('landing: the hub fills in its own address and serves the page under a strict CSP', async () => {
+  const { url, close } = await accountsHub({});
+  try {
+    for (const p of ['/', '/join']) {
+      const res = await fetch(url + p, { headers: { accept: 'text/html' } });
+      assert.equal(res.status, 200, p);
+      const html = await res.text();
+      assert.ok(!html.includes('__HUB__'), `${p}: every placeholder filled`);
+      assert.ok(html.includes(`curl -fsSL ${url}/install.sh | sh`), `${p}: install line names this hub`);
+      assert.ok(html.includes(`<link rel="canonical" href="${url}/">`));
+      assert.ok(html.includes(`<meta name="mesh-hub" content="${url}">`), 'the script reads the hub from here, matching the prerendered text');
+      const csp = res.headers.get('content-security-policy');
+      assert.match(csp, /script-src 'self'/);
+      assert.doesNotMatch(csp, /unsafe-inline'[^;]*;?\s*$|script-src[^;]*unsafe-inline/);
+      assert.match(csp, /frame-ancestors 'none'/);
+    }
+    const asset = /src="(\/assets\/index-[^"]+\.js)"/.exec(await (await fetch(url + '/', { headers: { accept: 'text/html' } })).text())[1];
+    assert.equal((await fetch(url + asset)).status, 200);
+  } finally { await close(); }
 });
 
 test('installer: no GNU-only grep alternation', () => {

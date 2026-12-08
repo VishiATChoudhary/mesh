@@ -62,6 +62,8 @@ function hubOrigin(req) {
   const proto = String(req.headers['x-forwarded-proto'] || (req.socket?.encrypted ? 'https' : 'http')).split(',')[0];
   return { proto, origin: `${proto}://${req.headers['x-forwarded-host'] || req.headers.host}` };
 }
+// every web page runs under this: scripts only from the hub's own files, nothing inline, never framed
+const PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; base-uri 'self'; object-src 'none'; frame-ancestors 'none'";
 function serveStatic(req, res, p) {
   const { origin } = hubOrigin(req);
   let file = null, fill = false;
@@ -87,7 +89,9 @@ function serveStatic(req, res, p) {
   if (fill) body = body.toString('utf8').replaceAll('__HUB__', origin);
   const font = /\.(woff2|svg|jpg|png)$/.test(file);
   if (file.endsWith('.css')) { res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : body); return true; }
-  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60' });
+  // the landing page is built from web/ like the signed-in pages: its scripts are files under /assets, none inline
+  const page = file === 'site/index.html' ? { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'content-security-policy': PAGE_CSP } : {};
+  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60', ...page });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
@@ -694,7 +698,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
     // the pages are built from web/ (React) into site/: their scripts are files under /assets, none inline
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-      'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; base-uri 'self'; object-src 'none'; frame-ancestors 'none'` });
+      'content-security-policy': PAGE_CSP });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }
