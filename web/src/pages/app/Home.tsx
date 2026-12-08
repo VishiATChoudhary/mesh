@@ -9,7 +9,7 @@ import { RollingNumber } from "../../blocks/rolling-counter/RollingNumber";
 import { MagneticSelect } from "../../blocks/magnet-select/MagneticSelect";
 import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
 import { MeshMap } from "./MeshMap";
-import { ago, mine, nameOf, pending, reachOf, when, type Level, type Request } from "./data";
+import { ago, mine, nameOf, pending, reachOf, teamsOf, teamsSaid, when, type Level, type Request } from "./data";
 
 const TONE: Record<Level, string> = { see: "var(--lvl-see)", read: "var(--lvl-read)", ask: "var(--lvl-ask)" };
 
@@ -123,7 +123,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
                       {who.length > 5 && <span className="stack-more">+{who.length - 5}</span>}
                       {!who.length && <span className="t-fine">Nobody reaches it yet</span>}
                     </span>
-                    <span className="t-fine">{a.project || a.teams.filter((t) => t !== "everyone").join(", ")}</span>
+                    <span className="t-fine">{a.project || teamsSaid(teamsOf(S, a.teamIds))}</span>
                   </footer>
                 </article>
               );
@@ -142,7 +142,7 @@ function Stat({ n, label, sub, tone }: { n: number; label: string; sub?: string;
   return (
     <div className="stat" style={tone ? { ["--stat-tone" as string]: tone } : undefined}>
       <span className="stat-n"><RollingNumber value={n} places={1} label={label} /></span>
-      <span className="stat-label">{label}{sub && <small>{sub}</small>}</span>
+      <span className="stat-label"><span aria-hidden="true">{label}</span>{sub && <small>{sub}</small>}</span>
     </div>
   );
 }
@@ -166,10 +166,10 @@ function RequestCard({ r }: { r: Request }) {
         <p className="t-fine">@{r.from.handle}, {ago(r.createdAt)}</p>
       </div>
       <div className="req-acts">
-        <label className="req-field"><span>Let them</span>
+        <div className="req-field"><span aria-hidden="true">Let them</span>
           <MagneticSelect size="sm" label="Level to grant" value={level} onChange={setLevel}
             options={[{ value: "read", label: "Read", hint: "read what the session knows" }, { value: "ask", label: "Ask", hint: "ask the session questions" }]} />
-        </label>
+        </div>
         <label className="req-field"><span>On</span>
           <Select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Which agent">
             <option value="*">all my shared agents</option>

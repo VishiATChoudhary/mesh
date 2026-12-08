@@ -8,7 +8,7 @@ import { Button } from "../../ui/Button";
 import { MagneticSelect } from "../../blocks/magnet-select/MagneticSelect";
 import { Empty, ExpiryRing, Head, Kind, PageHead, PressTwice, Select, useApp } from "./bits";
 import { OpenSwitch } from "./Teams";
-import { ago, left, mine, nameOf, reachOf, teamsSaid, when, type Agent, type Grant, type Level, type Person } from "./data";
+import { ago, left, mine, nameOf, reachOf, teamsOf, teamsSaid, when, type Agent, type Grant, type Level, type Person } from "./data";
 
 const TONE: Record<Level, string> = { see: "var(--lvl-see)", read: "var(--lvl-read)", ask: "var(--lvl-ask)" };
 const HOURS = [{ v: "", label: "until I revoke it" }, { v: "4", label: "4 hours" }, { v: "24", label: "a day" }, { v: "168", label: "a week" }];
@@ -49,7 +49,7 @@ export function Access() {
                     {agents.map((a) => {
                       const r = reachOf(S, p, a);
                       const on = cell?.p === p.handle && cell?.a === a.id;
-                      const ends = r.via.filter((v) => v.grant?.expiresAt).map((v) => v.grant!.expiresAt!).sort()[0];
+                      const ends = r.via.flatMap((v) => (v.kind === "grant" && v.grant.expiresAt ? [v.grant.expiresAt] : [])).sort((x, y) => x - y)[0];
                       return (
                         <td key={a.id}>
                           <button type="button" className="cell" data-level={r.level || undefined} aria-pressed={on}
@@ -130,7 +130,7 @@ export function Access() {
             {reachViaTeams.map((a) => (
               <li key={a.id} className="row">
                 <span className="ring ring-team" style={{ ["--lvl" as string]: TONE[a.level as Level] }}><i className="dot" data-on={a.online || undefined} /></span>
-                <div className="row-main"><b>{a.address} <Badge level={a.level as Level} quiet /></b><small>open to {teamsSaid(a.teams)}</small></div>
+                <div className="row-main"><b>{a.address} <Badge level={a.level as Level} quiet /></b><small>open to you on {teamsSaid(teamsOf(S, a.teamIds))}, by its owner</small></div>
               </li>
             ))}
           </ul>
@@ -172,10 +172,12 @@ function Level3({ level, small }: { level: Level; small?: boolean }) {
 function CellEditor({ p, a, close }: { p: Person; a: Agent; close: () => void }) {
   const { S, act } = useApp();
   const r = reachOf(S, p, a);
-  const [level, setLevel] = useState<"read" | "ask">(r.level === "read" ? "ask" : "read");
+  /* the form starts from the grant they already have here, if any (one for this agent before one for all) */
+  const had = r.via.flatMap((v) => (v.kind === "grant" ? [v.grant] : [])).sort((x, y) => Number(x.agent === "*") - Number(y.agent === "*"))[0];
+  const [level, setLevel] = useState<"read" | "ask">(had?.level || "read");
   const [hours, setHours] = useState("");
-  const [scope, setScope] = useState<string>(a.local || "*");
-  const connected = p.teams.length > 0 || p.trusted;
+  const [scope, setScope] = useState<string>(had?.agent === "*" ? "*" : a.local || "*");
+  const connected = (p.teamIds || []).length > 0 || p.trusted;
   return (
     <motion.div className="cell-edit" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }} transition={{ duration: 0.2 }}>
       <div className="cell-edit-head">
@@ -187,8 +189,8 @@ function CellEditor({ p, a, close }: { p: Person; a: Agent; close: () => void })
         <ul className="cell-why">
           {r.via.map((v, i) => (
             <li key={i}>
-              {v.kind === "team" && <>Can see it because you are both on <b>{teamsSaid(v.label)}</b>.</>}
-              {v.kind === "open" && <>{v.label} has open access, so everyone on it can {S.open[S.teams.find((t) => t.name === v.label)?.id || ""]} your agents there.</>}
+              {v.kind === "team" && <>Can see it because you are both on <b>{teamsSaid(v.teams)}</b>, where it shows.</>}
+              {v.kind === "open" && <>You opened <b>{teamsSaid(v.teams)}</b>, so everyone on it can {v.level} your agents there.</>}
               {v.kind === "grant" && v.grant && (
                 <span className="cell-grant">
                   <ExpiryRing until={v.grant.expiresAt} size={22} tone={TONE[v.grant.level]} />

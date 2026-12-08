@@ -43,7 +43,7 @@ To check that the committed `site/` is exactly what the source builds (run befor
 npm run verify     # npm ci && npm run build && git diff --exit-code -- ../site, and no untracked files in ../site
 ```
 
-Node 20.11 or newer (`engines`); the hub itself needs Node 22.13.
+Node `^20.19 || >=22.12` (`engines`, what Vite 8 needs); the hub itself needs Node 22.13.
 
 Rules the pages keep, which the hub and `test/ui.test.mjs` rely on:
 

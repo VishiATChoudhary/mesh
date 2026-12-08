@@ -53,10 +53,11 @@ export function RollingNumber({ value, places = 2, stagger = 70, label }: { valu
     return () => cancelAnimationFrame(raf.current);
   }, [v, cols, stagger]);
 
-  /* leading zeros are drawn faint, so 07 reads as 7 but the columns keep their width */
-  const digits = String(v).padStart(cols, "0");
+  /* leading zeros are drawn faint, so 07 reads as 7 but the columns keep their width. The reels are hidden from
+     screen readers (they would read 0 to 9 per column); the value is said once, as text. */
   return (
-    <span className="roll" role="img" aria-label={label ? `${v} ${label}` : String(v)}>
+    <span className="roll">
+      <span className="roll-reels" aria-hidden="true">
       {Array.from({ length: cols }, (_, i) => {
         const p = cols - 1 - i;
         const lead = i < cols - String(v).length;
@@ -68,7 +69,8 @@ export function RollingNumber({ value, places = 2, stagger = 70, label }: { valu
           </span>
         );
       })}
-      <span className="sr-only">{digits}</span>
+      </span>
+      <span className="sr-only">{label ? `${v} ${label}` : String(v)}</span>
     </span>
   );
 }

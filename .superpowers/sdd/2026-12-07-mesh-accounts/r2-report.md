@@ -109,3 +109,29 @@ focused). Desktop 1440 wide full page, mobile 390 at 2x. Tools: `/tmp/mesh-r2/pl
 - One extra invite row was created in the dev DB by the functional check (an unused link for Analytical Engines).
 - The invite banner cannot name the organization before you accept: no route previews an invitation.
 - Vendor chunk unchanged in kind (react-dom + framer-motion); the app chunk is 64 KB (18 KB gzip).
+
+## Review fixes (on top of 18563e5 and 8d7955c)
+
+- Reach now matches the hub (people.mjs `levelOf`): a grant counts whenever the two are connected at all (any shared
+  team or trust) and active, not only via a team where the agent shows. Grid, map, counts, the "why" text and the cell
+  editor all use the same `reachOf`.
+- Teams are matched by id. Additive hub change in `people.mjs`: `members` (per person) and the agent view now return
+  `teamIds` next to `teams` (names kept for the CLI). The UI matches on ids everywhere (`reachOf`, team cards, Home
+  "what you share", Access "what you can reach", cell editor); "everyone" is said as "the whole organization".
+- `reachOf` and `teamsSaid` moved to a plain module, `web/src/pages/app/reach.mjs` (+ `reach.d.mts`), re-exported by
+  `data.ts`. New `test/reach.test.mjs`: grant via a team where the agent does not show; trust only (and a stranger's
+  grant waiting); open access on a shared team where the agent shows (and not elsewhere); see only, paused grant,
+  better level wins; two orgs with "everyone" told apart. New hub test in `test/fixes.test.mjs` for `teamIds`.
+- Magnetic select and Liquid toggle: roving tabindex; arrow keys (and Home/End) move the focus, clamped, no wrap, no
+  commit; Space or Enter commits. Checked in headless Chrome: three ArrowRight from Admin on Grace's role leave the
+  focus on Owner, the role still Admin, no request.
+- Busy state is `aria-disabled` (input ignored), not `disabled`, so the focus stays on the switch while it saves.
+- `boot()` wraps every page in `<MotionConfig reducedMotion="user">` (the landing already sets it in its own parts).
+- Rolling counter: the reels are `aria-hidden`; the value and its label are said once in a visually hidden span; the
+  visible stat label is hidden from screen readers so it is not read twice.
+- Minor: the map's live region is one stable `role="status"` element; request "Let them" is a div, not a label around
+  a radio group; rail count badge is white on a darker amber in light and dark ink on amber in dark; Access names the
+  team an agent is open on; the cell form starts from the grant already there; the map panel shows teams and trust
+  together; team cards say "your shared agents on this team"; domain step is "Publish TXT record"; the mobile tab
+  rail fades at its right edge; `web/package.json` engines and README say `^20.19 || >=22.12`.
+- Screenshots re-taken (same 32 paths). `npm test`: 111 pass. `npm run verify`: clean (build reproduces the committed `site/`).

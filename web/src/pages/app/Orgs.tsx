@@ -212,7 +212,7 @@ function Domains({ orgId, orgName, domains }: { orgId: string; orgName: string; 
               <div className="domain-top">
                 <span className="org-tile" aria-hidden="true"><Globe size={17} /></span>
                 <b className="domain-name">{x.domain}</b>
-                <StepTrack label={`Verification of ${x.domain}`} steps={["Added", "TXT record published", "Verified"]} at={x.verified ? 2 : 1} busy={checking === x.domain} />
+                <StepTrack label={`Verification of ${x.domain}`} steps={["Added", "Publish TXT record", "Verified"]} at={x.verified ? 2 : 1} busy={checking === x.domain} />
                 <div className="row-acts">
                   {!x.verified && <Button onClick={() => verify(x.domain)} disabled={checking === x.domain}>{checking === x.domain ? "Checking DNS" : "Verify"}</Button>}
                   <PressTwice label="Remove" armed={`Remove ${x.domain}?`} onConfirm={() => act(() => post("org/domain/remove", { org: orgId, domain: x.domain }), `${x.domain} removed.`)} />

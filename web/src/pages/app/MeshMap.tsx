@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Orb } from "../../ui/Orb";
 import { Kind } from "./bits";
-import { mine, pending, reachOf, nameOf, teamsSaid, type Agent, type Level, type Person, type Reach, type State } from "./data";
+import { mine, pending, reachOf, nameOf, teamsOf, teamsSaid, type Agent, type Level, type Person, type Reach, type State } from "./data";
 
 /* ══ Your mesh ════════════════════════════════════════════
    The Home page's picture of what is true right now, drawn from the hub's own answers:
@@ -195,14 +195,17 @@ export function MeshMap({ S }: { S: State }) {
             );
           })}
 
-          <AnimatePresence mode="wait">
-            <motion.div key={focus ? `${focus.kind}:${focus.id}` : "legend"} className="map-panel" role="status"
-              initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
-              {fp ? <PersonPanel S={S} p={fp} reach={L.reach[fp.handle]} theirs={theirs.get(fp.handle) || []} />
-                : fa ? <AgentPanel a={fa} people={people.filter((p) => L.reach[p.handle][fa.id].level)} reach={L.reach} agentId={fa.id} />
-                  : <Legend waiting={waiting.length} />}
-            </motion.div>
-          </AnimatePresence>
+          {/* one live region that stays put; only what is inside it changes */}
+          <div className="map-panel" role="status" aria-live="polite">
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div key={focus ? `${focus.kind}:${focus.id}` : "legend"}
+                initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -4 }} transition={{ duration: 0.18 }}>
+                {fp ? <PersonPanel S={S} p={fp} reach={L.reach[fp.handle]} theirs={theirs.get(fp.handle) || []} />
+                  : fa ? <AgentPanel a={fa} people={people.filter((p) => L.reach[p.handle][fa.id].level)} reach={L.reach} agentId={fa.id} />
+                    : <Legend waiting={waiting.length} />}
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
           {!people.length && (
             <p className="map-alone t-fine">Nobody shares a team with you or trusts you yet. Create a team under Organizations, or ask someone to trust you.</p>
@@ -224,7 +227,7 @@ function Legend({ waiting }: { waiting: number }) {
   );
 }
 
-const why = (r: Reach) => r.via.map((v) => v.kind === "team" ? `you are both on ${teamsSaid(v.label)}` : v.kind === "open" ? `open access on ${v.label}` : `your grant on ${v.label}`);
+const why = (r: Reach) => r.via.map((v) => v.kind === "team" ? `you are both on ${teamsSaid(v.teams)}` : v.kind === "open" ? `you opened ${teamsSaid(v.teams)} to ${v.level}` : `your grant on ${v.label}`);
 
 function PersonPanel({ S, p, reach, theirs }: { S: State; p: Person; reach: Record<string, Reach>; theirs: Agent[] }) {
   const agents = mine(S);
@@ -232,7 +235,7 @@ function PersonPanel({ S, p, reach, theirs }: { S: State; p: Person; reach: Reco
   return (
     <div>
       <b className="map-panel-title">{nameOf(p)} <span>@{p.handle}</span></b>
-      <p className="map-panel-sub">{p.trusted ? "You trust each other" : p.teams.length ? `On ${teamsSaid(p.teams.join(", "))}` : ""}{p.online ? ", online" : ""}</p>
+      <p className="map-panel-sub">{[(p.teamIds || []).length ? `On ${teamsSaid(teamsOf(S, p.teamIds))}` : "", p.trusted ? "you trust each other" : "", p.online ? "online" : ""].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase())}</p>
       {hits.length ? (
         <ul className="map-panel-list">
           {hits.map((a) => {

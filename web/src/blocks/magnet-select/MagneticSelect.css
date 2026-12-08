@@ -18,5 +18,5 @@
 .mag[data-size="sm"] .mag-chip { height: 28px; padding: 0 11px; font-size: 12.5px; }
 .mag-chip:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, var(--raised)); }
 .mag-chip[data-on] { background: var(--ink); color: var(--on-ink); box-shadow: 0 6px 14px -8px rgba(var(--shadow-rgb), 0.6); }
-.mag-chip:disabled { cursor: progress; }
+.mag-chip[aria-disabled] { cursor: progress; }
 .mag[aria-disabled] { opacity: 0.6; }

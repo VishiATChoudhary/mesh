@@ -73,9 +73,11 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
   const address = (a) => `${a.name}@${a.owner}`;
   const view = (a) => {
     const owner = a.level === 'owner', see = a.level === 'see';
-    const teams = owner ? (a.teams ? JSON.parse(a.teams) : [...a.R.names.keys()]).map((t) => a.R.names.get(t)).filter(Boolean) : a.on.map((t) => a.R.names.get(t));
+    // teams by name for people and the CLI, and by id (teamIds) for the dashboard: names repeat across orgs ("everyone")
+    const teamIds = owner ? (a.teams ? JSON.parse(a.teams) : [...a.R.names.keys()]).filter((t) => a.R.names.has(t)) : a.on.filter((t) => a.R.names.has(t));
+    const teams = teamIds.map((t) => a.R.names.get(t));
     return { id: a.id, local: owner ? a.local : undefined, address: address(a), name: a.name, owner: a.owner, kind: a.kind, project: see ? '' : a.project, summary: see ? '' : a.summary,
-      online: online(a), updated: a.updated, level: a.level, teams, ...(a.granted ? { granted: true } : {}) };
+      online: online(a), updated: a.updated, level: a.level, teams, teamIds, ...(a.granted ? { granted: true } : {}) };
   };
   async function resolve(R, query) {
     const want = clean(query, 120).toLowerCase();
@@ -263,8 +265,9 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       const agents = await visible(R);
       const out = users.map((u) => {
         const theirs = agents.filter((a) => a.user === u.id);
-        const teams = u.id === me.id ? [...R.names.values()] : [...(R.shared.get(u.id) || [])].map((t) => R.names.get(t));
-        return { handle: u.handle, name: u.name, you: u.id === me.id, teams, trusted: R.trusted.has(u.id), shared: theirs.length, online: theirs.some(online) };
+        const teamIds = u.id === me.id ? [...R.names.keys()] : [...(R.shared.get(u.id) || [])];
+        const teams = teamIds.map((t) => R.names.get(t));
+        return { handle: u.handle, name: u.name, you: u.id === me.id, teams, teamIds, trusted: R.trusted.has(u.id), shared: theirs.length, online: theirs.some(online) };
       });
       out.sort((x, y) => Number(y.you) - Number(x.you) || String(x.handle).localeCompare(String(y.handle)));
       return { members: out };

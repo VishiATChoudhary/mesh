@@ -50,7 +50,7 @@
 .rail a[aria-current="page"] { color: var(--ink); font-weight: 500; }
 .rail .rail-pill { position: absolute; inset: 0; border-radius: 12px; background: var(--raised); box-shadow: 0 0 0 1px var(--hair), 0 4px 14px -8px rgba(var(--shadow-rgb), 0.25); }
 .rail-name { flex: 1; }
-.rail-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; background: var(--warn); color: #fff; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rail-n { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; display: grid; place-items: center; background: #8f5400; color: #fff; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .app-main { min-width: 0; max-width: 1040px; }
 
@@ -70,6 +70,8 @@
     -webkit-backdrop-filter: blur(14px);
   }
   .rail::-webkit-scrollbar { display: none; }
+  /* the tabs run off the right edge: fade it so it reads as "more this way" */
+  .rail { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); }
   .rail a { flex: none; height: 36px; gap: 8px; padding: 0 12px; }
   .hide-sm { display: none; }
   .app-me-name { display: none; }
@@ -605,3 +607,7 @@
 .rows .mag-chip:not([data-on]):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .composer { align-items: flex-start; }
 .composer .input { height: 40px; }
+
+/* the count badge: dark ink on the bright amber of the dark theme */
+[data-theme="dark"] .rail-n { background: var(--warn); color: #1a1203; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rail-n { background: var(--warn); color: #1a1203; } }

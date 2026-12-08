@@ -22,5 +22,5 @@
 }
 .liq3-stop:hover { color: var(--ink); }
 .liq3-stop[data-on] { color: var(--on-ink); }
-.liq3-stop:disabled { cursor: progress; }
+.liq3-stop[aria-disabled] { cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .liq3-drop { transition-duration: 120ms; } }

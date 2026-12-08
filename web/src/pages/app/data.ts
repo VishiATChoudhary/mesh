@@ -19,7 +19,7 @@ export type Request = {
 };
 export type Agent = {
   id: string; local?: string; address: string; name: string; owner: string; kind: string; project: string; summary: string;
-  online: boolean; updated: number; level: Level | "owner"; teams: string[]; granted?: boolean;
+  online: boolean; updated: number; level: Level | "owner"; teams: string[]; teamIds?: string[]; granted?: boolean;
 };
 export type Grant = {
   id: string; owner: { handle: string }; to: { handle: string }; agent: string; agentName?: string | null;
@@ -27,7 +27,7 @@ export type Grant = {
 };
 export type Team = { id: string; name: string; org: string; everyone: boolean; admin: boolean };
 export type Token = { id: string; label: string; created: number; used: number | null };
-export type Person = { handle: string; name: string; you: boolean; teams: string[]; trusted: boolean; shared: number; online: boolean };
+export type Person = { handle: string; name: string; you: boolean; teams: string[]; teamIds?: string[]; trusted: boolean; shared: number; online: boolean };
 export type OrgMember = { user: string; handle: string; name: string; role: Role; joined: number; you: boolean };
 export type Domain = { domain: string; verified: boolean; txt: string };
 export type TeamMember = { user: string; handle: string; name: string; admin: boolean; you: boolean };
@@ -65,32 +65,9 @@ export const mine = (S: State) => S.agents.filter((a) => a.level === "owner");
 export const pending = (S: State) => S.requests.incoming.filter((r) => r.status === "pending");
 export const isAdmin = (o?: Org | null) => !!o && (o.role === "owner" || o.role === "admin");
 
-const RANK: Record<string, number> = { see: 1, read: 2, ask: 3 };
-const better = (a: Level | null, b: Level | null | undefined): Level | null => (!b ? a : !a || RANK[b] > RANK[a] ? b : a);
-
-/* Why someone reaches one of your agents, the way the hub decides it (people.mjs): sharing a team the agent is on lets
-   them see it; your open access on that team, or a grant (while you share a team or trust each other), raises it. */
-export type Reach = { level: Level | null; via: { kind: "team" | "open" | "grant"; label: string; grant?: Grant }[] };
-
-export function reachOf(S: State, p: Person, a: Agent): Reach {
-  const via: Reach["via"] = [];
-  const shared = p.teams.filter((t) => a.teams.includes(t));
-  let level: Level | null = null;
-  if (shared.length) { level = "see"; via.push({ kind: "team", label: shared.join(", ") }); }
-  for (const t of S.teams) {
-    const lv = S.open[t.id];
-    if (lv && shared.includes(t.name)) { level = better(level, lv); via.push({ kind: "open", label: t.name }); }
-  }
-  if (shared.length || p.trusted) {
-    for (const g of S.grants.given) {
-      if (g.to.handle !== p.handle || !g.active) continue;
-      if (g.agent !== "*" && g.agent !== a.local) continue;
-      level = better(level, g.level);
-      via.push({ kind: "grant", label: g.agent === "*" ? "all your agents" : g.agentName || g.agent, grant: g });
-    }
-  }
-  return { level, via };
-}
+/* who reaches what lives in reach.mjs, a plain module the tests load directly */
+export { reachOf, teamsSaid } from "./reach.mjs";
+export type { Reach, Via } from "./reach.mjs";
 
 /* ── time ── */
 export function ago(t?: number | null) {
@@ -112,8 +89,5 @@ export function left(t: number) {
 export const when = (t: number) => new Date(t).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 export const nameOf = (u: { name?: string | null; handle: string }) => u.name || `@${u.handle}`;
 
-/* a list of team names as people say it: "everyone" is the whole organization, and it goes unsaid next to others */
-export function teamsSaid(label: string | string[]) {
-  const named = (Array.isArray(label) ? label : label.split(", ")).filter((t) => t !== "everyone");
-  return named.length ? named.join(", ") : "the whole organization";
-}
+/* the teams behind a list of ids, as the dashboard knows them */
+export const teamsOf = (S: State, ids?: string[]) => S.teams.filter((t) => (ids || []).includes(t.id));

@@ -56,6 +56,25 @@ test('1: install.sh downloads exactly CLIENT_FILES, and every module the client 
   for (const f of seen) assert.ok(CLIENT_FILES.includes(f), `${f} is loaded by the client but not installed`);
 });
 
+test('team ids: agents and members carry teamIds next to the names, so two "everyone" teams are told apart', async () => {
+  const ana = await person('ti-ana'), kaan = await person('ti-kaan');
+  const o1 = ok(await call('org/create', { name: 'Ti One' }, { token: ana.token })).org;
+  ok(await call('org/create', { name: 'Ti Two' }, { token: ana.token }));
+  const inv = ok(await call('org/invite', { org: o1.id }, { token: ana.token })).invite;
+  ok(await call('invite/accept', { id: inv.id }, { token: kaan.token }));
+  const ev1 = ok(await call('teams/list', {}, { token: kaan.token })).teams.find((t) => t.everyone).id;
+  ok(await call('publish', { agents: [{ local: 'a1', name: 'api', summary: 's' }] }, { token: ana.token }));
+  const seen = ok(await call('agents', {}, { token: kaan.token })).agents.find((a) => a.name === 'api');
+  assert.deepEqual(seen.teams, ['everyone'], 'names stay for the CLI');
+  assert.deepEqual(seen.teamIds, [ev1], 'only the everyone team they share, by id');
+  const own = ok(await call('agents', {}, { token: ana.token })).agents.find((a) => a.name === 'api');
+  assert.equal(own.teamIds.length, 2, 'the owner sees both everyone teams, by id');
+  assert.deepEqual(own.teams, ['everyone', 'everyone']);
+  const m = ok(await call('members', {}, { token: kaan.token })).members;
+  assert.deepEqual(m.find((x) => x.handle === ana.handle).teamIds, [ev1]);
+  assert.equal(m.find((x) => x.you).teamIds.length, 1);
+});
+
 test('2 + 10: publish keeps working after leaving a team or a second team of the same name; malformed teams is 400', async () => {
   const ana = await person('fx-ana'), kaan = await person('fx-kaan');
   const o1 = ok(await call('org/create', { name: 'Fx One' }, { token: ana.token })).org;

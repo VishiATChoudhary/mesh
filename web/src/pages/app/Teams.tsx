@@ -100,7 +100,7 @@ export function Teams() {
 
 function TeamCard({ t, members, open, toggle }: { t: Team; members?: TeamMember[]; open: boolean; toggle: () => void }) {
   const { S, act } = useApp();
-  const ours = mine(S).filter((a) => a.teams.includes(t.name));
+  const ours = mine(S).filter((a) => (a.teamIds || []).includes(t.id));
   const [orgPeople, setOrgPeople] = useState<OrgMember[] | null>(null);
   const [add, setAdd] = useState("");
   useEffect(() => {
@@ -129,7 +129,7 @@ function TeamCard({ t, members, open, toggle }: { t: Team; members?: TeamMember[
       <div className="team-open">
         <div>
           <b>Everyone on it can</b>
-          <p className="t-fine">{ours.length ? `${ours.length === 1 ? "your agent" : `all ${ours.length} of your agents`} on it (${ours.map((a) => a.name).join(", ")})` : "your shared agents, once you share one on this team"}</p>
+          <p className="t-fine">{ours.length ? `your shared agents on this team: ${ours.map((a) => a.name).join(", ")}` : "your shared agents on this team, once you share one here"}</p>
         </div>
         <OpenSwitch team={t} />
       </div>
