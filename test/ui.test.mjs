@@ -75,6 +75,8 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
     assert.match(lcsp, /script-src 'self'/);
     assert.doesNotMatch(lcsp, /script-src[^;]*unsafe-inline/, 'no inline scripts on the built pages');
     assert.match(lcsp, /frame-ancestors 'none'/);
+    assert.match(lcsp, /base-uri 'self'/);
+    assert.match(lcsp, /object-src 'none'/);
     for (const a of built(page)) {
       const r = await get(a);
       assert.equal(r.status, 200, a);

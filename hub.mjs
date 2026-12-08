@@ -694,7 +694,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
     // the pages are built from web/ (React) into site/: their scripts are files under /assets, none inline
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-      'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'` });
+      'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; base-uri 'self'; object-src 'none'; frame-ancestors 'none'` });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }

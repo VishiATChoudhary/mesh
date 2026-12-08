@@ -17,7 +17,7 @@ const NAMES: Record<Provider, string> = { github: "GitHub", google: "Google" };
 function readProviders(): Provider[] {
   const raw = document.getElementById("mesh-providers")?.textContent?.trim() || "";
   // under `npm run dev` nothing fills the placeholder: offer both so the page can be worked on
-  if (raw === "__PROVIDERS__") return ["github", "google"];
+  if (raw === "__PROVIDERS__" && import.meta.env.DEV) return ["github", "google"];
   try {
     const list = JSON.parse(raw);
     return Array.isArray(list) ? list.filter((p): p is Provider => p === "github" || p === "google") : [];

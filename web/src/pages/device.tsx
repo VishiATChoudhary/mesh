@@ -81,6 +81,15 @@ function Device() {
   const otp = useRef<OtpHandle>(null);
   /* the code in the link is offered once; starting over always starts empty */
   const fromLink = useRef(given);
+  const ask = useRef<HTMLHeadingElement>(null);
+  /* pending step changes; starting over cancels them, so a late one cannot pull the page forward */
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => { timers.current.push(window.setTimeout(fn, ms)); };
+  const cancel = () => { timers.current.forEach(window.clearTimeout); timers.current = []; };
+  useEffect(() => cancel, []);
+  /* one approval per code: a repeat after success (it answers 404, the code is used) is not an expiry */
+  const approval = useRef<Promise<boolean> | null>(null);
+  const approvedOk = useRef(false);
 
   useEffect(() => { post<Me>("me").then((o) => setMe(o.user)).catch(() => {}); }, []);
 
@@ -102,9 +111,9 @@ function Device() {
       setCode(full);
       setWaiting({ label: o.label, age_s: o.age_s, at: Date.now() });
       setNow(Date.now());
-      setNote({ kind: "hint", text: "" });
+      setNote({ kind: "busy", text: "Terminal found. Confirm below." });
       play("glint");
-      window.setTimeout(() => setStep("confirm"), 520);
+      later(() => setStep("confirm"), 520);
       return true;
     } catch (e) {
       const err = e as ApiError;
@@ -117,27 +126,38 @@ function Device() {
     }
   };
 
-  const approve = async () => {
-    try {
-      const o = await post<{ ok: boolean; label: string | null }>("device/approve", { user_code: code });
-      setApproved(named(o.label) ?? named(waiting?.label) ?? null);
-      play("landed");
-      window.setTimeout(() => setStep("done"), 900);
-      return true;
-    } catch (e) {
-      const err = e as ApiError;
-      if (err.status === 404) { setStep("expired"); return false; }
-      toast({ kind: "error", title: "Your terminal is not connected yet", body: err.message, ttl: 9000 });
-      return false;
-    }
+  const approve = () => {
+    if (approvedOk.current) return Promise.resolve(true);
+    approval.current ||= (async () => {
+      try {
+        const o = await post<{ ok: boolean; label: string | null }>("device/approve", { user_code: code });
+        approvedOk.current = true;
+        setApproved(named(o.label) ?? named(waiting?.label) ?? null);
+        play("landed");
+        later(() => setStep("done"), 900);
+        return true;
+      } catch (e) {
+        const err = e as ApiError;
+        if (approvedOk.current) return true;
+        if (err.status === 404) { setStep("expired"); return false; }
+        toast({ kind: "error", title: "Your terminal is not connected yet", body: err.message, ttl: 9000 });
+        return false;
+      } finally { approval.current = null; }
+    })();
+    return approval.current;
   };
 
+  /* the machine card arrives: put focus on its question, so keyboard and screen reader users land where the choice is */
+  useEffect(() => { if (step === "confirm") later(() => ask.current?.focus(), 80); }, [step]);
+
   const again = () => {
+    cancel();
+    approvedOk.current = false;
     setStep("enter");
     setWaiting(null);
     setCode("");
     setNote({ kind: "hint", text: "Eight letters, like BCDF-GHJK." });
-    window.setTimeout(() => otp.current?.reset(), 60);
+    later(() => otp.current?.reset(), 60);
   };
 
   const label = named(waiting?.label);
@@ -168,8 +188,8 @@ function Device() {
                 <Otp ref={otp} length={8} group={4} charset="letters" initial={fromLink.current} onComplete={check}
                   onType={(c) => { if (c && note.kind === "error") setNote({ kind: "hint", text: "Eight letters, like BCDF-GHJK." }); }}
                   okLabel={code || "Code found"} label="The eight-letter code from your terminal" autoFocus />
-                <p className="dv-note" data-kind={note.kind} role={note.kind === "error" ? "alert" : "status"}>
-                  {step === "enter" ? note.text : ""}
+                <p className={step === "enter" ? "dv-note" : "dv-note sr-only"} data-kind={note.kind} role={note.kind === "error" ? "alert" : "status"}>
+                  {note.text}
                 </p>
               </div>
 
@@ -178,7 +198,7 @@ function Device() {
                   <motion.div key="confirm" className="dv-confirm" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
                     transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}>
                     <Link label={label} me={me} state="waiting" />
-                    <h1 className="t-title dv-ask">
+                    <h1 className="t-title dv-ask" ref={ask} tabIndex={-1}>
                       {label ? <>Connect the terminal on <span className="dv-label">{label}</span>?</> : "Connect this terminal?"}
                     </h1>
                     <p className="t-fine dv-age">It asked to sign in {ago(age)}.</p>

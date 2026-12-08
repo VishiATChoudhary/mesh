@@ -29,6 +29,14 @@ npm run build      # type-checks, then writes ../site/{login,device,app}.html an
 The build only clears `site/assets/` (every file there is a hashed file it wrote) and overwrites its own pages; the rest
 of `site/` is left alone. Commit `site/` together with the source change.
 
+To check that the committed `site/` is exactly what the source builds (run before committing, and in review):
+
+```bash
+npm run verify     # npm ci && npm run build && git diff --exit-code -- ../site, and no untracked files in ../site
+```
+
+Node 20.11 or newer (`engines`); the hub itself needs Node 22.13.
+
 Rules the pages keep, which the hub and `test/ui.test.mjs` rely on:
 
 - No inline scripts: the hub serves these pages with `script-src 'self'`. Data the hub writes into a page goes in a

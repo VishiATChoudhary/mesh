@@ -134,3 +134,5 @@
 }
 
 .dv .otp-ok { font-family: var(--font-mono); font-size: 15px; font-weight: 400; letter-spacing: 0.02em; }
+
+.dv-ask:focus:not(:focus-visible) { outline: none; }

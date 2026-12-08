@@ -325,7 +325,7 @@ export const Otp = forwardRef<OtpHandle, {
           }}
         />
 
-        <span className="otp-ok" style={{ opacity: smooth(0.72, 1, m), scale: `${mix(0.92, 1, smooth(0.72, 1, m))}` }}>
+        <span className="otp-ok" aria-hidden={phase === "ok" ? undefined : true} style={{ opacity: smooth(0.72, 1, m), scale: `${mix(0.92, 1, smooth(0.72, 1, m))}` }}>
           <Check size={16} strokeWidth={2.2} aria-hidden="true" />
           {okLabel}
         </span>

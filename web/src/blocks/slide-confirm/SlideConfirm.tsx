@@ -122,7 +122,12 @@ export function SlideConfirm({
     animate(anchor, 0, { type: "spring", stiffness: 380, damping: 34, mass: 0.9 });
   };
 
-  const finish = async () => {
+  /* set the moment a slide commits, synchronously, so a repeated Enter or a second press while the handle is still
+     travelling cannot confirm twice; cleared only when a failed confirm sends the handle home */
+  const committed = useRef(false);
+
+  /* callers set `committed` first: run() happens once per slide */
+  const run = async () => {
     setState("busy");
     anchor.set(x.get());
     animate(shown, 0, { duration: 0.16 });
@@ -131,11 +136,11 @@ export function SlideConfirm({
     let ok = false;
     try { ok = !!(await onConfirm?.()); } catch { ok = false; }
     if (ok) setState("done");
-    else undo();
+    else { committed.current = false; undo(); }
   };
 
   const down = (e: RPointerEvent) => {
-    if (state !== "idle" || disabled) return;
+    if (state !== "idle" || disabled || committed.current) return;
     e.stopPropagation();
     grip.current = { id: e.pointerId, grab: null };
     setHeld(true);
@@ -157,7 +162,7 @@ export function SlideConfirm({
     grip.current = null;
     try { track.current?.releasePointerCapture?.(e.pointerId); } catch { /* never captured */ }
     setHeld(false);
-    if (x.get() >= TRAVEL - 0.5) finish();
+    if (x.get() >= TRAVEL - 0.5 && !committed.current) { committed.current = true; run(); }
     else animate(x, 0, home);
   };
 
@@ -165,10 +170,11 @@ export function SlideConfirm({
 
   /* the keyboard's way across: the same slide, played for you */
   const key = (e: KeyboardEvent) => {
-    if (state !== "idle" || disabled) return;
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    animate(x, TRAVEL, { duration: 0.42, ease: [0.33, 0.55, 0.2, 1] }).then(finish);
+    if (state !== "idle" || disabled || committed.current || e.repeat) return;
+    committed.current = true;
+    animate(x, TRAVEL, { duration: 0.42, ease: [0.33, 0.55, 0.2, 1] }).then(run);
   };
 
   const words = state === "done" ? doneLabel : busyLabel;
