@@ -130,7 +130,7 @@ export function Access() {
             {reachViaTeams.map((a) => (
               <li key={a.id} className="row">
                 <span className="ring ring-team" style={{ ["--lvl" as string]: TONE[a.level as Level] }}><i className="dot" data-on={a.online || undefined} /></span>
-                <div className="row-main"><b>{a.address} <Badge level={a.level as Level} quiet /></b><small>open to you on {teamsSaid(teamsOf(S, a.teamIds))}, by its owner</small></div>
+                <div className="row-main"><b>{a.address} <Badge level={a.level as Level} quiet /></b><small>open to you through a team you share</small></div>
               </li>
             ))}
           </ul>

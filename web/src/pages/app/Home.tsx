@@ -123,7 +123,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
                       {who.length > 5 && <span className="stack-more">+{who.length - 5}</span>}
                       {!who.length && <span className="t-fine">Nobody reaches it yet</span>}
                     </span>
-                    <span className="t-fine">{a.project || teamsSaid(teamsOf(S, a.teamIds))}</span>
+                    <span className="t-fine">{a.project || (a.teamIds?.length ? teamsSaid(teamsOf(S, a.teamIds)) : "")}</span>
                   </footer>
                 </article>
               );
