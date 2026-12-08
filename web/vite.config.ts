@@ -4,10 +4,10 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 
 // The pages are built straight into the hub's site/ folder, next to the files that are not React yet
-// (index.html, app.html, app.css, fonts, logos). So the build must never empty site/: it only clears
+// (index.html, app.css, fonts, logos). So the build must never empty site/: it only clears
 // site/assets, where every file is a hashed one it wrote itself, and overwrites the pages it owns.
 const SITE = path.resolve(import.meta.dirname, "../site");
-const PAGES = ["login", "device"]; // room for "app" and "index" as they move over
+const PAGES = ["login", "device", "app"]; // room for "index" when it moves over
 
 const clearAssets = (): Plugin => ({
   name: "mesh-clear-assets",

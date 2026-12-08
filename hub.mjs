@@ -682,7 +682,6 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   // the signed-in web pages of an accounts hub: sign in, approve a CLI, the dashboard and invitations. Signed out,
   // every page but /login sends you to /login with where you were going; signed in, /login moves you on.
   const PAGES = { '/login': 'login.html', '/device': 'device.html', '/app': 'app.html' };
-  const INLINE_PAGES = new Set(['app.html']); // not moved to React yet: its script is inline
   async function pageRoute(req, res, p) {
     const u = new URL(req.url, 'http://x');
     const file = PAGES[p] || (/^\/invite\/[^/]+$/.test(p) ? 'app.html' : null);
@@ -693,10 +692,9 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file !== 'login.html' && !user) return go(`/login?next=${encodeURIComponent(p + u.search)}`);
     let body = fs.readFileSync(path.join(HERE, 'site', file), 'utf8');
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
-    // the React pages (web/, built into site/) load their scripts from /assets and have none inline; app.html still does
-    const scripts = INLINE_PAGES.has(file) ? "'unsafe-inline'" : "'self'";
+    // the pages are built from web/ (React) into site/: their scripts are files under /assets, none inline
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-      'content-security-policy': `default-src 'self'; script-src ${scripts}; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'` });
+      'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; frame-ancestors 'none'` });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }

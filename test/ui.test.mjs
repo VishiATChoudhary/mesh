@@ -1,6 +1,6 @@
 // The console is one page with its script inline: make sure that script parses, and the page and state load.
-// The hub's web pages (sign in, device, dashboard, invites) too: they redirect when signed out and their scripts parse.
-// Sign in and device are built from web/ (React) into site/: no inline script, their /assets files exist and are served.
+// The hub's web pages (sign in, device, dashboard, invites) are built from web/ (React) into site/: they redirect when
+// signed out, have no inline script, and their /assets files exist and are served.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -91,10 +91,13 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
       assert.equal(r.status, 200, p);
       assert.match(r.headers.get('content-type'), /text\/html/);
       const html = await r.text();
-      if (p.startsWith('/device')) { built(html); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); continue; }
-      const js = scripts(html);
-      assert.ok(js.length, `${p} has a script`);
-      for (const s of js) assert.doesNotThrow(() => new Function(s), `${p} script parses`);
+      // every signed-in page is built from web/: scripts are /assets files, and the CSP allows no inline script
+      built(html);
+      const pcsp = r.headers.get('content-security-policy');
+      assert.match(pcsp, /script-src 'self'/, p);
+      assert.doesNotMatch(pcsp, /script-src[^;]*unsafe-inline/, `${p} has no inline script`);
+      assert.match(pcsp, /frame-ancestors 'none'/, p);
+      assert.match(r.headers.get('cache-control'), /no-store/, p);
     }
     // signed in already: the sign-in page moves on to where you were going
     const again = await get('/login?next=%2Fdevice', cookie);
@@ -104,10 +107,13 @@ test('web pages: signed out they send you to sign in, signed in they load, and t
     const csp = (await get('/app', cookie)).headers.get('content-security-policy');
     assert.match(csp, /default-src 'self'/);
     assert.match(csp, /img-src 'self' https: data:/);
+    // the dashboard's own script reads invitations from /invite/<id> and ?invite=, survives a malformed path, and calls the API
     const app = fs.readFileSync(path.join(SITE, 'app.html'), 'utf8');
-    assert.match(app, /try \{ return decodeURIComponent/, 'a malformed invite path does not break the page');
-    assert.doesNotMatch(app, /\\'s teams/, 'no possessive on the org name');
-    assert.equal((await get('/app.css')).status, 200);
+    const entry = /src="\/(assets\/app-[^"]+\.js)"/.exec(app)[1];
+    const code = fs.readFileSync(path.join(SITE, entry), 'utf8');
+    assert.match(code, /decodeURIComponent/, 'a malformed invite path does not break the page');
+    for (const route of ['invite/accept', 'trust/list', 'teams/list', 'tokens/revoke', 'org/domain/verify', 'respond']) assert.ok(code.includes(route), `the dashboard calls ${route}`);
+    assert.doesNotMatch(code, /dangerouslySetInnerHTML/, 'no raw HTML from data');
   } finally { await close(); await idp.close(); }
 });
 

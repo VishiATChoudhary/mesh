@@ -3,9 +3,9 @@
 React 19, TypeScript and Vite, with framer-motion and lucide-react. The build writes straight into `../site/`, and the
 built files are committed, so `node hub.mjs`, self-hosting and Vercel need nothing from here at run time.
 
-Pages built from here: `login` (sign in) and `device` (connect a terminal). `app` and `index` are still the plain HTML
-in `site/` and move over later: add `<name>.html` here, an entry in `src/pages/`, and the name to `PAGES` in
-`vite.config.ts`.
+Pages built from here: `login` (sign in), `device` (connect a terminal) and `app` (the dashboard, also served for
+`/invite/<id>`). `index` is still the plain HTML in `site/` and moves over later: add `<name>.html` here, an entry in
+`src/pages/`, and the name to `PAGES` in `vite.config.ts`.
 
 ## Work on it
 
@@ -23,7 +23,7 @@ rebuild shows on the next reload.
 ## Build
 
 ```bash
-npm run build      # type-checks, then writes ../site/login.html, ../site/device.html and ../site/assets/*
+npm run build      # type-checks, then writes ../site/{login,device,app}.html and ../site/assets/*
 ```
 
 The build only clears `site/assets/` (every file there is a hashed file it wrote) and overwrites its own pages; the rest
@@ -43,7 +43,9 @@ Rules the pages keep, which the hub and `test/ui.test.mjs` rely on:
   dark), `ui.css`, and `Button`, `Card`, `Orb` (avatar), `Badge` (see / read / ask), `MeshMark`, `Shell` (page frame
   with the toast stack), `MeshField` (the living mesh backdrop).
 - `src/blocks/`: blocks from Bencho's free set (MIT, `LICENSE-bencho`, notes in `THIRD_PARTY.md`), adapted:
-  One-time code, Slide to confirm, Toast stack, plus `tokens.css` and `sounds/`.
+  One-time code, Slide to confirm, Toast stack, Rolling counter, Liquid toggle (three stops), Magnetic select,
+  Step player, plus `tokens.css` and `sounds/`.
 - `src/lib/`: `api.ts` (POST to `/v1`, 401 goes to sign in), `sound.ts` (sounds, off unless
   `localStorage["mesh:sounds"] = "on"`), `boot.tsx`.
-- `src/pages/`: one entry per page.
+- `src/pages/`: one entry per page. The dashboard lives in `src/pages/app/`: `data.ts` (every API read, and who reaches
+  which agent, worked out the hub's way), `App.tsx` (frame, sections, polling), one file per section, `MeshMap.tsx`.

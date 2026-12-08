@@ -18,7 +18,7 @@ export async function post<T = Record<string, unknown>>(route: string, body: unk
   }
   const o = await r.json().catch(() => ({}));
   if (r.status === 401) {
-    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
+    location.href = `/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`;
     throw new ApiError("Your session ended. Sign in again.", 401);
   }
   if (!r.ok) throw new ApiError(String((o as { error?: string }).error || "Something went wrong. Try again."), r.status);

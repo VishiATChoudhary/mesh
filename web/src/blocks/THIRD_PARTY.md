@@ -1,6 +1,7 @@
 # Third-party notices for web/src/blocks
 
-The blocks in this folder (`one-time-code`, `slide-confirm`, `toast-stack`), `tokens.css` and `sounds/sounds.ts` come
+The blocks in this folder (`one-time-code`, `slide-confirm`, `toast-stack`, `rolling-counter`, `liq-toggle`,
+`magnet-select`, `step-player`), `tokens.css` and `sounds/sounds.ts` come
 from the free half of Bencho, https://github.com/cabralorenzo/bencho, MIT licensed, Copyright (c) 2026 Lorenzo Cabra.
 The licence is in `LICENSE-bencho`. Each block's README says what Mesh changed. The Bencho name and goat mark are not
 covered by that licence and are not used here.
