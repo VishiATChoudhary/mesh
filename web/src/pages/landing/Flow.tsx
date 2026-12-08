@@ -102,7 +102,10 @@ export default function Flow() {
   const qp = useMotionValue(1);
   const rp = useMotionValue(1);
 
-  /* start the story the first time the board is well in view; pause it whenever it scrolls away */
+  /* start the story the first time the board is well in view, coming down the page; pause it whenever it scrolls
+     away. It never blanks the finished picture for someone who has already used the steps, or who meets the board
+     coming up from below (they scrolled past it): for them the replay button starts it. */
+  const touched = useRef(false);
   useEffect(() => {
     const reduce = matchMedia("(prefers-reduced-motion: reduce)");
     setStill(reduce.matches);
@@ -111,7 +114,10 @@ export default function Flow() {
     let first = true;
     const io = new IntersectionObserver(([e]) => {
       setSeen(e.isIntersecting);
-      if (e.isIntersecting && first && !reduce.matches) { first = false; setPhase(0); setPlaying(true); }
+      if (!e.isIntersecting || !first) return;
+      first = false;
+      const fromBelow = e.boundingClientRect.top < 0;
+      if (!reduce.matches && !touched.current && !fromBelow) { setPhase(0); setPlaying(true); }
     }, { threshold: 0.4 });
     io.observe(el);
     return () => io.disconnect();
@@ -138,8 +144,8 @@ export default function Flow() {
   }, [phase, playing, qp, rp]);
 
   const step = STEP_OF(phase);
-  const jump = (s: number) => { setPlaying(false); setPhase(STEP_END[s]); };
-  const replay = () => { setPhase(0); setLap((n) => n + 1); setPlaying(true); };
+  const jump = (s: number) => { touched.current = true; setPlaying(false); setPhase(STEP_END[s]); };
+  const replay = () => { touched.current = true; setPhase(0); setLap((n) => n + 1); setPlaying(true); };
 
   const has = (p: number) => phase >= p;
   const qPacket = playing && phase >= 2 && phase <= 4;
@@ -254,7 +260,7 @@ export default function Flow() {
               </li>
             ))}
           </ol>
-          <button type="button" className="fl-play" onClick={() => (playing ? setPlaying(false) : phase === END ? replay() : setPlaying(true))}
+          <button type="button" className="fl-play" onClick={() => { touched.current = true; if (playing) setPlaying(false); else if (phase === END) replay(); else setPlaying(true); }}
             aria-label={playing ? "Pause the story" : phase === END ? "Play the story from the start" : "Play the story"}>
             {playing ? <Pause aria-hidden="true" /> : phase === END ? <RotateCcw aria-hidden="true" /> : <Play aria-hidden="true" />}
           </button>
@@ -293,12 +299,15 @@ function Line({ on, k, v }: { on: boolean; k: string; v: React.ReactNode }) {
   );
 }
 
-/* the secret: a black bar wipes across it from the left and stays, labelled */
+/* the secret: readable until it is scrubbed, then a redaction bar wipes across it from the left and stays, labelled.
+   The bar is hidden outright (not only squashed to nothing) until the scrub starts. */
 function Secret({ scrub }: { scrub: boolean }) {
   return (
     <span className="fl-secret" data-scrubbed={scrub || undefined}>
       <span className="fl-secret-v">sk_live_51Hq8</span>
-      <motion.span className="fl-secret-bar" initial={false} animate={{ scaleX: scrub ? 1 : 0 }} transition={{ duration: 0.6, ease: [0.65, 0, 0.35, 1] }}>
+      <motion.span className="fl-secret-bar" initial={false}
+        animate={scrub ? { scaleX: 1, opacity: 1, visibility: "visible" } : { scaleX: 0, opacity: 0, transitionEnd: { visibility: "hidden" } }}
+        transition={{ duration: scrub ? 0.6 : 0.2, ease: [0.65, 0, 0.35, 1] }}>
         <motion.span initial={false} animate={{ opacity: scrub ? 1 : 0 }} transition={{ delay: scrub ? 0.45 : 0, duration: 0.25 }}>redacted</motion.span>
       </motion.span>
     </span>

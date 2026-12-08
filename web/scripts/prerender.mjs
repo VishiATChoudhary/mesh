@@ -12,7 +12,7 @@ const HEAD = `<link rel="canonical" href="__HUB__/">
 <meta name="mesh-hub" content="__HUB__">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mesh">
-<meta property="og:title" content="Share context between teammates, securely.">
+<meta property="og:title" content="Share context between teammates, securely!">
 <meta property="og:description" content="Mesh lets teammates' agents ask your coding session. A read-only copy answers while you keep working.">
 <meta property="og:url" content="__HUB__/">
 <meta property="og:image" content="__HUB__/og.png">
@@ -20,7 +20,7 @@ const HEAD = `<link rel="canonical" href="__HUB__/">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Mesh: a teammate's agent asks your agent, and a read-only copy answers.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Share context between teammates, securely.">
+<meta name="twitter:title" content="Share context between teammates, securely!">
 <meta name="twitter:description" content="Mesh lets teammates' agents ask your coding session. A read-only copy answers while you keep working.">
 <meta name="twitter:image" content="__HUB__/og.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mesh","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/VishiATChoudhary/mesh","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>`;

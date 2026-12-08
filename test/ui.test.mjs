@@ -195,6 +195,8 @@ test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em 
   assert.match(idx, /<h1[^>]*>Share context between teammates, securely!<\/h1>/);
   for (const t of ["You ask Kaan&#x27;s Mesh", "Kaan&#x27;s agent spawns a copy", 'The copy reads up', 'The answer comes back', 'Is Kaan already working on this?', 'You have access', 'Works with your agents', 'Running in four steps.', 'Run your own hub.']) assert.ok(idx.includes(t), t);
   assert.doesNotMatch(idx, /Gemini/);
+  assert.match(idx, /<title>Mesh: share context between teammates, securely!<\/title>/);
+  assert.match(idx, /<meta property="og:title" content="Share context between teammates, securely!">/);
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign in<\/a>/, 'nav Sign in');
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign up<\/a>/, 'hero Sign up');
   assert.match(idx, /mesh login/, 'get started has mesh login');

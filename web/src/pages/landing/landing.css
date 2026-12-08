@@ -13,10 +13,13 @@
   --tile: #ffffff;
   --slab-deep: #17181a;
   --on-slab-deep: #f4f4f2;
+  /* a redaction bar: black on paper, a dark grey block with light lettering on the dark page (never a white slab) */
+  --redact: #17181a;
+  --redact-ink: #f4f4f2;
 }
-[data-theme="dark"] { --stage: #0b0b0c; --stage-dot: rgba(255, 255, 255, 0.08); --tile: #161618; --slab-deep: #0f0f10; }
+[data-theme="dark"] { --stage: #0b0b0c; --stage-dot: rgba(255, 255, 255, 0.08); --tile: #161618; --slab-deep: #0f0f10; --redact: #3a3a3f; --redact-ink: #d8d8dc; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --stage: #0b0b0c; --stage-dot: rgba(255, 255, 255, 0.08); --tile: #161618; --slab-deep: #0f0f10; }
+  :root:not([data-theme="light"]) { --stage: #0b0b0c; --stage-dot: rgba(255, 255, 255, 0.08); --tile: #161618; --slab-deep: #0f0f10; --redact: #3a3a3f; --redact-ink: #d8d8dc; }
 }
 
 html { scroll-behavior: smooth; scroll-padding-top: 24px; }
@@ -38,20 +41,21 @@ img { display: block; }
 .nav-right .btn { height: 36px; padding: 0 16px; font-size: 14px; }
 
 /* ── hero: the line, big and left; what to do, right ── */
-.hero { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 80px); align-items: end; padding: clamp(40px, 6vw, 88px) 0 clamp(48px, 6vw, 80px); }
+.hero { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: end; padding: clamp(40px, 6vw, 88px) 0 clamp(48px, 6vw, 80px); }
 .hero h1 { font-size: clamp(46px, 6.6vw, 96px); line-height: 0.98; font-weight: 600; letter-spacing: -0.052em; text-wrap: balance; max-width: 11ch; }
 .hero-side { display: flex; flex-direction: column; gap: 22px; padding-bottom: 8px; }
 .hero-lede { font-size: 18px; line-height: 1.5; color: var(--ink-3); max-width: 40ch; text-wrap: pretty; }
 .hero-act { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .hero-fine { font-size: 13.5px; color: var(--ink-4); }
+.hero-act .cmd code { font-size: 12.5px; }
 .hero-fine a { color: var(--ink-2); text-underline-offset: 3px; text-decoration-color: var(--hair); }
 .hero-fine a:hover { text-decoration-color: currentColor; }
 
 /* a command you can copy */
-.cmd { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; height: 52px; padding: 0 6px 0 18px; border-radius: 999px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); min-width: 0; }
-.cmd code { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1; }
-.cmd code::-webkit-scrollbar { display: none; }
-.cmd code::before { content: "$ "; color: var(--ink-5); }
+.cmd { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: 52px; padding: 6px 6px 6px 18px; border-radius: 26px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); min-width: 0; }
+/* a long command wraps (at any character, it has few spaces) rather than scroll out of sight */
+.cmd code { font-size: 13px; line-height: 1.5; color: var(--ink-2); white-space: normal; overflow-wrap: anywhere; min-width: 0; flex: 1; padding: 4px 0; }
+.cmd code::before { content: "$ "; color: var(--ink-4); }
 .cmd-copy { flex: none; height: 38px; min-width: 70px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 160ms ease, color 160ms ease, scale 160ms var(--ease-out); }
 .cmd-copy:hover { background: var(--surface-3); }
 .cmd-copy:active { scale: 0.96; }
@@ -132,7 +136,8 @@ code { font-family: var(--font-mono); }
 .fl-line em { font-style: normal; color: var(--lvl-read); width: 2.6em; flex: none; }
 .fl-line > span { overflow: hidden; text-overflow: ellipsis; }
 .fl-secret { position: relative; display: inline-block; }
-.fl-secret-bar { position: absolute; inset: -0.12em -0.2em; border-radius: 0.25em; background: var(--ink); color: var(--on-ink); transform-origin: left center; display: grid; place-items: center; font-family: var(--font-ui); font-size: 0.86em; font-weight: 500; letter-spacing: 0.01em; }
+.fl-secret-v { color: var(--warn); }
+.fl-secret-bar { position: absolute; inset: -0.12em -0.2em; border-radius: 0.25em; background: var(--redact); color: var(--redact-ink); box-shadow: inset 0 0 0 1px var(--hair); transform-origin: left center; display: grid; place-items: center; font-family: var(--font-ui); font-size: 0.86em; font-weight: 500; letter-spacing: 0.01em; }
 
 .fl-bub { font-size: calc(14 * var(--u)); line-height: 1.42; padding: 0.8em 1.05em; border-radius: 1.2em; }
 .fl-ask { background: var(--accent); color: var(--on-accent); border-bottom-left-radius: 0.3em; font-weight: 500; width: auto; max-width: var(--w); }
@@ -140,7 +145,7 @@ code { font-family: var(--font-mono); }
 .fl-ans code { font-size: 0.9em; background: var(--surface-2); padding: 0.05em 0.35em; border-radius: 0.3em; }
 .fl-ans small { display: block; margin-top: 0.45em; color: var(--ink-4); font-size: 0.82em; }
 
-.fl-tag { font: 500 calc(12 * var(--u)) var(--font-ui); color: var(--ink-4); white-space: nowrap; }
+.fl-tag { font: 500 calc(12 * var(--u)) var(--font-ui); color: var(--ink-3); white-space: nowrap; }
 .fl-tag-fork { color: var(--lvl-read); }
 
 .fl-gate {
@@ -169,7 +174,7 @@ code { font-family: var(--font-mono); }
 .fl-steps button { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 0 0 6px; border: 0; background: none; text-align: left; font: inherit; color: var(--ink-4); cursor: pointer; border-radius: 8px; }
 .fl-bar { position: relative; display: block; height: 2px; border-radius: 2px; background: var(--hair); overflow: hidden; margin-bottom: 10px; }
 .fl-bar i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; }
-.fl-n { font: 12px var(--font-mono); color: var(--ink-5); }
+.fl-n { font: 12px var(--font-mono); color: var(--ink-4); }
 .fl-steps b { font-size: 16.5px; font-weight: 600; letter-spacing: -0.02em; color: var(--ink-3); transition: color 200ms ease; }
 .fl-body { font-size: 14px; line-height: 1.5; text-wrap: pretty; }
 .fl-steps li[aria-current="step"] b { color: var(--ink); }
@@ -188,6 +193,8 @@ code { font-family: var(--font-mono); }
   .fl-card, .fl-bub { width: var(--w2); }
   .fl-ask { width: auto; max-width: var(--w2); }
   .fl-card { height: var(--h2); }
+  .fl-log { font-size: 0.74em; }
+  .fl-line em { width: 2.3em; }
   .fl-steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .fl-steps-row { position: relative; }
   .fl-play { position: absolute; right: 0; top: -2px; margin: 0; }
@@ -289,7 +296,7 @@ code { font-family: var(--font-mono); }
 .steps b::before { content: counter(st, decimal-leading-zero); font: 12px var(--font-mono); color: var(--accent); }
 .steps li > span { color: var(--ink-4); font-size: 14px; max-width: 36ch; min-height: 4.5em; }
 .steps code { font-size: 13px; }
-.steps .cmd { width: 100%; height: 46px; margin-top: 4px; }
+.steps .cmd { width: 100%; min-height: 46px; margin-top: 4px; padding-top: 4px; padding-bottom: 4px; }
 .steps .cmd-copy { height: 34px; }
 .steps .btn { margin-top: 4px; height: 46px; }
 
@@ -348,7 +355,7 @@ code { font-family: var(--font-mono); }
   .hero-lede { font-size: 16.5px; }
   .hero-act { flex-direction: column; align-items: stretch; }
   .hero-act .cmd { width: 100%; }
-  .hero-act .cmd code { font-size: 12px; }
+  .hero-act .cmd code { font-size: 12.5px; }
   .fl-stage { border-radius: 24px; padding: 14px 10px; }
   .feat-stage { height: auto; padding: 20px 14px; border-radius: 24px; }
   .feat-asks { min-height: 300px; }
@@ -367,7 +374,7 @@ code { font-family: var(--font-mono); }
   .cmp tbody th, .cmp td { border: 0; padding: 3px 0; }
   .cmp tbody th { margin-bottom: 6px; }
   .cmp td { display: grid; grid-template-columns: 9em minmax(0, 1fr); gap: 12px; font-size: 14px; }
-  .cmp td::before { content: attr(data-label); color: var(--ink-5); font-size: 13px; font-weight: 400; }
+  .cmp td::before { content: attr(data-label); color: var(--ink-4); font-size: 13px; font-weight: 400; }
   .faq details p { padding-right: 0; }
   .oss { padding: 24px 18px; border-radius: 24px; }
   .works li { padding: 20px 4px 16px; font-size: 14px; }

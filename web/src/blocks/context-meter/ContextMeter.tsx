@@ -9,7 +9,8 @@ import { useState } from "react";
    kinds and counts come from the page, the big number is plain text
    (no odometer, no framer-motion), Compact is gone, and a `trace` is a
    set of dots that light together, which the landing page uses for
-   "what an answer reads". */
+   "what an answer reads". On touch a tap sets the kind (no hover to
+   fight with); with a mouse, pointing does. */
 
 export type MeterKind = { id: string; name: string; n: number };
 
@@ -34,7 +35,7 @@ export function ContextMeter({ title, kinds, total, trace, traceLabel, cols = 24
   const of = hot === "trace" ? (traceLabel || "") : hotKind ? hotKind.name.toLowerCase() : `of ${total} moments`;
 
   return (
-    <div className="ctx" data-hot={hot || undefined} onPointerLeave={() => setHot(null)}>
+    <div className="ctx" data-hot={hot || undefined} onPointerLeave={(e) => { if (e.pointerType !== "touch") setHot(null); }}>
       <div className="ctx-head"><span className="ctx-title">{title}</span></div>
       <div className="ctx-figure" aria-live="polite">
         <span className="ctx-num">{figure}</span>
@@ -46,20 +47,20 @@ export function ContextMeter({ title, kinds, total, trace, traceLabel, cols = 24
             data-dim={(hot === "trace" ? !traced.has(i) : hot !== null && o !== hot) || undefined}
             data-lit={(hot === "trace" && traced.has(i)) || undefined}
             style={hot === "trace" && traced.has(i) ? { transitionDelay: `${(i % cols) * 14}ms` } : undefined}
-            onPointerEnter={() => setHot(o)} />
+            onPointerEnter={(e) => { if (e.pointerType !== "touch") setHot(o); }} />
         ))}
       </div>
       <div className="ctx-chips">
         {kinds.map((k) => (
           <button key={k.id} type="button" className="ctx-chip" data-on={hot === k.id || undefined}
-            onPointerEnter={() => setHot(k.id)} onFocus={() => setHot(k.id)} onBlur={() => setHot(null)}>
+            onPointerEnter={(e) => { if (e.pointerType !== "touch") setHot(k.id); }} onClick={() => setHot(k.id)} onFocus={() => setHot(k.id)} onBlur={() => setHot(null)}>
             <i className="ctx-swatch" data-kind={k.id} />{k.name}
           </button>
         ))}
         {trace && (
           <button type="button" className="ctx-chip ctx-chip-trace" data-on={hot === "trace" || undefined}
-            onPointerEnter={() => setHot("trace")} onFocus={() => setHot("trace")} onBlur={() => setHot(null)}
-            onClick={() => setHot((h) => (h === "trace" ? null : "trace"))}>
+            onPointerEnter={(e) => { if (e.pointerType !== "touch") setHot("trace"); }} onFocus={() => setHot("trace")} onBlur={() => setHot(null)}
+            onClick={() => setHot("trace")}>
             <i className="ctx-swatch" data-kind="trace" />{traceLabel}
           </button>
         )}

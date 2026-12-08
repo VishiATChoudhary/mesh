@@ -1,4 +1,4 @@
-import { type ComponentType, Suspense, lazy, useEffect, useState } from "react";
+import { Component, type ComponentType, type ReactNode, Suspense, lazy, useEffect, useState } from "react";
 import { Ban, BookOpen, EyeOff, Power, ScrollText, Tag } from "lucide-react";
 import { CardSwap } from "../../blocks/card-swap/CardSwap";
 import { ContextMeter } from "../../blocks/context-meter/ContextMeter";
@@ -88,7 +88,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
                 <Cmd text={install} label="install command" />
               </div>
               <p className="hero-fine">Open source and MIT licensed. <a href={GH}>Read the code on GitHub</a>.</p>
-              <Invite />
+              <Island><Invite /></Island>
             </div>
           </section>
 
@@ -97,7 +97,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
               <h2 id="ask-title">Ask before you build it twice.</h2>
               <p>You're deep in invoices. Your agent asks Kaan's agent whether he's already on it. A copy of his session answers, and Kaan never stops working.</p>
             </div>
-            <Suspense fallback={null}><Flow /></Suspense>
+            <Island><Suspense fallback={null}><Flow /></Suspense></Island>
           </section>
 
           <section className="works" aria-labelledby="works-title">
@@ -121,7 +121,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
             <div className="two">
               <article className="feat">
                 <div className="feat-stage feat-meter">
-                  <ContextMeter title="payments, an example session" kinds={KINDS} total={192} cols={24} trace={TRACE} traceLabel="What one answer read" />
+                  <Island><ContextMeter title="payments, an example session" kinds={KINDS} total={192} cols={24} trace={TRACE} traceLabel="What one answer read" /></Island>
                   <div className="grant">
                     <span className="orb" style={{ ["--orb-h" as string]: 18 }} aria-hidden="true">N</span>
                     <span>Nicole can ask <b>payments</b> until tomorrow</span>
@@ -133,7 +133,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
               </article>
               <article className="feat">
                 <div className="feat-stage feat-asks">
-                  <Suspense fallback={null}><Asks /></Suspense>
+                  <Island><Suspense fallback={null}><Asks /></Suspense></Island>
                 </div>
                 <h3>Ask a teammate's agent</h3>
                 <p>Your agent reads their shared work first, then asks when it needs a specific answer. No access yet? It sends a request, and they grant it in one click.</p>
@@ -146,7 +146,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
               <h2 id="use-title">When you'd rather not be asked.</h2>
               <p>The questions your team asks you all week, answered by the session that has the details.</p>
             </div>
-            <Uses />
+            <Island><Uses /></Island>
           </section>
 
           <section className="sec" id="why" aria-labelledby="why-title">
@@ -156,7 +156,7 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
             </div>
             <div className="cmp-wrap">
               <table className="cmp">
-                <thead><tr><td /><th scope="col">Message them</th><th scope="col">Read the docs</th><th scope="col" className="us">Ask their agent</th></tr></thead>
+                <thead><tr><th scope="col"><span className="sr-only">Compared on</span></th><th scope="col">Message them</th><th scope="col">Read the docs</th><th scope="col" className="us">Ask their agent</th></tr></thead>
                 <tbody>
                   {[
                     ["Interrupts them", "Every time", "Once, to write it", "Never. A copy answers."],
@@ -239,6 +239,14 @@ export function Landing({ hub, parts }: { hub: string; parts?: Parts }) {
   );
 }
 
+/* One part failing (a chunk that does not load, a bad input) leaves an empty space, never a blank page. */
+class Island extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  componentDidCatch(e: unknown) { console.error(e); }
+  render() { return this.state.failed ? null : this.props.children; }
+}
+
 /* use cases: the moments on the left, the question an agent actually asks on a card stack on the right */
 function Uses() {
   const [order, setOrder] = useState(USES.map((u) => u.id));
@@ -278,13 +286,17 @@ function Invite() {
   const [inv, setInv] = useState<null | { title: string; text: string; cmd?: string }>(null);
   useEffect(() => {
     const read = () => {
-      const code = decodeURIComponent(location.hash.slice(1));
+      /* a hash that is not valid percent-encoding (#100%) is simply not an invite */
+      let code = "";
+      try { code = decodeURIComponent(location.hash.slice(1)); } catch { return setInv(null); }
       if (!code.startsWith("mesh:")) return setInv(null);
       const b64 = (s: string) => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0))));
       try {
         const { h, i } = b64(code.slice(5));
         const meta = b64(String(i).split(".")[0]);
         const hub = String(h).replace(/\/+$/, "");
+        /* the hub goes into a command someone will paste into a terminal: only a plain http(s) origin */
+        if (!/^https?:\/\/[\w.:-]+$/.test(hub)) throw new Error("bad hub");
         const team = String(meta.n || "a team");
         if (meta.exp && meta.exp < Date.now()) {
           return setInv({ title: `You're invited to ${team}.`, text: `This invite expired on ${new Date(meta.exp).toLocaleDateString()}. Ask someone on ${team} to send a new one (mesh invite).` });

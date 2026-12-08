@@ -41,8 +41,9 @@ export function Cmd({ text, label }: { text: string; label?: string }) {
     <div className="cmd">
       <code ref={code}>{text}</code>
       <button type="button" className="cmd-copy" data-state={state || undefined} onClick={copy} aria-label={label ? `Copy ${label}` : "Copy command"}>
-        <span aria-live="polite">{state === "done" ? "Copied" : state === "select" ? "Selected" : "Copy"}</span>
+        {state === "done" ? "Copied" : state === "select" ? "Selected" : "Copy"}
       </button>
+      <span className="sr-only" aria-live="polite">{state === "done" ? "Copied" : state === "select" ? "Selected, press Command C or Control C to copy" : ""}</span>
     </div>
   );
 }
