@@ -49,17 +49,22 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
     const grants = await db.all('SELECT owner, agent, level FROM ugrants WHERE to_user = ? AND (expires IS NULL OR expires > ?)', [uid, Date.now()]);
     return { id: uid, names, shared, open, trusted, grants };
   }
-  // owner; else the best of a live grant (while connected) and open access on a team both are on where the agent
-  // shows; else 'see' where it shows on a shared team; else nothing
+  // owner; else what the owner set for this person (a live grant, while connected), or failing that open access on a
+  // team both are on where the agent shows; at least 'see' where it shows on a shared team; else nothing
   function levelOf(R, a) {
     if (a.user === R.id) return { level: 'owner', on: [], granted: false };
     const vis = a.teams ? JSON.parse(a.teams) : null;
     const on = [...(R.shared.get(a.user) || [])].filter((t) => !vis || vis.includes(t));
-    let level = null, granted = false;
+    let level = null, granted = false, set = null;
     if (R.shared.has(a.user) || R.trusted.has(a.user)) {
-      for (const g of R.grants) if (g.owner === a.user && (g.agent === '*' || g.agent === a.local)) { level = better(level, g.level); granted = true; }
+      // what the owner set for this one person wins over their teams' open access: a grant for this agent first, else
+      // one for all their agents; 'none' closes it to them (still listed where a team shows it)
+      const hits = R.grants.filter((g) => g.owner === a.user && (g.agent === '*' || g.agent === a.local));
+      const own = hits.filter((g) => g.agent !== '*');
+      set = (own.length ? own : hits).reduce((x, g) => (x === null || (RANK[g.level] || 0) > (RANK[x] || 0) ? g.level : x), null);
+      if (set && set !== 'none') { level = set; granted = true; }
     }
-    for (const t of on) level = better(level, R.open.get(`${a.user}:${t}`));
+    if (!set) for (const t of on) level = better(level, R.open.get(`${a.user}:${t}`));
     if (on.length) level = better(level, 'see');
     return { level, on, granted };
   }
@@ -126,7 +131,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       agentName = slug(typeof b.agent === 'object' ? b.agent.name : '') || known?.name || slug(agent);
       if (known && agent === known.name) agent = known.local;
     }
-    const level = b.level === 'ask' ? 'ask' : 'read';
+    const level = ['ask', 'none'].includes(b.level) ? b.level : 'read';
     const hours = Number(b.hours);
     const expires = hours > 0 ? Date.now() + Math.min(hours, 24 * 365) * 3600_000 : null;
     const was = await db.get('SELECT id FROM ugrants WHERE owner = ? AND to_user = ? AND agent = ?', [me.id, to.id, agent]);

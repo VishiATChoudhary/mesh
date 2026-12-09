@@ -1,36 +1,11 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ChevronDown, Plus, UsersRound } from "lucide-react";
+import { ArrowRight, ChevronDown, Plus, UsersRound } from "lucide-react";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
-import { LiquidLevel, type Stop } from "../../blocks/liq-toggle/LiquidLevel";
 import { Empty, Head, PageHead, PressTwice, Select, oops, useApp } from "./bits";
-import { mine, nameOf, type OrgMember, type Team, type TeamMember } from "./data";
-
-export type OpenLevel = "off" | "read" | "ask";
-export const OPEN_STOPS: Stop<OpenLevel>[] = [
-  { value: "off", label: "Off", tone: "var(--raised)", ink: "var(--ink)" },
-  { value: "read", label: "Read", tone: "var(--lvl-read)" },
-  { value: "ask", label: "Ask", tone: "var(--lvl-ask)" },
-];
-
-/* standing access for one team, set at once; the hub's answer is the truth, so a failure snaps back on reload */
-export function OpenSwitch({ team }: { team: Team }) {
-  const { S, act } = useApp();
-  const now: OpenLevel = S.open[team.id] || "off";
-  const [shown, setShown] = useState<OpenLevel>(now);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setShown(now), [now]);
-  const set = async (level: OpenLevel) => {
-    setShown(level); setBusy(true);
-    const ok = await act(() => post("open", { set: true, team: team.id, level }),
-      level === "off" ? `${team.name} is closed again. Grants you gave still apply.` : `${team.name} is open to ${level}. Everyone on it can ${level} your shared agents.`);
-    if (!ok) setShown(now);
-    setBusy(false);
-  };
-  return <LiquidLevel label={`Standing access for everyone on ${team.name}`} stops={OPEN_STOPS} value={shown} onChange={set} disabled={busy} />;
-}
+import { mine, nameOf, rightName, asRight, type OrgMember, type Team, type TeamMember } from "./data";
 
 export function Teams() {
   const { S, act } = useApp();
@@ -68,12 +43,12 @@ export function Teams() {
 
   return (
     <>
-      <PageHead title="Teams" lede="Smaller groups inside an organization. Your shared sessions show by name on your teams, and you can open a team to read or ask all of them." />
-      {S.orgs.map((o) => {
+      <PageHead title="Teams" lede="Who is on which team. Your shared agents show by name on your teams; what each team can do with them is set under Shared by you." />
+      {(S.orgs.filter((o) => S.teams.some((t) => t.org === o.id)).length ? S.orgs.filter((o) => S.teams.some((t) => t.org === o.id)) : S.orgs.slice(0, 1)).map((o) => {
         const list = S.teams.filter((t) => t.org === o.id).sort((a, b) => Number(b.everyone) - Number(a.everyone) || a.name.localeCompare(b.name));
         return (
           <section key={o.id} className="block">
-            {S.orgs.length > 1 && <Head title={o.name} />}
+            <Head title={o.name} />
             {list.length ? (
               <div className="teams">
                 {list.map((t) => <TeamCard key={t.id} t={t} members={members[t.id]} open={open === t.id} toggle={() => setOpen(open === t.id ? null : t.id)} />)}
@@ -99,7 +74,7 @@ export function Teams() {
 }
 
 function TeamCard({ t, members, open, toggle }: { t: Team; members?: TeamMember[]; open: boolean; toggle: () => void }) {
-  const { S, act } = useApp();
+  const { S, act, go } = useApp();
   const ours = mine(S).filter((a) => (a.teamIds || []).includes(t.id));
   const [orgPeople, setOrgPeople] = useState<OrgMember[] | null>(null);
   const [add, setAdd] = useState("");
@@ -127,16 +102,13 @@ function TeamCard({ t, members, open, toggle }: { t: Team; members?: TeamMember[
       </div>
 
       <div className="team-open">
-        <div>
-          <b>Everyone on it can</b>
-          <p className="t-fine">{ours.length ? `your shared agents on this team: ${ours.map((a) => a.name).join(", ")}` : "your shared agents on this team, once you share one here"}</p>
-        </div>
-        <OpenSwitch team={t} />
+        <p className="t-fine">{ours.length ? <>Your agents here: {ours.map((a) => a.name).join(", ")}. Everyone on it: <b>{rightName(asRight(S.open[t.id]))}</b></> : "None of your agents show here yet."}</p>
+        {ours.length > 0 && <button type="button" className="link-btn" onClick={() => go("home")}>Change <ArrowRight size={14} aria-hidden="true" /></button>}
       </div>
 
       <AnimatePresence initial={false}>
         {open && (
-          <motion.div id={panel} className="team-panel" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
+          <motion.div id={panel} className="team-panel" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
             <ul className="rows rows-flat">
               {(members || []).map((m) => (
                 <li key={m.user} className="row">

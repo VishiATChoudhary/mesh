@@ -4,9 +4,9 @@ import { BookOpen, Eye, MessageCircleQuestion, type LucideIcon } from "lucide-re
    far up the ladder it is with three small steps, so the levels read as an order and not just three names. */
 export type Level = "see" | "read" | "ask";
 export const LEVELS: Record<Level, { icon: LucideIcon; name: string; says: string; rank: number }> = {
-  see: { icon: Eye, name: "See", says: "can see the agent is there", rank: 1 },
-  read: { icon: BookOpen, name: "Read", says: "can read what the session knows", rank: 2 },
-  ask: { icon: MessageCircleQuestion, name: "Ask", says: "can ask the session questions", rank: 3 },
+  see: { icon: Eye, name: "Listed", says: "sees it is there, nothing more", rank: 1 },
+  read: { icon: BookOpen, name: "Can view", says: "their agent reads what yours has worked on", rank: 2 },
+  ask: { icon: MessageCircleQuestion, name: "Can ask", says: "their agent questions a read-only copy of yours, on your usage", rank: 3 },
 };
 
 export function Badge({ level, quiet = false }: { level: Level; quiet?: boolean }) {

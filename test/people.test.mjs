@@ -282,3 +282,34 @@ test('one account on two machines: each daemon gets only its own sessions\' ques
   const seen = Object.fromEntries(ok(await post('agents', {}, ana.token)).agents.map((a) => [a.name, a.online]));
   assert.deepEqual(seen, { alpha: false, beta: true });
 });
+
+test('what you set for one person wins over their team\'s open access, lower ("none") or not, per agent before for all', async () => {
+  const { ana, kaan, o2, B } = await world('9');
+  const mia = await person('mia9');
+  const inv = ok(await post('org/invite', { org: o2.id, team: B.id }, ana.token)).invite;
+  ok(await post('invite/accept', { id: inv.id }, mia.token));
+  ok(await post('publish', { agents: [{ local: 's1', name: 'billing', kind: 'claude', summary: 'refunds', digest: 'd' }, { local: 's2', name: 'web', kind: 'codex', summary: 'ui', digest: 'd' }] }, kaan.token));
+  ok(await post('open', { set: true, level: 'ask', team: 'B' }, kaan.token));
+  const lv = async () => Object.fromEntries(ok(await post('agents', {}, mia.token)).agents.map((a) => [a.name, a.level]));
+  assert.deepEqual(await lv(), { billing: 'ask', web: 'ask' });
+
+  // per agent: listed but closed, and asking is refused; the other agent keeps the team's level
+  const g = ok(await post('grant', { to: `@${mia.handle}`, agent: 's1', level: 'none' }, kaan.token)).grant;
+  assert.equal(g.level, 'none');
+  assert.deepEqual(await lv(), { billing: 'see', web: 'ask' });
+  assert.equal((await post('ask', { agent: `billing@${kaan.handle}`, question: 'q?' }, mia.token)).status, 403);
+  const listed = ok(await post('agents', {}, mia.token)).agents.find((a) => a.name === 'billing');
+  assert.equal(listed.summary, '');
+
+  // for all, with a specific grant above it: the specific one wins on its agent
+  ok(await post('grant', { to: `@${mia.handle}`, agent: '*', level: 'none' }, kaan.token));
+  ok(await post('grant', { to: `@${mia.handle}`, agent: 's1', level: 'read' }, kaan.token));
+  assert.deepEqual(await lv(), { billing: 'read', web: 'see' });
+
+  // revoking the blanket one gives the team's level back where nothing else is set; the setting for billing stays
+  const given = ok(await post('grants', {}, kaan.token)).given;
+  ok(await post('revoke', { id: given.find((x) => x.agent === '*').id }, kaan.token));
+  assert.deepEqual(await lv(), { billing: 'read', web: 'ask' });
+  ok(await post('revoke', { id: given.find((x) => x.agent === 's1').id }, kaan.token));
+  assert.deepEqual(await lv(), { billing: 'ask', web: 'ask' });
+});

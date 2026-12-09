@@ -4,7 +4,11 @@ export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+// development only: ?demo once fills the dashboard with made-up data (see demo.ts); builds drop this branch
+const demo = import.meta.env.DEV && (new URLSearchParams(location.search).has("demo") ? (sessionStorage.setItem("mesh-demo", "1"), true) : sessionStorage.getItem("mesh-demo") === "1");
+
 export async function post<T = Record<string, unknown>>(route: string, body: unknown = {}): Promise<T> {
+  if (demo) return (await import("./demo")).demoRoute(route, body as Record<string, unknown>) as T;
   let r: Response;
   try {
     r = await fetch(`/v1/${route}`, {

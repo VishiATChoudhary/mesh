@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Building2, Handshake, House, KeyRound, LaptopMinimal, LogOut, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Building2, ChevronsUpDown, Handshake, LaptopMinimal, LogOut, UsersRound, type LucideIcon } from "lucide-react";
 import { Brand } from "../../ui/MeshMark";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { ToastStack, toast } from "../../blocks/toast-stack/ToastStack";
 import { AppCtx, oops, say, type Ctx } from "./bits";
-import { loadAll, pending, type State } from "./data";
+import { loadAll, pending, scope, type State } from "./data";
 import { Home } from "./Home";
 import { Orgs } from "./Orgs";
 import { Teams } from "./Teams";
 import { Trust } from "./Trust";
-import { Access } from "./Access";
+import { SharedWithYou } from "./Shared";
 import { Devices } from "./Devices";
 
 const SECTIONS: { id: string; name: string; icon: LucideIcon }[] = [
-  { id: "home", name: "Home", icon: House },
-  { id: "orgs", name: "Organizations", icon: Building2 },
+  { id: "home", name: "Shared by you", icon: ArrowUpFromLine },
+  { id: "with", name: "Shared with you", icon: ArrowDownToLine },
   { id: "teams", name: "Teams", icon: UsersRound },
+  { id: "orgs", name: "Organizations", icon: Building2 },
   { id: "trust", name: "Trusted people", icon: Handshake },
-  { id: "access", name: "Access", icon: KeyRound },
   { id: "devices", name: "Devices", icon: LaptopMinimal },
 ];
 const known = (s: string) => SECTIONS.some((x) => x.id === s);
+/* old links: #access was the table, now a view on Home */
+const hashSec = () => { const h = location.hash.slice(1); return h === "access" ? "home" : h; };
 
 /* an invitation arrives as /invite/<id> or /app?invite=<id> */
 function inviteFromUrl() {
@@ -35,7 +37,7 @@ export function App() {
   const [S, setS] = useState<State | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [invite, setInvite] = useState<string | null>(inviteFromUrl);
-  const [sec, setSec] = useState(() => (invite ? "home" : known(location.hash.slice(1)) ? location.hash.slice(1) : "home"));
+  const [sec, setSec] = useState(() => (invite ? "home" : known(hashSec()) ? hashSec() : "home"));
   const [org, setOrg] = useState<string | null>(null);
   const busy = useRef(0);
   const seen = useRef<Set<string> | null>(null);
@@ -78,7 +80,7 @@ export function App() {
   useEffect(() => { reload().catch((e) => setFailed(e instanceof Error ? e.message : String(e))); }, [reload]);
 
   useEffect(() => {
-    const on = () => { const h = location.hash.slice(1); if (known(h)) { setSec(h); reload().catch(() => {}); } };
+    const on = () => { const h = hashSec(); if (known(h)) { setSec(h); reload().catch(() => {}); } };
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
     return () => { window.removeEventListener("hashchange", on); window.removeEventListener("popstate", on); };
@@ -104,7 +106,10 @@ export function App() {
   }, [sec]);
 
   const dropInvite = () => { setInvite(null); history.replaceState(null, "", "/app#home"); };
-  const ctx = useMemo<Ctx | null>(() => (S ? { S, reload, act, go, setOrg } : null), [S, reload, act, go]);
+  /* one organization at a time: the one picked, else the first */
+  const here = S && (S.orgs.find((o) => o.id === org) || S.orgs[0]);
+  const shown = useMemo(() => (S ? scope(S, here?.id || null) : null), [S, here?.id]);
+  const ctx = useMemo<Ctx | null>(() => (shown ? { S: shown, reload, act, go, setOrg } : null), [shown, reload, act, go]);
 
   const counts: Record<string, number> = S ? {
     home: pending(S).length + S.invites.length + S.trust.incoming.length + (invite ? 1 : 0),
@@ -131,6 +136,18 @@ export function App() {
 
       <div className="app-body">
         <nav className="rail" aria-label="Sections">
+          {S && here && (
+            <label className="org-switch">
+              <span className="org-switch-tile" aria-hidden="true">{here.name.slice(0, 1).toUpperCase()}</span>
+              <span className="org-switch-name">{here.name}<small>{S.orgs.length > 1 ? `${S.orgs.length} organizations` : here.role}</small></span>
+              {S.orgs.length > 1 && (
+                <select value={here.id} onChange={(e) => setOrg(e.target.value)} aria-label="Organization">
+                  {S.orgs.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+                </select>
+              )}
+              {S.orgs.length > 1 && <ChevronsUpDown size={15} aria-hidden="true" />}
+            </label>
+          )}
           {SECTIONS.map((s) => {
             const Icon = s.icon;
             const on = s.id === sec;
@@ -149,12 +166,12 @@ export function App() {
           {ctx ? (
             <AppCtx.Provider value={ctx}>
               <AnimatePresence mode="wait" initial={false}>
-                <motion.div key={sec} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
+                <motion.div key={`${sec}:${here?.id}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
                   {sec === "home" && <Home invite={invite} dropInvite={dropInvite} />}
                   {sec === "orgs" && <Orgs pick={org} setPick={setOrg} />}
                   {sec === "teams" && <Teams />}
                   {sec === "trust" && <Trust />}
-                  {sec === "access" && <Access />}
+                  {sec === "with" && <SharedWithYou />}
                   {sec === "devices" && <Devices />}
                 </motion.div>
               </AnimatePresence>

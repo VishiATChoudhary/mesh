@@ -8,14 +8,17 @@ export function hueOf(seed: string) {
   return (h >>> 0) % 360;
 }
 
+// a flat monogram: the first letter or digit of the handle, nothing when there is none
+const initial = (seed: string) => (seed.match(/[a-z0-9]/i)?.[0] || "").toUpperCase();
+
 export function Orb({ seed = "", src, size = 32, ring = false, label, children, className }: {
   seed?: string; src?: string | null; size?: number; ring?: boolean; label?: string; children?: ReactNode; className?: string;
 }) {
-  const style = { width: size, height: size, ["--orb-h" as string]: hueOf(seed) } as CSSProperties;
+  const style = { width: size, height: size, ["--orb-s" as string]: size } as CSSProperties;
   return (
     <span className={["orb", className || ""].join(" ")} data-ring={ring || undefined} style={style} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {src ? <img src={src} alt="" referrerPolicy="no-referrer" draggable={false} /> : null}
-      {children}
+      {children ?? (src ? null : initial(seed))}
     </span>
   );
 }

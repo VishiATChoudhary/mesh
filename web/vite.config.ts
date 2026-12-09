@@ -46,6 +46,7 @@ export default defineConfig({
     },
   },
   server: {
-    proxy: Object.fromEntries(["/v1", "/auth", "/fonts", "/logos", "/favicon.svg", "/og.png", "/app"].map((p) => [p, { target: HUB, changeOrigin: false }])),
+    // "^/app(/|$)" rather than "/app", so /app.html is the page vite serves and not a request to the hub
+    proxy: Object.fromEntries(["/v1", "/auth", "/fonts", "/logos", "/favicon.svg", "/og.png", "^/app(/|$)"].map((p) => [p, { target: HUB, changeOrigin: false }])),
   },
 });

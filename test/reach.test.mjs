@@ -39,11 +39,11 @@ test('reach: open access on a shared team where the agent shows', () => {
   assert.equal(reachOf(S([], { t_pay: 'read' }), kaan, infra).level, null, 'open on Payments says nothing about an agent that shows only on Infra');
 });
 
-test('reach: a shared team alone is see; a paused grant adds nothing; the better level wins', () => {
+test('reach: a shared team alone is see; a paused grant adds nothing; a grant for the agent wins over one for all', () => {
   const priya = { handle: 'priya', teamIds: ['t_ev1'], trusted: false };
   assert.equal(reachOf(S(), priya, pay).level, 'see');
   assert.equal(reachOf(S([grant('priya', 'pay-1', 'ask', { active: false })]), priya, pay).level, 'see');
-  assert.equal(reachOf(S([grant('priya', 'pay-1', 'read'), grant('priya', '*', 'ask')]), priya, pay).level, 'ask');
+  assert.equal(reachOf(S([grant('priya', 'pay-1', 'read'), grant('priya', '*', 'ask')]), priya, pay).level, 'read');
 });
 
 test('reach: two organizations both with an "everyone" team are told apart by id', () => {
@@ -55,4 +55,15 @@ test('reach: two organizations both with an "everyone" team are told apart by id
   assert.deepEqual(r.via[0].teams.map((t) => t.id), ['t_ev1']);
   assert.equal(teamsSaid(r.via[0].teams), 'the whole organization');
   assert.equal(teamsSaid([teams[0], teams[1]]), 'Payments');
+});
+
+test('reach: what you set for one person wins over open access, down to none, as the hub does', () => {
+  const kaan = { handle: 'kaan', teamIds: ['t_ev1', 't_pay'], trusted: false };
+  const open = { t_pay: 'ask' };
+  const view = reachOf(S([grant('kaan', 'pay-1', 'read')], open), kaan, pay);
+  assert.deepEqual([view.level, view.team, view.set.level], ['read', 'ask', 'read']);
+  const none = reachOf(S([grant('kaan', '*', 'none')], open), kaan, pay);
+  assert.equal(none.level, 'see', 'closed to them, still listed on the team');
+  assert.equal(reachOf(S([grant('kaan', '*', 'none'), grant('kaan', 'pay-1', 'ask')], open), kaan, pay).level, 'ask');
+  assert.equal(reachOf(S([], open), kaan, pay).set, null);
 });

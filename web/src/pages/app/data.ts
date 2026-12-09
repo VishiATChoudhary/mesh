@@ -23,7 +23,7 @@ export type Agent = {
 };
 export type Grant = {
   id: string; owner: { handle: string }; to: { handle: string }; agent: string; agentName?: string | null;
-  level: "read" | "ask"; expiresAt: number | null; active: boolean;
+  level: "read" | "ask" | "none"; expiresAt: number | null; active: boolean;
 };
 export type Team = { id: string; name: string; org: string; everyone: boolean; admin: boolean };
 export type Token = { id: string; label: string; created: number; used: number | null };
@@ -91,3 +91,32 @@ export const nameOf = (u: { name?: string | null; handle: string }) => u.name ||
 
 /* the teams behind a list of ids, as the dashboard knows them */
 export const teamsOf = (S: State, ids?: string[]) => S.teams.filter((t) => (ids || []).includes(t.id));
+
+/* ── organizations ──
+   The dashboard shows one organization at a time. Its teams, the people on them (plus people you trust, who belong
+   to none), your agents that show on its teams and the agents of others you reach there or by grant. Grants and
+   each person's full team list are kept whole: reach is worked out the hub's way, across organizations. */
+export function scope(S: State, org: string | null): State {
+  if (!org || !S.orgs.some((o) => o.id === org)) return S;
+  const teams = S.teams.filter((t) => t.org === org);
+  const ids = new Set(teams.map((t) => t.id));
+  const on = (x?: string[]) => (x || []).some((t) => ids.has(t));
+  const people = S.people.filter((p) => p.you || on(p.teamIds) || p.trusted);
+  const here = new Set(people.map((p) => p.handle));
+  const agents = S.agents.filter((a) => (a.level === "owner" ? on(a.teamIds) : on(a.teamIds) || a.granted));
+  return {
+    ...S, teams, people, agents,
+    grants: { given: S.grants.given.filter((g) => here.has(g.to.handle)), received: S.grants.received.filter((g) => here.has(g.owner.handle)) },
+    requests: { incoming: S.requests.incoming.filter((r) => here.has(r.from.handle)), outgoing: S.requests.outgoing.filter((r) => here.has(r.to.handle)) },
+  };
+}
+
+/* ── the words for what someone may do with one of your agents ── */
+export type Right = "none" | "read" | "ask";
+export const RIGHTS: { value: Right; name: string; says: string }[] = [
+  { value: "none", name: "No access", says: "They may see it listed on a team you share, nothing more." },
+  { value: "read", name: "Can view", says: "Their agent reads what yours has worked on." },
+  { value: "ask", name: "Can ask", says: "Their agent questions a read-only copy of yours. Answers run on your usage." },
+];
+export const rightName = (r: Right | Level | null | undefined) => (r === "read" ? "Can view" : r === "ask" ? "Can ask" : "No access");
+export const asRight = (l: Level | "none" | null | undefined): Right => (l === "read" || l === "ask" ? l : "none");
