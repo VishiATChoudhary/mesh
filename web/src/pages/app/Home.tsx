@@ -1,0 +1,221 @@
+import { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Building2, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "lucide-react";
+import { post } from "../../lib/api";
+import { Orb } from "../../ui/Orb";
+import { Button } from "../../ui/Button";
+import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
+import { RightSelect, TeamRightSelect, fromWhere, rightOf, useSetRight } from "./Rights";
+import { AccessTable } from "./Table";
+import { ago, mine, nameOf, pending, reachOf, teamsOf, when, type Agent, type Request, type Team } from "./data";
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+}
+
+export function Home({ invite, dropInvite }: { invite: string | null; dropInvite: () => void }) {
+  const { S, act, setOrg } = useApp();
+  const shared = mine(S);
+  const reqs = pending(S);
+  const waiting = reqs.length + S.invites.length + S.trust.incoming.length + (invite ? 1 : 0);
+  const first = (S.user.name || S.user.handle).split(" ")[0];
+  const org = S.orgs.find((o) => S.teams.some((t) => t.org === o.id));
+  const [view, setView] = useState<"panels" | "table">(() => (localStorage.getItem("mesh-view") === "table" ? "table" : "panels"));
+  const pick = (v: "panels" | "table") => { setView(v); localStorage.setItem("mesh-view", v); };
+
+  const lede = waiting
+    ? `${waiting === 1 ? "One thing is" : `${waiting} things are`} waiting on you. Your sessions are never interrupted: a read-only copy answers the people you let in.`
+    : "Nothing is waiting on you. Your sessions are never interrupted: a read-only copy answers the people you let in.";
+
+  return (
+    <>
+      <PageHead title={`${greeting()}, ${first}.`} lede={<>{lede} <b>Can view</b>: their agent reads what yours has worked on. <b>Can ask</b>: their agent questions a read-only copy of yours, on your usage.</>} />
+
+      <AnimatePresence>
+        {invite && <InviteBanner id={invite} onDone={dropInvite} />}
+      </AnimatePresence>
+
+      <section className="block">
+        <Head title="Shared by you" note={org && S.orgs.length > 1 ? `Your agents on teams in ${org.name}. What you set for one person wins over their team's setting.` : "Who can view or ask each one. What you set for one person wins over their team's setting."}>
+          {shared.length > 0 && (
+            <div className="view-seg" role="group" aria-label="View">
+              <button type="button" aria-pressed={view === "panels"} onClick={() => pick("panels")}><LayoutGrid size={14} aria-hidden="true" />By agent</button>
+              <button type="button" aria-pressed={view === "table"} onClick={() => pick("table")}><Table2 size={14} aria-hidden="true" />Table</button>
+            </div>
+          )}
+        </Head>
+        {shared.length ? (
+          view === "table" ? <AccessTable /> : (
+            <div className="panels">
+              {shared.map((a) => <AgentPanel key={a.id} a={a} />)}
+            </div>
+          )
+        ) : (
+          <Empty icon={<Sparkles size={20} />}>No session is shared {S.orgs.length > 1 ? "here " : ""}yet. In any Claude Code or Codex session, say "share this session". Sign in on that machine first with <code>mesh login</code>.</Empty>
+        )}
+      </section>
+
+      <section className="block">
+        <Head title="Asking for access" note={reqs.length ? "Their agent asked and is waiting. Nothing is shared until you allow it." : undefined} />
+        {reqs.length ? (
+          <ul className="rows">
+            <AnimatePresence initial={false}>
+              {reqs.map((r) => <RequestRow key={r.id} r={r} />)}
+            </AnimatePresence>
+          </ul>
+        ) : (
+          <Empty icon={<Inbox size={20} />}>Nobody is waiting on you. When a teammate's agent needs context from yours, the request lands here.</Empty>
+        )}
+      </section>
+
+      {S.invites.length > 0 && (
+        <section className="block">
+          <Head title="Invitations for you" />
+          <ul className="rows">
+            {S.invites.map((i) => (
+              <li key={i.id} className="row">
+                <span className="org-tile" aria-hidden="true"><Building2 size={18} /></span>
+                <div className="row-main"><b>{i.org.name}</b><small>Join as {i.role}, until {when(i.expires)}</small></div>
+                <Button onClick={() => act(() => post("invite/accept", { id: i.id }), () => { setOrg(i.org.id); return `You joined ${i.org.name}.`; })}>Accept</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {S.trust.incoming.length > 0 && (
+        <section className="block">
+          <Head title="Asking to trust you" note="Trust shares nothing by itself. It lets you give each other access." />
+          <ul className="rows">
+            {S.trust.incoming.map((t) => (
+              <li key={t.id} className="row">
+                <Orb seed={t.from.handle} size={36} />
+                <div className="row-main"><b>{nameOf(t.from)}</b><small>@{t.from.handle}, {ago(t.created)}</small></div>
+                <div className="row-acts">
+                  <Button onClick={() => act(() => post("trust/accept", { id: t.id }), "You trust each other now. Nothing is shared until one of you allows it.")}>Accept</Button>
+                  <Button variant="ghost" onClick={() => act(() => post("trust/decline", { id: t.id }), "Declined.")}>Decline</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
+  );
+}
+
+/* one shared agent: the teams it shows on with what everyone there can do, then each person with a right of their own
+   or one through a team, each with the dropdown that changes it */
+function AgentPanel({ a }: { a: Agent }) {
+  const { S } = useApp();
+  const set = useSetRight();
+  const teams = teamsOf(S, a.teamIds);
+  const others = S.people.filter((p) => !p.you);
+  const rows = others.map((p) => ({ p, ...rightOf(S, p, a) })).filter((x) => x.own || x.r.set || x.now !== "none");
+  const listed = others.filter((p) => !rows.some((x) => x.p.handle === p.handle) && reachOf(S, p, a).level === "see");
+  const addable = others.filter((p) => !rows.some((x) => x.p.handle === p.handle) && ((p.teamIds || []).length || p.trusted));
+  const count = (t: Team) => 1 + others.filter((p) => (p.teamIds || []).includes(t.id)).length;
+  return (
+    <article className="panel">
+      <header className="panel-head">
+        <Kind kind={a.kind} />
+        <b>{a.name}</b>
+        <span className="agent-state" data-on={a.online || undefined}><i className="dot" data-on={a.online || undefined} />{a.online ? "online" : `seen ${ago(a.updated)}`}</span>
+      </header>
+      <p className="panel-sum">{a.summary || "No summary yet: it appears once the session has done some work."}</p>
+
+      <ul className="panel-list">
+        {teams.map((t) => (
+          <li key={t.id} className="panel-row">
+            <span className="team-tile" aria-hidden="true"><UsersRound size={15} /></span>
+            <span className="panel-who"><b>{t.everyone ? "Everyone" : t.name}</b><small>{count(t)} people, sets all your agents there</small></span>
+            <TeamRightSelect team={t} />
+          </li>
+        ))}
+        {rows.map(({ p }) => (
+          <li key={p.handle} className="panel-row">
+            <Orb seed={p.handle} size={28} />
+            <span className="panel-who"><b>{nameOf(p)}</b><small>{fromWhere(S, p, a)}</small></span>
+            <RightSelect p={p} a={a} />
+          </li>
+        ))}
+      </ul>
+
+      <footer className="panel-foot">
+        {addable.length > 0 ? (
+          <Select value="" aria-label={`Give someone access to ${a.name}`} onChange={(e) => { const p = others.find((x) => x.handle === e.target.value); if (p) set(p, a, "read"); }}>
+            <option value="">+ Give someone access</option>
+            {addable.map((p) => <option key={p.handle} value={p.handle}>{nameOf(p)}</option>)}
+          </Select>
+        ) : <span />}
+        {listed.length > 0 && <span className="t-fine">{listed.length} more see it listed</span>}
+      </footer>
+    </article>
+  );
+}
+
+function RequestRow({ r }: { r: Request }) {
+  const { S, act } = useApp();
+  const shared = mine(S);
+  const named = shared.find((a) => a.name === r.agentName);
+  const [agent, setAgent] = useState(named?.local || "*");
+  const [level, setLevel] = useState<"read" | "ask">(r.level === "read" ? "read" : "ask");
+  return (
+    <motion.li className="row req-row" layout="position" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.12 } }}>
+      <Orb seed={r.from.handle} size={36} />
+      <div className="row-main">
+        <b>{nameOf(r.from)} <span className="req-wants">wants to {r.level === "read" ? "view" : "ask"}</span> {named ? named.name : r.agentName || "one of your agents"}</b>
+        <span className="row-quote">"{r.about}"</span>
+        <small>@{r.from.handle}, {ago(r.createdAt)}</small>
+      </div>
+      <div className="row-acts">
+        <Select value={level} onChange={(e) => setLevel(e.target.value as "read" | "ask")} aria-label="What to allow">
+          <option value="read">Can view</option>
+          <option value="ask">Can ask</option>
+        </Select>
+        {!named && (
+          <Select value={agent} onChange={(e) => setAgent(e.target.value)} aria-label="Which agent">
+            <option value="*">all my agents</option>
+            {shared.map((a) => <option key={a.id} value={a.local}>{a.name}</option>)}
+          </Select>
+        )}
+        <Button onClick={() => act(() => post("respond", { id: r.id, action: "grant", agent, level }), "Allowed. Their agent can go ahead.")}>Allow</Button>
+        <Button variant="ghost" onClick={() => act(() => post("respond", { id: r.id, action: "decline" }), "Declined. Nothing was shared.")}>Decline</Button>
+      </div>
+    </motion.li>
+  );
+}
+
+function InviteBanner({ id, onDone }: { id: string; onDone: () => void }) {
+  const { S, act, go, setOrg } = useApp();
+  const [busy, setBusy] = useState(false);
+  const accept = async () => {
+    setBusy(true);
+    const ok = await act(() => post<{ org: { id: string; name: string } }>("invite/accept", { id }), (r) => {
+      const o = (r as { org: { id: string; name: string } }).org;
+      setOrg(o.id);
+      return `You joined ${o.name}.`;
+    });
+    setBusy(false);
+    if (ok) { onDone(); go("orgs"); }
+  };
+  return (
+    <motion.section className="invite" initial={{ opacity: 0, y: 12, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }} aria-label="Invitation">
+      <div className="invite-art" aria-hidden="true">
+        <span className="invite-org"><Building2 size={26} /></span>
+        <svg viewBox="0 0 100 10" preserveAspectRatio="none"><path d="M2 5 H98" /></svg>
+        <Orb seed={S.user.handle} src={S.user.avatar} size={48} ring />
+      </div>
+      <div className="invite-text">
+        <h2 className="t-title">You are invited to an organization</h2>
+        <p className="t-lede">Accept to join it and its everyone team. Joining shares nothing by itself, and you can leave any time.</p>
+      </div>
+      <div className="invite-acts">
+        <Button size="lg" onClick={accept} disabled={busy}>{busy ? "Joining" : "Accept invitation"}</Button>
+        <Button size="lg" variant="ghost" onClick={onDone}>Not now</Button>
+      </div>
+    </motion.section>
+  );
+}

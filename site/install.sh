@@ -1,17 +1,19 @@
 #!/bin/sh
-# Synapse Mesh installer.
-#   curl -fsSL __HUB__/install.sh | sh                    install, sign in with Synapse
-#   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite (no Synapse account)
-# Puts the client in ~/.synapse-mesh/app, the `mesh` command in ~/.synapse-mesh/bin and the skill in
-# ~/.claude/skills/mesh and ~/.codex/skills/mesh. Nothing runs as root, nothing outside those folders changes.
+# Mesh installer.
+#   curl -fsSL __HUB__/install.sh | sh                    install (then: mesh login)
+#   curl -fsSL __HUB__/install.sh | sh -s -- mesh:...     install and join a team by invite
+# Puts the client in ~/.mesh/app, the `mesh` command in ~/.mesh/bin, the skill in ~/.agents/skills/mesh (Codex,
+# OpenCode, Antigravity, Cursor, ...) and ~/.claude/skills/mesh (Claude Code), and, with Codex
+# installed, ~/.codex/rules/mesh.rules so mesh can reach the hub from Codex's sandbox. Nothing runs as root.
 set -eu
 
 HUB="${MESH_HUB:-__HUB__}"
 INVITE="${1:-}"
-ROOT="${MESH_HOME:-$HOME/.synapse-mesh}"
+ROOT="${MESH_HOME:-$HOME/.mesh}"
 APP="$ROOT/app"
 BIN="$ROOT/bin/mesh"
-FILES="cli.mjs common.mjs daemon.mjs child.mjs parent-mcp.mjs transcript.mjs ui.mjs hub.mjs package.json skill/SKILL.md"
+# keep in step with CLIENT_FILES in hub.mjs (test/fixes.test.mjs checks)
+FILES="cli.mjs cli-accounts.mjs common.mjs daemon.mjs child.mjs parent-mcp.mjs transcript.mjs ui.mjs hub.mjs accounts.mjs orgs.mjs trust.mjs people.mjs package.json skill/SKILL.md"
 
 say() { printf '%s\n' "$*"; }
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
@@ -27,7 +29,15 @@ command -v node >/dev/null 2>&1 || die "Node.js 22.13 or newer is needed: https:
 node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=13)?0:1)' \
   || die "Node.js 22.13 or newer is needed (this is $(node -v)): https://nodejs.org"
 
-bold "Installing Synapse Mesh from $HUB"
+# an install from before Mesh moved to ~/.mesh: stop its worker and carry its team and shares over
+OLD="$HOME/.synapse-mesh"
+if [ -z "${MESH_HOME:-}" ] && [ -d "$OLD" ] && [ ! -e "$ROOT" ]; then
+  if [ -x "$OLD/bin/mesh" ]; then "$OLD/bin/mesh" stop >/dev/null 2>&1 || true; fi
+  mv "$OLD" "$ROOT"
+  say "Moved your earlier Mesh setup from $OLD to $ROOT."
+fi
+
+bold "Installing Mesh from $HUB"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/skill"
@@ -51,16 +61,18 @@ node "$APP/cli.mjs" install-skill >/dev/null
 say ""
 bold "Installed."
 say "  command  $BIN"
-say "  skill    ~/.claude/skills/mesh, ~/.codex/skills/mesh"
-command -v claude >/dev/null 2>&1 || say "  note     Claude Code is not installed: you can ask other agents, but yours need it to answer."
+say "  skill    ~/.agents/skills/mesh (Codex, OpenCode, Antigravity, Cursor), ~/.claude/skills/mesh (Claude Code)"
+[ -d "$HOME/.codex" ] && say "  codex    ~/.codex/rules/mesh.rules lets mesh reach the hub from Codex's sandbox"
+if command -v claude >/dev/null 2>&1; then :
+elif command -v codex >/dev/null 2>&1; then say "  answers  your shared sessions are answered with Codex (Claude Code is not installed)"
+else say "  note     neither Claude Code nor Codex is installed: you can ask teammates' agents, but yours need one of them to answer."; fi
 
 say ""
 if [ -n "$INVITE" ]; then
-  # a team invite (no Synapse account needed)
   "$BIN" join "$INVITE"
-elif [ -z "${MESH_NO_LOGIN:-}" ]; then
-  # Synapse sign-in: the app's account if it is signed in, else Synapse's sign-in opens in the browser
-  "$BIN" login --hub "$HUB" || say "Sign in later with:  $BIN login"
+elif ! "$BIN" status 2>/dev/null | grep -Eq '^(Team |Signed in)'; then
+  say "Sign in with GitHub or Google (opens your browser):"
+  say "  $BIN login"
 fi
 
 case ":$PATH:" in
@@ -69,7 +81,7 @@ case ":$PATH:" in
 esac
 
 say ""
-say "Next, in a Claude Code or Codex session:  \"share this session on the Mesh\""
-say "Optional, so answers reach a session on its next prompt: add a UserPromptSubmit hook running"
+[ -n "$INVITE" ] || say "Next, in any agent (Claude Code, Codex, OpenCode, Antigravity, Cursor, ...):  \"share this session on the Mesh\""
+say "Optional, so answers reach a session on its next prompt: a UserPromptSubmit hook running"
 say "  $BIN hook"
-say "to ~/.claude/settings.json. More: $HUB"
+say "in ~/.claude/settings.json or ~/.codex/hooks.json. More: $HUB"

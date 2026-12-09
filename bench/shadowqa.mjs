@@ -44,7 +44,7 @@ const hash = (f) => { try { return crypto.createHash('sha256').update(fs.readFil
 
 async function parentTurn(session, cwd, text, first) {
   const args = ['-p', '--model', MODEL, '--output-format', 'json', ...(first ? ['--session-id', session] : ['--resume', session]), text];
-  const r = await sh('claude', args, { env: { ...detachedEnv(), SYNAPSE_EXTERNAL: '1' }, cwd });
+  const r = await sh('claude', args, { env: detachedEnv(), cwd });
   let ok = false;
   try { ok = !JSON.parse(r.out).is_error; } catch {}
   return { ok, ms: r.ms };
