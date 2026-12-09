@@ -332,6 +332,8 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
   .fgrid{grid-template-columns:1fr 1fr}
   .fgrid .bl{grid-column:1/-1}
 }
+.arrive{animation:arrive .9s var(--ez) both}
+@keyframes arrive{from{opacity:.25;filter:blur(6px);transform:translateY(10px)}to{opacity:1;filter:blur(0);transform:none}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>

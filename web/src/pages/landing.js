@@ -249,6 +249,47 @@ async function cliLoop(){
   }
 }
 
+/* in-page links: an eased glide to the section, which then settles in from a soft blur.
+   Any wheel, touch or key press hands the scroll back to the reader at once. */
+const easeIO=t=>t<.5?16*t*t*t*t*t:1-Math.pow(-2*t+2,5)/2;
+let glide=0;
+function stopGlide(){glide++}
+['wheel','touchstart','keydown','mousedown'].forEach(e=>addEventListener(e,stopGlide,{passive:true}));
+function settle(el){
+  const h=el.querySelector('h2,.sec-h,h1')||el;
+  h.classList.remove('arrive');void h.offsetWidth;h.classList.add('arrive');
+  setTimeout(()=>h.classList.remove('arrive'),1400);
+}
+function goTo(el,push){
+  const y=Math.max(0,el.getBoundingClientRect().top+scrollY-40);
+  if(push)history.pushState(null,'','#'+el.id);
+  if(RM){scrollTo(0,y);return}
+  const y0=scrollY,d=y-y0;if(Math.abs(d)<2){settle(el);return}
+  const dur=Math.min(1400,Math.max(700,Math.abs(d)*.45));
+  const id=++glide,t0=performance.now();
+  (function step(now){
+    if(id!==glide)return;
+    const t=Math.min(1,(now-t0)/dur);
+    scrollTo(0,y0+d*easeIO(t));
+    if(t<1)requestAnimationFrame(step);
+    else{settle(el);el.setAttribute('tabindex','-1');el.focus({preventScroll:true})}
+  })(t0);
+  // the listeners above fire on the click itself; start this glide after them
+}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]');
+  if(!a||e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey)return;
+  const el=document.getElementById(a.getAttribute('href').slice(1));
+  if(!el)return;
+  e.preventDefault();
+  requestAnimationFrame(()=>goTo(el,true));
+});
+addEventListener('popstate',()=>{const el=location.hash&&document.getElementById(location.hash.slice(1));if(el)goTo(el,false)});
+if(location.hash){
+  const el=document.getElementById(location.hash.slice(1));
+  if(el){history.scrollRestoration='manual';scrollTo(0,0);addEventListener('load',()=>setTimeout(()=>goTo(el,false),250),{once:true})}
+}
+
 if(!RM){
   fns.add(render);
   requestAnimationFrame(tick);
