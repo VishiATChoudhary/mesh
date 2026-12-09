@@ -181,7 +181,7 @@ test('console in accounts mode: standing access is set per team', async () => {
   }
 });
 
-test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em dash, built and prerendered', () => {
+test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em dash, built as static HTML', () => {
   const idx = fs.readFileSync(path.join(SITE, 'index.html'), 'utf8');
   // built from web/ like the other pages: no inline script; JSON-LD is data, not code
   const tags = [...idx.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)];
@@ -191,9 +191,10 @@ test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em 
     assert.equal(body.trim(), '', 'no inline code');
   }
   for (const a of [...idx.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])) assert.ok(fs.existsSync(path.join(SITE, a)), `${a} exists`);
-  // prerendered: the copy is in the HTML, so it reads without JavaScript
+  // static HTML: the copy is in the page, so it reads without JavaScript
   assert.match(idx, /<h1[^>]*>Share context between teammates, securely!<\/h1>/);
-  for (const t of ["You ask Kaan&#x27;s Mesh", "Kaan&#x27;s agent spawns a copy", 'The copy reads up', 'The answer comes back', 'Is Kaan already working on this?', 'You have access', 'Works with your agents', 'Running in four steps.', 'Run your own hub.']) assert.ok(idx.includes(t), t);
+  for (const t of ['Is Kaan already working on this?', 'You have access', 'Works with the agents you already use', 'Access that expires', 'Per person, per agent', 'Secrets stay out', 'Ask the session, not the person.']) assert.ok(idx.includes(t), t);
+  assert.doesNotMatch(idx, /\bTEE\b|enclave|encrypt/i, 'claims only what Mesh does');
   assert.doesNotMatch(idx, /Gemini/);
   assert.match(idx, /<title>Mesh: share context between teammates, securely!<\/title>/);
   assert.match(idx, /<meta property="og:title" content="Share context between teammates, securely!">/);

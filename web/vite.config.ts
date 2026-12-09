@@ -6,7 +6,7 @@ import react from "@vitejs/plugin-react";
 // The pages are built straight into the hub's site/ folder, next to the files that are not React yet
 // (app.css, fonts, logos, og.png, install.sh). So the build must never empty site/: it only clears
 // site/assets, where every file is a hashed one it wrote itself, and overwrites the pages it owns.
-// The landing page (index) is then prerendered to static HTML by scripts/prerender.mjs.
+// The landing page (index) is static HTML with its styles inline; only its script (src/pages/landing.js) is bundled.
 const SITE = path.resolve(import.meta.dirname, "../site");
 const PAGES = ["index", "login", "device", "app"];
 

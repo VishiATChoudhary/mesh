@@ -5,7 +5,7 @@
   "description": "The hub's web pages (React). `npm run build` writes them into ../site; the built files are committed.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && vite build && node scripts/prerender.mjs",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
     "check": "tsc --noEmit -p tsconfig.json",
     "verify": "npm ci && npm run build && git diff --exit-code -- ../site && test -z \"$(git status --porcelain -- ../site)\""
   },
