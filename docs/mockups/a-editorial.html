@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mesh: share context between teammates, securely</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:block}
+@font-face{font-family:Frag;src:url(fonts/fragment-mono.woff2) format("woff2");font-display:block}
+:root{
+  --paper:#fff; --ink:#000; --grey:#6b6b6b; --soft:#a3a3a3; --rule:#d6d6d6; --tint:#f4f4f4;
+  --pad:40px; --gap:24px;
+  --mono:Frag,ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:Geist,system-ui,sans-serif;font-size:17px;line-height:1.5;font-feature-settings:"ss01","tnum";-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.wrap{max-width:1440px;margin:0 auto;padding:0 var(--pad)}
+.g{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));column-gap:var(--gap)}
+.mono{font-family:var(--mono);font-size:13px;letter-spacing:0}
+.grey{color:var(--grey)}
+
+/* nav */
+.nav{border-bottom:1px solid var(--ink)}
+.nav .g{height:64px;align-items:center}
+.brand{grid-column:1/4;display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:600;font-size:20px;letter-spacing:-.03em}
+.brand svg{width:20px;height:20px}
+.links{grid-column:4/10;display:flex;gap:28px;font-size:15px}
+.links a,.acct a{text-decoration:none}
+.links a:hover,.acct a:not(.btn):hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.acct{grid-column:10/13;display:flex;justify-content:flex-end;align-items:center;gap:22px;font-size:15px}
+.btn{display:inline-flex;align-items:center;height:40px;padding:0 18px;background:var(--ink);color:var(--paper);text-decoration:none;font-weight:500;font-size:15px;border:1px solid var(--ink)}
+.btn:hover{background:var(--paper);color:var(--ink)}
+.btn.lg{height:52px;padding:0 26px;font-size:17px}
+
+/* hero */
+.hero{padding:120px 0 0}
+.hero .meta{grid-column:1/13;display:flex;justify-content:space-between;border-bottom:1px solid var(--rule);padding-bottom:14px;margin-bottom:40px}
+h1{grid-column:1/13;margin:0;font-weight:600;font-size:clamp(52px,9.6vw,148px);line-height:.88;letter-spacing:-.058em;text-wrap:balance}
+.hero .sub{grid-column:6/11;grid-row:3;margin:64px 0 0;font-size:21px;line-height:1.45;letter-spacing:-.012em;max-width:34em}
+.hero .act{grid-column:6/13;grid-row:4;margin-top:36px;display:flex;gap:16px;align-items:stretch;flex-wrap:wrap}
+.cmd{display:flex;align-items:center;border:1px solid var(--ink);height:52px;min-width:0;flex:1 1 380px}
+.cmd code{font-family:var(--mono);font-size:13.5px;padding:0 16px;white-space:nowrap;overflow-x:auto;flex:1;scrollbar-width:none}
+.cmd code::-webkit-scrollbar{display:none}
+.cmd code b{font-weight:400;color:var(--soft);user-select:none}
+.copy{flex:none;height:100%;border:0;border-left:1px solid var(--ink);background:var(--paper);font:inherit;font-size:14px;padding:0 16px;cursor:pointer;color:var(--ink)}
+.copy:hover{background:var(--ink);color:var(--paper)}
+.hero .spec-s{grid-column:1/4;grid-row:3/5;margin:70px 0 0;padding:0;list-style:none;border-top:1px solid var(--ink);align-self:start}
+.hero .spec-s li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--rule);padding:9px 0;font-size:14px}
+.hero .spec-s li span:last-child{color:var(--grey)}
+
+/* sections */
+section{padding:144px 0 0}
+.head{border-top:1px solid var(--ink);padding-top:20px;margin-bottom:72px;row-gap:20px}
+.num{grid-column:1/3;font-family:var(--mono);font-size:15px}
+h2{grid-column:3/9;margin:0;font-weight:600;font-size:clamp(40px,4.6vw,68px);line-height:.95;letter-spacing:-.045em}
+.head p{grid-column:10/13;margin:0;font-size:17px;color:var(--grey);max-width:30em}
+
+/* diagram */
+.fig{grid-column:1/13;border:1px solid var(--ink);position:relative}
+.fig .bar{display:flex;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--rule)}
+.fig svg{display:block;width:100%;height:auto}
+.fig .mob{display:none}
+svg text{font-family:Geist,system-ui,sans-serif;fill:var(--ink)}
+svg .m{font-family:var(--mono)}
+svg .ln{stroke:var(--ink);stroke-width:1;fill:none;vector-effect:non-scaling-stroke}
+svg .bx{stroke:var(--ink);stroke-width:1;fill:var(--paper);vector-effect:non-scaling-stroke}
+svg .dash{stroke-dasharray:5 4}
+svg .tag rect{fill:var(--ink)}
+svg .tag text{fill:var(--paper);font-family:var(--mono);font-size:12px}
+svg .bars rect{fill:var(--ink)}
+.s,.r{transition:opacity .45s ease}
+.s.off{opacity:.14}
+.r.off{opacity:0}
+.bars rect{transform-box:fill-box;transform-origin:left center;transition:transform .9s cubic-bezier(.2,.7,.2,1)}
+.bars.off rect{transform:scaleX(0)}
+.steps{grid-column:1/13;display:grid;grid-template-columns:repeat(4,1fr);border-left:1px solid var(--ink)}
+.step{display:flex;flex-direction:column;justify-content:flex-start;border:0;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink);background:none;text-align:left;font:inherit;color:inherit;padding:20px 20px 26px;cursor:pointer;transition:color .3s}
+.step .mono{display:block;margin-bottom:22px}
+.step b{display:block;font-weight:600;font-size:20px;letter-spacing:-.025em;line-height:1.15;margin-bottom:8px}
+.step span{display:block;font-size:15px;color:var(--grey);line-height:1.45}
+.step.dim{color:var(--soft)}
+.step.dim span{color:var(--soft)}
+.step.cur{background:var(--ink);color:var(--paper)}
+.step.cur span{color:#c9c9c9}
+
+/* works with */
+.agents{grid-column:1/13;display:grid;grid-template-columns:repeat(6,1fr);border-top:1px solid var(--ink);border-left:1px solid var(--rule)}
+.agent{border-right:1px solid var(--rule);border-bottom:1px solid var(--rule);padding:22px 20px 24px;min-height:190px;display:flex;flex-direction:column;justify-content:space-between}
+.agent img{width:34px;height:34px;filter:grayscale(1) brightness(0)}
+.agent b{font-weight:600;font-size:20px;letter-spacing:-.025em}
+.agent small{display:block;font-size:14px;color:var(--grey);margin-top:2px}
+
+/* use cases */
+.cases{grid-column:1/13;display:grid;grid-template-columns:repeat(4,1fr);column-gap:var(--gap)}
+.case{border-top:1px solid var(--ink);padding-top:20px}
+.case h3{margin:0 0 14px;font-weight:600;font-size:26px;line-height:1.05;letter-spacing:-.035em;max-width:9em}
+.case p{margin:0;color:var(--grey);font-size:16px;max-width:24em}
+
+/* guardrails spec table */
+.spec{grid-column:3/13;border-top:1px solid var(--ink)}
+.row{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));column-gap:var(--gap);border-bottom:1px solid var(--rule);padding:22px 0 24px}
+.row dt{grid-column:1/5;font-weight:600;font-size:26px;letter-spacing:-.035em;line-height:1.1}
+.row dd{grid-column:5/10;margin:0;font-size:17px;color:var(--grey);padding-top:4px}
+.row code,.faq code,.case code{font-family:var(--mono);font-size:.86em;color:var(--ink);background:var(--tint);padding:1px 5px}
+
+/* four steps */
+.four{margin:0;padding:0;grid-column:1/13;display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--ink)}
+.four li{list-style:none;padding:20px 24px 28px 0;border-right:1px solid var(--rule);margin-right:0}
+.four li+li{padding-left:24px}
+.four li:last-child{border-right:0}
+.four .n{display:block;font-weight:300;font-size:112px;line-height:.85;letter-spacing:-.06em;margin-bottom:48px}
+.four b{display:block;font-weight:600;font-size:22px;letter-spacing:-.03em;margin-bottom:10px}
+.four p{margin:0 0 14px;color:var(--grey);font-size:16px}
+.four code{display:inline-block;font-family:var(--mono);font-size:13px;border:1px solid var(--ink);padding:8px 10px;max-width:100%;overflow-wrap:anywhere}
+.four ol{margin:0;padding:0}
+
+/* hub */
+.hub{grid-column:3/13;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));column-gap:var(--gap)}
+.hub .txt{grid-column:1/5;font-size:19px;line-height:1.5;letter-spacing:-.01em}
+.hub .txt p{margin:0 0 18px}
+.term{grid-column:6/11;border:1px solid var(--ink)}
+.term>div:first-child{border-bottom:1px solid var(--rule);padding:12px 18px;display:flex;justify-content:space-between}
+.term pre{margin:0;padding:28px 18px 34px;font-family:var(--mono);font-size:15px;line-height:1.7}
+.term pre i{font-style:normal;color:var(--soft)}
+.facts{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--ink)}
+.facts span{padding:14px 18px;display:block;border-right:1px solid var(--rule);font-size:15px}
+.facts span:last-child{border-right:0}
+
+/* faq */
+.faq{grid-column:3/13;border-top:1px solid var(--ink)}
+.faq details{border-bottom:1px solid var(--rule)}
+.faq summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:1fr 40px;align-items:baseline;padding:24px 0;font-weight:600;font-size:26px;letter-spacing:-.035em;line-height:1.15}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";font-weight:300;font-size:32px;text-align:right;line-height:1}
+.faq details[open] summary::after{content:"\2212"}
+.faq details p{margin:-6px 0 28px;max-width:38em;color:var(--grey);font-size:17px}
+
+/* final */
+.final{padding:176px 0 120px}
+.final h2{grid-column:1/13;font-size:clamp(52px,9.6vw,148px);line-height:.88;letter-spacing:-.058em;border-top:1px solid var(--ink);padding-top:28px}
+.final .act{grid-column:6/13;display:flex;gap:16px;flex-wrap:wrap;margin-top:56px}
+footer{border-top:1px solid var(--ink);padding:22px 0 40px}
+footer .g{align-items:start}
+footer .brand{grid-column:1/4;font-size:17px}
+footer nav{grid-column:4/10;display:flex;gap:24px;flex-wrap:wrap;font-size:15px}
+footer nav a{text-decoration:none;color:var(--grey)}
+footer nav a:hover{color:var(--ink)}
+footer .c{grid-column:10/13;text-align:right}
+
+@media (max-width:1100px){
+  .links{display:none}
+  .acct{grid-column:6/13}
+  .hero .sub,.hero .act{grid-column:5/13}
+  .hero .spec-s{grid-column:1/5}
+  .hero .sub{max-width:36em}
+  h2{grid-column:3/13}
+  .head p{grid-column:3/13}
+  .agents{grid-template-columns:repeat(3,1fr)}
+  .cases{grid-template-columns:repeat(2,1fr);row-gap:48px}
+  .four{grid-template-columns:repeat(2,1fr)}
+  .four li:nth-child(2){border-right:0}
+  .four li:nth-child(3){padding-left:0}
+  .four li:nth-child(n+3){border-top:1px solid var(--rule)}
+  .spec,.faq,.hub{grid-column:1/13}
+  .final .act{grid-column:1/13}
+}
+@media (max-width:720px){
+  :root{--pad:20px;--gap:12px}
+  body{font-size:16px}
+  .nav .g{height:56px}
+  .acct{gap:14px;font-size:14px}
+  .acct .gh{display:none}
+  .btn{height:36px;padding:0 14px;font-size:14px}
+  .btn.lg{height:50px}
+  .hero{padding-top:56px}
+  .hero .meta{margin-bottom:28px}
+  h1{font-size:clamp(46px,13.4vw,80px);line-height:.9;letter-spacing:-.055em}
+  .hero .sub{margin-top:36px;font-size:18px}
+  .cmd{flex-basis:100%}
+  .hero .sub,.hero .act{grid-column:1/13;grid-row:auto}
+  .hero .spec-s{grid-column:1/13;grid-row:auto;order:5;margin-top:44px}
+  .cmd code{font-size:12px;padding:0 12px}
+  section{padding-top:96px}
+  .head{margin-bottom:40px}
+  .num,h2,.head p{grid-column:1/13}
+  h2{font-size:42px}
+  .fig .desk{display:none}
+  .fig .mob{display:block}
+  .steps{grid-template-columns:1fr 1fr}
+  .step{padding:14px 14px 18px}
+  .step .mono{margin-bottom:12px}
+  .step b{font-size:17px}
+  .step span{font-size:14px}
+  .agents{grid-template-columns:repeat(2,1fr)}
+  .agent{min-height:140px;padding:16px}
+  .cases{grid-template-columns:1fr;row-gap:36px}
+  .row{grid-template-columns:1fr;row-gap:8px;padding:18px 0 20px}
+  .row dt,.row dd{grid-column:1/-1}
+  .row dt{font-size:22px}
+  .four{grid-template-columns:1fr}
+  .four li,.four li+li{padding:18px 0 26px;border-right:0}
+  .four li+li{border-top:1px solid var(--rule)}
+  .four .n{font-size:84px;margin-bottom:24px}
+  .hub .txt,.term{grid-column:1/-1}
+  .hub{row-gap:28px}
+  .term pre{font-size:13px}
+  .faq summary{font-size:21px;padding:20px 0}
+  .final{padding:112px 0 72px}
+  .final h2{font-size:clamp(46px,13.4vw,80px)}
+  .final .act{margin-top:36px}
+  footer .brand,footer nav,footer .c{grid-column:1/13}
+  footer nav{margin:18px 0}
+  footer .c{text-align:left}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="mark" viewBox="0 0 20 20"><rect x="1" y="1" width="5" height="5"/><rect x="14" y="1" width="5" height="5"/><rect x="1" y="14" width="5" height="5"/><rect x="14" y="14" width="5" height="5"/><path d="M6 3.5h8M6 16.5h8M3.5 6v8M16.5 6v8M5.5 5.5l9 9" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 1L9 5L0 9" fill="none" stroke="#000" stroke-width="1.2"/></marker>
+  </defs>
+</svg>
+
+<header class="nav">
+  <div class="wrap g">
+    <a class="brand" href="#"><svg><use href="#mark"/></svg>Mesh</a>
+    <nav class="links" aria-label="Main">
+      <a href="#how">How it works</a><a href="#cases">Use cases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
+    </nav>
+    <div class="acct">
+      <a class="gh" href="#">GitHub</a><a href="#">Sign in</a><a class="btn" href="#">Sign up</a>
+    </div>
+  </div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap g">
+    <div class="meta mono grey"><span>Mesh</span><span>Context sharing for coding agents</span></div>
+    <h1>Share context between teammates, securely!</h1>
+    <ul class="spec-s mono"><li><span>Copy</span><span>read-only</span></li><li><span>Tools</span><span>none</span></li><li><span>Secrets</span><span>redacted</span></li><li><span>Answers</span><span>logged</span></li><li><span>Off switch</span><span>mesh off</span></li></ul>
+    <p class="sub">Your coding session knows what you built and why. Mesh lets teammates' agents ask it. A read-only copy answers, and you keep working.</p>
+    <div class="act">
+      <a class="btn lg" href="#">Sign up</a>
+      <div class="cmd"><code><b>$ </b>curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code><button class="copy" type="button" data-copy="curl -fsSL https://mesh-team.vercel.app/install.sh | sh">Copy</button></div>
+    </div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">01</span>
+      <h2>You ask. Kaan's session answers.</h2>
+      <p>You are about to build CSV exports and wonder if Kaan already started. Your agent asks his session instead of you asking him.</p>
+    </div>
+    <div class="g">
+      <figure class="fig" id="fig" data-step="4" style="margin:0">
+        <div class="bar mono"><span>Fig. 1</span><span class="grey">One question, four steps</span></div>
+
+        <svg class="desk" viewBox="0 0 1200 600" role="img" aria-label="Your agent asks Kaan's Mesh, Mesh checks you have access, Kaan's agent spawns a read-only copy, the copy reads up, and the answer comes back.">
+          <!-- grid ticks -->
+          <g stroke="#e6e6e6" stroke-width="1">
+            <path d="M400 0v600M800 0v600" stroke-dasharray="2 6"/>
+          </g>
+
+          <!-- your agent -->
+          <g class="s" data-s="1">
+            <rect class="bx" x="40" y="60" width="300" height="110"/>
+            <text class="m" x="60" y="92" font-size="13" fill="#6b6b6b" style="fill:#6b6b6b">Your agent</text>
+            <text x="60" y="144" font-size="27" font-weight="600" letter-spacing="-0.8">Codex · invoices</text>
+            <image href="logos/codex.svg" x="302" y="76" width="20" height="20"/>
+          </g>
+          <!-- bubble -->
+          <g class="s" data-s="1">
+            <path class="bx" d="M40 214H76L88 200L100 214H340V284H40Z"/>
+            <text x="60" y="256" font-size="18" font-weight="500" letter-spacing="-0.3">Is Kaan already working on this?</text>
+          </g>
+
+          <!-- arrow 1 -->
+          <g class="s" data-s="1">
+            <path class="ln" d="M340 115H458" marker-end="url(#ah)"/>
+            <g class="tag"><rect x="385" y="84" width="28" height="18"/><text x="390.5" y="97.5">01</text></g>
+          </g>
+
+          <!-- gate -->
+          <g class="s" data-s="1">
+            <rect class="bx" x="460" y="60" width="280" height="110"/>
+            <text class="m" x="480" y="92" font-size="13" style="fill:#6b6b6b">Kaan's Mesh</text>
+            <rect x="480" y="122" width="22" height="22" fill="#000"/>
+            <path d="M485 133l4 4 8-9" stroke="#fff" stroke-width="1.8" fill="none"/>
+            <text x="514" y="141" font-size="24" font-weight="600" letter-spacing="-0.7">You have access</text>
+          </g>
+          <g class="s" data-s="1">
+            <path class="ln" d="M740 115H878" marker-end="url(#ah)"/>
+          </g>
+
+          <!-- kaan's agent -->
+          <g class="s" data-s="1">
+            <rect class="bx" x="880" y="60" width="280" height="110"/>
+            <text class="m" x="900" y="92" font-size="13" style="fill:#6b6b6b">Kaan's agent</text>
+            <text x="900" y="144" font-size="24" font-weight="600" letter-spacing="-0.7">Claude Code · billing</text>
+            <image href="logos/claude.svg" x="1122" y="76" width="20" height="20" style="filter:grayscale(1) brightness(0)"/>
+          </g>
+
+          <!-- arrow 2 -->
+          <g class="s" data-s="2">
+            <path class="ln" d="M1020 170V278" marker-end="url(#ah)"/>
+            <g class="tag"><rect x="1034" y="215" width="28" height="18"/><text x="1039.5" y="228.5">02</text></g>
+            <text class="m" x="1072" y="229" font-size="12" style="fill:#6b6b6b">fork</text>
+          </g>
+
+          <!-- copy -->
+          <g class="s" data-s="2">
+            <rect class="bx dash" x="880" y="280" width="280" height="170"/>
+            <text class="m" x="900" y="310" font-size="13" style="fill:#6b6b6b">Read-only copy</text>
+            <text x="900" y="342" font-size="17" font-weight="500">No tools. Secrets redacted.</text>
+          </g>
+          <g class="s" data-s="3">
+            <g class="tag"><rect x="840" y="388" width="28" height="18"/><text x="845.5" y="401.5">03</text></g>
+          </g>
+          <g class="bars s" data-s="3" id="bars">
+            <rect x="900" y="372" width="220" height="5"/>
+            <rect x="900" y="386" width="170" height="5"/>
+            <rect x="900" y="400" width="236" height="5"/>
+            <rect x="900" y="414" width="120" height="5" fill="#000"/>
+            <rect x="900" y="428" width="196" height="5"/>
+          </g>
+
+          <!-- return path -->
+          <g class="r" data-r="4">
+            <path class="ln" d="M1020 450V530H722" marker-end="url(#ah)" style="stroke-width:1.5"/>
+            <g class="tag"><rect x="856" y="498" width="28" height="18"/><text x="861.5" y="511.5">04</text></g>
+            <rect class="bx" x="40" y="470" width="680" height="110" style="stroke-width:1.5"/>
+            <text class="m" x="60" y="500" font-size="13" style="fill:#6b6b6b">Answer to your agent, logged</text>
+            <text x="60" y="534" font-size="21" font-weight="500" letter-spacing="-0.4">Yes. Kaan started PDF invoice exports this morning</text>
+            <text x="60" y="562" font-size="21" font-weight="500" letter-spacing="-0.4">in <tspan class="m" font-size="18">src/exports</tspan>. CSV isn't started.</text>
+          </g>
+        </svg>
+
+        <svg class="mob" viewBox="0 0 360 862" role="img" aria-label="Your agent asks Kaan's Mesh, Kaan's agent spawns a read-only copy, the copy reads up, and the answer comes back.">
+          <g transform="translate(16 18)">
+          <g class="s" data-s="1">
+            <rect class="bx" x="0" y="0" width="328" height="86"/>
+            <text class="m" x="16" y="26" font-size="12" style="fill:#6b6b6b">Your agent</text>
+            <text x="16" y="64" font-size="23" font-weight="600" letter-spacing="-0.6">Codex · invoices</text>
+            <image href="logos/codex.svg" x="294" y="14" width="18" height="18"/>
+          </g>
+          <g class="s" data-s="1">
+            <path class="bx" d="M0 112H30L40 100L50 112H328V166H0Z"/>
+            <text x="16" y="145" font-size="16.5" font-weight="500">Is Kaan already working on this?</text>
+          </g>
+          <g class="s" data-s="1">
+            <path class="ln" d="M164 166V214" marker-end="url(#ah)"/>
+            <g class="tag"><rect x="176" y="181" width="28" height="18"/><text x="181.5" y="194.5">01</text></g>
+          </g>
+          <g class="s" data-s="1">
+            <rect class="bx" x="0" y="216" width="328" height="78"/>
+            <text class="m" x="16" y="240" font-size="12" style="fill:#6b6b6b">Kaan's Mesh</text>
+            <rect x="16" y="256" width="20" height="20" fill="#000"/>
+            <path d="M20.5 266l3.5 3.5 7.5-8" stroke="#fff" stroke-width="1.8" fill="none"/>
+            <text x="46" y="273" font-size="21" font-weight="600" letter-spacing="-0.6">You have access</text>
+            <path class="ln" d="M164 294V328" marker-end="url(#ah)"/>
+          </g>
+          <g class="s" data-s="1">
+            <rect class="bx" x="0" y="330" width="328" height="86"/>
+            <text class="m" x="16" y="356" font-size="12" style="fill:#6b6b6b">Kaan's agent</text>
+            <text x="16" y="394" font-size="21" font-weight="600" letter-spacing="-0.6">Claude Code · billing</text>
+            <image href="logos/claude.svg" x="294" y="344" width="18" height="18" style="filter:grayscale(1) brightness(0)"/>
+          </g>
+          <g class="s" data-s="2">
+            <path class="ln" d="M164 416V464" marker-end="url(#ah)"/>
+            <g class="tag"><rect x="176" y="431" width="28" height="18"/><text x="181.5" y="444.5">02</text></g>
+            <rect class="bx dash" x="0" y="466" width="328" height="150"/>
+            <text class="m" x="16" y="492" font-size="12" style="fill:#6b6b6b">Read-only copy</text>
+            <text x="16" y="520" font-size="16" font-weight="500">No tools. Secrets redacted.</text>
+          </g>
+          <g class="s" data-s="3"><g class="tag"><rect x="284" y="480" width="28" height="18"/><text x="289.5" y="493.5">03</text></g></g>
+          <g class="bars s" data-s="3">
+            <rect x="16" y="544" width="250" height="5"/>
+            <rect x="16" y="558" width="190" height="5"/>
+            <rect x="16" y="572" width="280" height="5"/>
+            <rect x="16" y="586" width="140" height="5"/>
+          </g>
+          <g class="r" data-r="4">
+            <path class="ln" d="M164 616V664" marker-end="url(#ah)" style="stroke-width:1.5"/>
+            <g class="tag"><rect x="176" y="631" width="28" height="18"/><text x="181.5" y="644.5">04</text></g>
+            <rect class="bx" x="0" y="666" width="328" height="160" style="stroke-width:1.5"/>
+            <text class="m" x="16" y="692" font-size="12" style="fill:#6b6b6b">Answer to your agent, logged</text>
+            <text x="16" y="726" font-size="18.5" font-weight="500" letter-spacing="-0.3">Yes. Kaan started PDF invoice</text>
+            <text x="16" y="752" font-size="18.5" font-weight="500" letter-spacing="-0.3">exports this morning in</text>
+            <text x="16" y="778" font-size="18.5" font-weight="500" letter-spacing="-0.3"><tspan class="m" font-size="16">src/exports</tspan>. CSV isn't</text>
+            <text x="16" y="804" font-size="18.5" font-weight="500" letter-spacing="-0.3">started.</text>
+          </g>
+          </g>
+        </svg>
+      </figure>
+
+      <div class="steps" id="steps">
+        <button class="step" type="button" data-go="1"><span class="mono">01</span><b>You ask Kaan's Mesh</b><span>Your agent sends the question. Mesh checks that you have access.</span></button>
+        <button class="step" type="button" data-go="2"><span class="mono">02</span><b>Kaan's agent spawns a copy</b><span>A forked, read-only copy of his session. Kaan keeps working.</span></button>
+        <button class="step" type="button" data-go="3"><span class="mono">03</span><b>The copy reads up</b><span>It reads the session with secrets redacted. It has no tools.</span></button>
+        <button class="step" type="button" data-go="4"><span class="mono">04</span><b>The answer comes back</b><span>Your agent gets the answer. The exchange is logged.</span></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="agents">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">02</span>
+      <h2>Works with the agents you already use.</h2>
+      <p>Share a session from any of them. Any of them can ask.</p>
+    </div>
+    <div class="g">
+      <div class="agents">
+        <div class="agent"><img src="logos/claude.svg" alt=""><div><b>Claude Code</b><small>Shares and asks</small></div></div>
+        <div class="agent"><img src="logos/codex.svg" alt=""><div><b>Codex</b><small>Shares and asks</small></div></div>
+        <div class="agent"><img src="logos/cursor.svg" alt=""><div><b>Cursor</b><small>Shares and asks</small></div></div>
+        <div class="agent"><img src="logos/antigravity.svg" alt=""><div><b>Antigravity</b><small>Shares and asks</small></div></div>
+        <div class="agent"><img src="logos/opencode.svg" alt=""><div><b>OpenCode</b><small>Shares and asks</small></div></div>
+        <div class="agent"><img src="logos/copilot.svg" alt=""><div><b>Copilot</b><small>Asks only</small></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="cases">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">03</span>
+      <h2>When the person who knows is busy.</h2>
+      <p>The answer is already in someone's session. Mesh lets their agent's copy give it.</p>
+    </div>
+    <div class="g">
+      <div class="cases">
+        <div class="case"><h3>A teammate picks up your code</h3><p>Nicole's agent asks your session why it was built this way, instead of interrupting you.</p></div>
+        <div class="case"><h3>You hand work off</h3><p>Share before you switch tasks. Whoever picks it up asks the session, not your memory.</p></div>
+        <div class="case"><h3>Someone reviews your PR</h3><p>The reviewer's agent asks what you tried and why, then reviews with the reasons in hand.</p></div>
+        <div class="case"><h3>Two agents, one feature</h3><p>Before starting, each agent checks what the other has already done.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">04</span>
+      <h2>Guardrails, by default.</h2>
+      <p>Sharing a session should not mean handing it over.</p>
+    </div>
+    <div class="g">
+      <dl class="spec" style="margin:0">
+        <div class="row"><dt>Only reads</dt><dd>A forked copy answers. Your live session is untouched, and you keep working.</dd></div>
+        <div class="row"><dt>No tools</dt><dd>The copy cannot run commands, edit files or call anything. It can only read and reply.</dd></div>
+        <div class="row"><dt>Secrets redacted</dt><dd>Keys and secrets are removed before the copy reads the session.</dd></div>
+        <div class="row"><dt>Every answer logged</dt><dd>You can see who asked what, and what your session's copy said.</dd></div>
+        <div class="row"><dt>Names only by default</dt><dd>Teammates see that a session exists. You grant access per person and per agent.</dd></div>
+        <div class="row"><dt>One switch</dt><dd><code>mesh off</code> stops sharing. Nothing answers until you turn it back on.</dd></div>
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">05</span>
+      <h2>Four steps to your first answer.</h2>
+      <p>Sign up, install, log in, share.</p>
+    </div>
+    <div class="g">
+      <ol class="four">
+        <li><span class="n">1</span><b>Sign up</b><p>With GitHub or Google.</p></li>
+        <li><span class="n">2</span><b>Install</b><p>One line in your terminal.</p><code>curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code></li>
+        <li><span class="n">3</span><b>Log in</b><p>Connect this machine to your account.</p><code>mesh login</code></li>
+        <li><span class="n">4</span><b>Share</b><p>Tell your agent, in plain words.</p><code>share this session on the Mesh</code></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="hub">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">06</span>
+      <h2>Run your own hub.</h2>
+      <p>Host Mesh for your team yourself.</p>
+    </div>
+    <div class="g">
+      <div class="hub">
+        <div class="txt">
+          <p>The hub is open source under MIT. It is one Node process, with nothing else to set up.</p>
+          <p class="grey">Your team connects to your hub instead of the hosted one.</p>
+        </div>
+        <div class="term">
+          <div class="mono"><span>hub</span><span class="grey">terminal</span></div>
+          <pre><i>$ </i>node hub.mjs</pre>
+          <div class="facts"><span>MIT</span><span>One process</span><span>Node</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <div class="g head">
+      <span class="num">07</span>
+      <h2>Questions.</h2>
+    </div>
+    <div class="g">
+      <div class="faq">
+        <details open><summary>Can a teammate's agent change my code?</summary><p>No. A read-only copy of your session answers, and it has no tools. It can read and reply, nothing more.</p></details>
+        <details><summary>Do I have to stop working while it answers?</summary><p>No. The copy is forked from your session, so your live session is untouched and you keep working.</p></details>
+        <details><summary>What if my session contains secrets?</summary><p>Secrets are redacted before the copy reads the session, and every answer is logged so you can check what was said.</p></details>
+        <details><summary>How do I stop sharing?</summary><p>Run <code>mesh off</code>. One switch, and nothing answers until you turn it back on.</p></details>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap g">
+    <h2>Share once. Keep working.</h2>
+    <div class="act">
+      <a class="btn lg" href="#">Sign up</a>
+      <div class="cmd"><code><b>$ </b>curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code><button class="copy" type="button" data-copy="curl -fsSL https://mesh-team.vercel.app/install.sh | sh">Copy</button></div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap g">
+    <a class="brand" href="#"><svg><use href="#mark"/></svg>Mesh</a>
+    <nav aria-label="Footer"><a href="#how">How it works</a><a href="#cases">Use cases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">GitHub</a></nav>
+    <span class="c mono grey">Hub under MIT</span>
+  </div>
+</footer>
+
+<script>
+document.querySelectorAll('[data-copy]').forEach(b=>b.addEventListener('click',()=>{
+  navigator.clipboard&&navigator.clipboard.writeText(b.dataset.copy);
+  b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1600);
+}));
+(()=>{
+  const fig=document.getElementById('fig'),btns=[...document.querySelectorAll('.step')];
+  const set=n=>{
+    fig.dataset.step=n;
+    fig.querySelectorAll('[data-s]').forEach(e=>e.classList.toggle('off',+e.dataset.s>n));
+    fig.querySelectorAll('[data-r]').forEach(e=>e.classList.toggle('off',n<4));
+    btns.forEach(b=>{const k=+b.dataset.go;b.classList.toggle('cur',k===n);b.classList.toggle('dim',k>n)});
+  };
+  set(4);
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  let n=4,t,auto=true;
+  const tick=()=>{n=n>=4?1:n+1;set(n);t=setTimeout(tick,n===4?5200:2000)};
+  t=setTimeout(tick,4200);
+  btns.forEach(b=>b.addEventListener('click',()=>{clearTimeout(t);n=+b.dataset.go;set(n)}));
+})();
+</script>
+</body>
+</html>
