@@ -712,6 +712,10 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (accounts && (req.method === 'GET' || req.method === 'HEAD')) {
       try { if (await pageRoute(req, res, p)) return; } catch (e) { console.error(e); return json(res, 500, { error: 'internal error' }); }
     }
+    // without sign-in providers there are no account pages: send the landing's Sign up and Sign in links to the install line
+    if (!accounts && req.method === 'GET' && (Object.hasOwn(PAGES, p) || /^\/invite\/[^/]+$/.test(p))) {
+      res.writeHead(302, { location: '/#signup', 'cache-control': 'no-store' }); res.end(); return;
+    }
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
     if (accounts && req.method === 'POST' && USER_ROUTES.has(name)) return userRoute(req, res, name);
     if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });

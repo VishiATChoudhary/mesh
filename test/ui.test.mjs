@@ -124,10 +124,14 @@ test('web pages: no em dash anywhere in the pages', () => {
   for (const f of files) assert.ok(!fs.readFileSync(path.join(SITE, f), 'utf8').includes('\u2014'), f);
 });
 
-test('web pages: a hub without sign-in providers does not serve them', async () => {
+test('web pages: a hub without sign-in providers sends them to the landing install line', async () => {
   const { url, close } = await accountsHub({});
   try {
-    for (const p of ['/app', '/login', '/device', '/invite/x']) assert.equal((await fetch(url + p, { redirect: 'manual' })).status, 404, p);
+    for (const p of ['/app', '/login', '/device', '/invite/x']) {
+      const r = await fetch(url + p, { redirect: 'manual' });
+      assert.equal(r.status, 302, p);
+      assert.equal(r.headers.get('location'), '/#signup', p);
+    }
   } finally { await close(); }
 });
 
