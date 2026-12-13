@@ -1,5 +1,104 @@
 {
-  "redirects": [{ "source": "/(.*)", "has": [{ "type": "host", "value": "www.themesh.sh" }], "destination": "https://themesh.sh/$1", "permanent": true }],
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/hub" }],
-  "functions": { "api/hub.mjs": { "maxDuration": 60, "includeFiles": "{site/**,*.mjs,package.json,skill/SKILL.md}" } }
+  "redirects": [
+    {
+      "source": "/(.*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.themesh.sh"
+        }
+      ],
+      "destination": "https://themesh.sh/$1",
+      "permanent": true
+    },
+    {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/",
+      "permanent": false
+    },
+    {
+      "source": "/login",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/login",
+      "permanent": false
+    },
+    {
+      "source": "/device",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/device",
+      "permanent": false
+    },
+    {
+      "source": "/app",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/app",
+      "permanent": false
+    },
+    {
+      "source": "/invite/:code",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/invite/:code",
+      "permanent": false
+    },
+    {
+      "source": "/privacy",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/privacy",
+      "permanent": false
+    },
+    {
+      "source": "/terms",
+      "has": [
+        {
+          "type": "host",
+          "value": "mesh-team.vercel.app"
+        }
+      ],
+      "destination": "https://themesh.sh/terms",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/hub"
+    }
+  ],
+  "functions": {
+    "api/hub.mjs": {
+      "maxDuration": 60,
+      "includeFiles": "{site/**,*.mjs,package.json,skill/SKILL.md}"
+    }
+  }
 }
