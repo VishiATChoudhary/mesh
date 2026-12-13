@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { AtSign, Building2, Globe, Link2, Mail, Plus } from "lucide-react";
+import { AtSign, Building2, Globe, Link2, Mail, Plus } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
@@ -125,7 +125,7 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
         <Empty icon={<Building2 size={20} />}>You are not in an organization yet. Create one for your team, or open an invite link a colleague sent you.</Empty>
       )}
 
-      <section className="block">
+      <section className="block" data-guide="org-new">
         <Head title="New organization" />
         <form className="inline-form" onSubmit={(e) => { e.preventDefault(); create(); }}>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme" aria-label="Organization name" />
@@ -158,7 +158,7 @@ function Invite({ orgId, owner, made, onMade }: { orgId: string; owner: boolean;
     return "Invite link ready. Copy it and send it.";
   });
   return (
-    <section className="block">
+    <section className="block" data-guide="invite">
       <Head title="Invite people" note="Mesh sends no email: copy the link and send it yourself. Links last 7 days." />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); make(); }}>
         <label className="field field-grow">

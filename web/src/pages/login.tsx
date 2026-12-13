@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent, type JSX } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Mail } from "lucide-react";
+import { Mail } from "../ui/icons";
 import { boot } from "../lib/boot";
 import { Shell } from "../ui/Shell";
 import { Card } from "../ui/Card";

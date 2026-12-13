@@ -37,6 +37,5 @@ SOFTWARE.
 
 ## Packages
 
-The pages use [React](https://github.com/facebook/react), [framer-motion](https://github.com/motiondivision/motion) and
-[lucide-react](https://github.com/lucide-icons/lucide), each under its own licence (MIT for React and framer-motion,
-ISC for lucide). They are bundled into `site/assets/`.
+The pages use [React](https://github.com/facebook/react) and [framer-motion](https://github.com/motiondivision/motion),
+both under the MIT licence. They are bundled into `site/assets/`. The icons are Mesh's own (`web/src/ui/icons.tsx`).

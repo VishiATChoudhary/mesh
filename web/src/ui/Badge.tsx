@@ -1,4 +1,4 @@
-import { BookOpen, Eye, MessageCircleQuestion, type LucideIcon } from "lucide-react";
+import { BookOpen, Eye, MessageCircleQuestion, type Icon as LucideIcon } from "./icons";
 
 /* The three access levels, least to most. Each has its own colour (see --lvl-*) and glyph, and the badge shows how
    far up the ladder it is with three small steps, so the levels read as an order and not just three names. */

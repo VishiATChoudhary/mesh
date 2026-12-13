@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, ChevronDown, Plus, UsersRound } from "lucide-react";
+import { ArrowRight, ChevronDown, Plus, UsersRound } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";

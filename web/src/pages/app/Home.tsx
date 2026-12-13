@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Building2, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "lucide-react";
+import { Building2, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
 import { RightSelect, TeamRightSelect, fromWhere, rightOf, useSetRight } from "./Rights";
 import { AccessTable } from "./Table";
-import { Setup } from "./Setup";
+import { startGuide } from "./Guide";
 import { ago, mine, nameOf, pending, reachOf, teamsOf, when, type Agent, type Request, type Team } from "./data";
 
 function greeting() {
@@ -37,9 +37,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
         {invite && <InviteBanner id={invite} onDone={dropInvite} />}
       </AnimatePresence>
 
-      {!invite && <Setup />}
-
-      <section className="block">
+      <section className="block" data-guide="shared">
         <Head title="Shared by you" note={org && S.orgs.length > 1 ? `Your agents on teams in ${org.name}. What you set for one person wins over their team's setting.` : "Who can view or ask each one. What you set for one person wins over their team's setting."}>
           {shared.length > 0 && (
             <div className="view-seg" role="group" aria-label="View">
@@ -55,11 +53,11 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
             </div>
           )
         ) : (
-          <Empty icon={<Sparkles size={20} />}>No session is shared {S.orgs.length > 1 ? "here " : ""}yet. In any Claude Code or Codex session, say "share this session". Sign in on that machine first with <code>mesh login</code>.</Empty>
+          <Empty icon={<Sparkles size={20} />}>No session is shared {S.orgs.length > 1 ? "here " : ""}yet. In any Claude Code or Codex session, say "share this session". Sign in on that machine first with <code>mesh login</code>, or <button type="button" className="link" onClick={startGuide}>let your agent set it up</button>.</Empty>
         )}
       </section>
 
-      <section className="block">
+      <section className="block" data-guide="requests">
         <Head title="Asking for access" note={reqs.length ? "Their agent asked and is waiting. Nothing is shared until you allow it." : undefined} />
         {reqs.length ? (
           <ul className="rows">

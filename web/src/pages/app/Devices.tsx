@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { LogOut, SquareTerminal } from "lucide-react";
+import { LogOut, SquareTerminal } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Button } from "../../ui/Button";
 import { SlideConfirm } from "../../blocks/slide-confirm/SlideConfirm";

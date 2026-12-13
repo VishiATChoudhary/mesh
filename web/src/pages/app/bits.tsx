@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronDown, Copy, Infinity as Forever } from "lucide-react";
+import { Check, ChevronDown, Copy, Infinity as Forever } from "../../ui/icons";
 import { toast } from "../../blocks/toast-stack/ToastStack";
 import { play } from "../../lib/sound";
 import type { State } from "./data";

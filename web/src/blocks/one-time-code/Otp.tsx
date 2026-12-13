@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check } from "../../ui/icons";
 
 /* ══ One-time code ════════════════════════════════════════
    From Bencho's free "One-time code" block (MIT, see ../LICENSE-bencho),

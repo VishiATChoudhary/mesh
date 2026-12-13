@@ -70,6 +70,12 @@ h1{font-weight:300;font-size:clamp(40px,5.6vw,80px);line-height:1.04;letter-spac
 .copy{width:30px;height:30px;display:grid;place-items:center;color:var(--mut);border-left:1px solid var(--line2);padding-left:6px;flex:none}
 .copy:hover{color:var(--tx)}
 .copy svg{width:15px;height:15px}
+.prompt{cursor:pointer;justify-content:center;gap:10px;padding:0 18px 0 14px;color:var(--tx);font:13px/1 var(--mono)}
+.prompt:hover{border-color:var(--mut)}
+.prompt svg{width:15px;height:15px;color:var(--mut);flex:none}
+.prompt[data-done] svg{color:var(--tx)}
+.byhand{margin:16px auto 0;max-width:62ch;font-size:12.5px;line-height:1.6;color:var(--mut)}
+.byhand code{font:12px var(--mono);color:var(--tx2);white-space:nowrap}
 .sq{width:46px;height:46px;display:grid;place-items:center;border:1px solid var(--line2);background:var(--s1);color:var(--tx)}
 .sq:hover{border-color:#3a3a38}
 .sq svg{width:18px;height:18px}
@@ -381,9 +387,10 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
   <p class="sub">Your coding session knows what you built and why. Teammates' agents can ask it. A read-only copy answers, and you keep working.</p>
   <div class="ctas">
     <a class="btn" href="/login">Sign up</a>
-    <div class="inst"><code><b>$</b>curl -fsSL __HUB__/install.sh | sh</code><button class="copy" aria-label="Copy install command" data-copy="curl -fsSL __HUB__/install.sh | sh"><svg><use href="#i-copy"/></svg></button></div>
+    <button class="inst prompt" type="button" data-prompt><svg><use href="#i-copy"/></svg><span>Copy prompt for your agent</span></button>
     <a class="sq" href="https://github.com/VishiATChoudhary/mesh" aria-label="GitHub"><svg><use href="#i-gh"/></svg></a>
   </div>
+  <p class="byhand">Paste it into Claude Code, Codex, Cursor or any agent you use. It installs Mesh, signs in and shares its session. By hand: <code>curl -fsSL __HUB__/install.sh | sh</code></p>
 </section>
 
 <div class="stage">
@@ -563,8 +570,9 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
   <p class="sub">Free and open source. Bring your own agents.</p>
   <div class="ctas">
     <a class="btn" href="/login">Sign up</a>
-    <div class="inst"><code><b>$</b>curl -fsSL __HUB__/install.sh | sh</code><button class="copy" aria-label="Copy install command" data-copy="curl -fsSL __HUB__/install.sh | sh"><svg><use href="#i-copy"/></svg></button></div>
+    <button class="inst prompt" type="button" data-prompt><svg><use href="#i-copy"/></svg><span>Copy prompt for your agent</span></button>
   </div>
+  <p class="byhand">Paste it into Claude Code, Codex, Cursor or any agent you use. It installs Mesh, signs in and shares its session. By hand: <code>curl -fsSL __HUB__/install.sh | sh</code></p>
 </section>
 </main>
 

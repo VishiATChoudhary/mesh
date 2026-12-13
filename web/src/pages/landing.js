@@ -1,3 +1,4 @@
+import { setupPrompt } from "../lib/prompt";
 // The landing page's motion (built by Vite into /assets: the page's CSP allows no inline script)
 (function(){
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -9,6 +10,17 @@ document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',()=>{
   b.innerHTML='<svg><use href="#i-check"/></svg>';
   setTimeout(()=>{b.innerHTML='<svg><use href="#i-copy"/></svg>'},1400);
 }));
+
+/* the prompt a person hands to their agent: same words as the dashboard's guide */
+const HUB=(document.querySelector('meta[name="mesh-hub"]')||{}).content||location.origin;
+document.querySelectorAll('[data-prompt]').forEach(b=>{
+  const label=b.querySelector('span'),was=label.textContent;
+  b.addEventListener('click',()=>{
+    navigator.clipboard&&navigator.clipboard.writeText(setupPrompt(HUB));
+    b.dataset.done='1';b.querySelector('use').setAttribute('href','#i-check');label.textContent='Copied. Paste it into your agent';
+    setTimeout(()=>{delete b.dataset.done;b.querySelector('use').setAttribute('href','#i-copy');label.textContent=was},2200);
+  });
+});
 
 /* one pausable clock: driven by rAF, so it stops while the tab is hidden */
 let clock=0,last=null;const waiters=[],fns=new Set();
@@ -230,7 +242,6 @@ async function grantLoop(){
 const cli=$('#cli'),full=cli.innerHTML;
 function fixCli(){const c=cli.cloneNode(false);c.removeAttribute('id');c.innerHTML=full;c.style.cssText='position:absolute;visibility:hidden;left:0;right:0;top:0';cli.parentElement.appendChild(c);cli.style.minHeight=c.offsetHeight+'px';c.remove()}
 fixCli();
-const HUB=(document.querySelector('meta[name="mesh-hub"]')||{}).content||location.origin;
 const CS=[['mesh login',[['o',`Open ${HUB}/device and enter KDWP-TNRQ`],['o','Signed in as @nicole.']],600],['mesh ask exports@kaan "is the invoice export started?"',[['o','exports@kaan answered (conversation c7f2):'],['o',"Yes. PDF exports in src/exports. CSV isn't started."]],900],['mesh off',[['o','Took 2 agents off the Mesh and stopped the background worker. Grants stay; nothing is reachable until you share again.']],300]];
 const ccur=document.createElement('span');ccur.className='cur';
 async function cliLoop(){

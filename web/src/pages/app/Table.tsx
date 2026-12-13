@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { KeyRound, X } from "lucide-react";
+import { KeyRound, X } from "../../ui/icons";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { Empty, Kind, Select, useApp } from "./bits";

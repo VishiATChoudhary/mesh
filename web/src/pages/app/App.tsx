@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDownToLine, ArrowUpFromLine, Building2, ChevronsUpDown, Handshake, LaptopMinimal, LogOut, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Building2, ChevronsUpDown, Compass, Handshake, LaptopMinimal, LogOut, UsersRound, type Icon as LucideIcon } from "../../ui/icons";
 import { Brand } from "../../ui/MeshMark";
+import { DotWave } from "../../ui/icons";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { ToastStack, toast } from "../../blocks/toast-stack/ToastStack";
@@ -13,6 +14,7 @@ import { Teams } from "./Teams";
 import { Trust } from "./Trust";
 import { SharedWithYou } from "./Shared";
 import { Devices } from "./Devices";
+import { Guide, startGuide } from "./Guide";
 
 const SECTIONS: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "home", name: "Shared by you", icon: ArrowUpFromLine },
@@ -129,6 +131,7 @@ export function App() {
           <div className="app-me">
             <Orb seed={S.user.handle} src={S.user.avatar} size={28} ring />
             <span className="app-me-name">@{S.user.handle}</span>
+            <Button variant="ghost" icon={<Compass size={15} />} onClick={startGuide} aria-label="Start the guide"><span className="hide-sm">Guide</span></Button>
             <Button variant="ghost" icon={<LogOut size={15} />} onClick={signOut} aria-label="Sign out"><span className="hide-sm">Sign out</span></Button>
           </div>
         )}
@@ -152,7 +155,7 @@ export function App() {
             const Icon = s.icon;
             const on = s.id === sec;
             return (
-              <a key={s.id} href={`#${s.id}`} aria-current={on ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(s.id); }}>
+              <a key={s.id} href={`#${s.id}`} data-guide={`nav-${s.id}`} aria-current={on ? "page" : undefined} onClick={(e) => { e.preventDefault(); go(s.id); }}>
                 {on && <motion.span layoutId="rail-pill" className="rail-pill" transition={{ type: "spring", stiffness: 480, damping: 38 }} />}
                 <Icon size={17} strokeWidth={1.9} aria-hidden="true" />
                 <span className="rail-name">{s.name}</span>
@@ -175,6 +178,7 @@ export function App() {
                   {sec === "devices" && <Devices />}
                 </motion.div>
               </AnimatePresence>
+              <Guide hold={!!invite} />
             </AppCtx.Provider>
           ) : failed ? (
             <div className="failed" role="alert">
@@ -183,9 +187,7 @@ export function App() {
               <Button onClick={() => { setFailed(null); reload().catch((e) => setFailed(e instanceof Error ? e.message : String(e))); }}>Try again</Button>
             </div>
           ) : (
-            <div className="loading" aria-busy="true" aria-label="Loading">
-              <span className="skel skel-title" /><span className="skel skel-line" /><span className="skel skel-map" />
-            </div>
+            <div className="loading"><DotWave /></div>
           )}
         </main>
       </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ShieldAlert, SquareTerminal, TimerOff } from "lucide-react";
+import { Check, ShieldAlert, SquareTerminal, TimerOff } from "../ui/icons";
 import { boot } from "../lib/boot";
 import { ApiError, post, type Me } from "../lib/api";
 import { play } from "../lib/sound";

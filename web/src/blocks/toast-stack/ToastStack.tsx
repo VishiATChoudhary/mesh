@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CircleCheck, CircleX, Info, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { CircleCheck, CircleX, Info, TriangleAlert, X, type Icon as LucideIcon } from "../../ui/icons";
 
 /* ══ Toast stack ══════════════════════════════════════════
    From Bencho's free "Toast stack" block (MIT, see ../LICENSE-bencho),

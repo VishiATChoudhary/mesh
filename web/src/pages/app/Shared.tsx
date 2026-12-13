@@ -1,4 +1,4 @@
-import { Inbox, Sparkles } from "lucide-react";
+import { Inbox, Sparkles } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Empty, ExpiryRing, Head, Kind, PageHead, PressTwice, useApp } from "./bits";

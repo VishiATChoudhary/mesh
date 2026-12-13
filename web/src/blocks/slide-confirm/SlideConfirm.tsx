@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent as RPointerEvent } from "react";
 import { animate, motion, useMotionValue, useTransform } from "framer-motion";
-import { ArrowRight, Check, LoaderCircle } from "lucide-react";
+import { ArrowRight, Check, LoaderCircle } from "../../ui/icons";
 
 /* ══ Slide to confirm ═════════════════════════════════════
    From Bencho's free "Slide to confirm" block (MIT, see ../LICENSE-bencho),
