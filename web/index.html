@@ -52,6 +52,7 @@ svg{display:block}
 .nav-l{display:flex;gap:28px;font:12px/1 var(--mono);text-transform:uppercase;letter-spacing:.04em;color:var(--tx2)}
 .nav-l a:hover,.foot a:hover{color:var(--tx)}
 .gh-count{display:flex;align-items:center;gap:7px;font:12px/1 var(--mono);color:var(--tx2)}
+.gh-count:hover{color:var(--tx)}
 .gh-count svg{width:14px;height:14px}
 .btn-box{font:12px/1 var(--mono);text-transform:uppercase;letter-spacing:.05em;background:var(--tx);color:#0d0d0d;padding:10px 14px;display:inline-flex;align-items:center;gap:8px}
 
@@ -324,7 +325,8 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
 @media (max-width:640px){
   .wrap{padding:0 20px}
   .nav{padding:0 16px}
-  .nav-l,.gh-count{display:none}
+  .gh-count{display:none}
+  .nav-r{gap:20px}
   .hero{padding-top:64px}
   .sub{font-size:16px}
   .ctas{flex-direction:column;align-items:stretch;max-width:360px;margin-left:auto;margin-right:auto}
@@ -388,10 +390,8 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
 <header class="nav">
   <a class="brand" href="/"><svg><use href="#i-mark"/></svg>The Mesh</a>
   <div class="nav-r">
-    <nav class="nav-l" aria-label="Main">
-      <a href="#how">Product</a><a href="https://github.com/VishiATChoudhary/mesh#readme">Docs</a><a href="#faq">FAQ</a><a href="https://github.com/VishiATChoudhary/mesh#run-a-hub">Self-host</a><a href="/login">Sign in</a>
-    </nav>
     <a class="gh-count" href="https://github.com/VishiATChoudhary/mesh"><svg><use href="#i-gh"/></svg>GitHub</a>
+    <nav class="nav-l" aria-label="Main"><a href="/login">Sign in</a></nav>
     <a class="btn-box" href="/login">Sign up</a>
   </div>
 </header>
