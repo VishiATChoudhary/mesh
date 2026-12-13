@@ -131,6 +131,7 @@ vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso (Verc
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | hub | GitHub sign-in; the id turns accounts mode on, the secret is required with it |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | hub | Google sign-in, same rule |
 | `RESEND_API_KEY`, `MAIL_FROM` | hub | Email sign-in: the hub mails a six-digit code through [Resend](https://resend.com) from `MAIL_FROM` (an address on a domain verified there, like `Mesh <login@example.com>`); the key turns accounts mode on, the sender is required with it |
+| `MESH_SIGNIN_OFF` | hub | Ways to sign in to leave off the page, like `google` or `google,github`. Their keys stay set, so removing this brings them back. |
 | `MESH_DEV_PROVIDERS` | hub | local development only: a fake sign-in provider's URL (see below) |
 | `MESH_HUB`, `MESH_HOME` | client | hub to use (the installer records the one it came from), Mesh's folder (`~/.mesh`) |
 

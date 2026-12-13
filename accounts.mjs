@@ -51,6 +51,9 @@ export function providersFromEnv(env = process.env) {
     if (!env.MAIL_FROM) throw new Error('RESEND_API_KEY is set but MAIL_FROM is missing');
     out.email = { key: env.RESEND_API_KEY, from: env.MAIL_FROM, api: env.MAIL_API_URL || 'https://api.resend.com/emails' };
   }
+  // MESH_SIGNIN_OFF=google (or a comma list) takes a way to sign in off the page while its keys stay in place,
+  // for when a provider is not ready on this address yet
+  for (const name of String(env.MESH_SIGNIN_OFF || '').split(',')) delete out[name.trim().toLowerCase()];
   return out;
 }
 

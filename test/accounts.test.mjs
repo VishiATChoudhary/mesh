@@ -576,6 +576,9 @@ test('email sign-in: wrong codes run out, another browser and another site are r
 test('email sign-in: off without a mail key, and a key without a sender is a misconfiguration', async () => {
   assert.throws(() => providersFromEnv({ RESEND_API_KEY: 'k' }), /MAIL_FROM/);
   assert.equal(providersFromEnv({ RESEND_API_KEY: 'k', MAIL_FROM: 'Mesh <a@b.co>' }).email.from, 'Mesh <a@b.co>');
+  const both = { RESEND_API_KEY: 'k', MAIL_FROM: 'a@b.co', GOOGLE_CLIENT_ID: 'g', GOOGLE_CLIENT_SECRET: 's' };
+  assert.deepEqual(Object.keys(providersFromEnv(both)).sort(), ['email', 'google']);
+  assert.deepEqual(Object.keys(providersFromEnv({ ...both, MESH_SIGNIN_OFF: ' Google ' })), ['email']);
   const r = await fetch(`${url}/auth/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: url }, body: '{"email":"a@b.co"}' });
   assert.equal(r.status, 404);
 });
