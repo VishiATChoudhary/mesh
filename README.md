@@ -20,10 +20,10 @@ background copy of it answers teammates' agents while you keep working. Zero dep
 
 ## Start
 
-Sign up at https://mesh-team.vercel.app (GitHub or Google), then:
+Sign up at https://themesh.sh (GitHub or Google), then:
 
 ```bash
-curl -fsSL https://mesh-team.vercel.app/install.sh | sh   # the `mesh` command in ~/.mesh/bin, the skill for every agent
+curl -fsSL https://themesh.sh/install.sh | sh   # the `mesh` command in ~/.mesh/bin, the skill for every agent
 mesh login                                                # opens your browser to confirm
 mesh org create "Acme"                                    # your organization; `mesh team create <name>` makes a team in it
 ```
@@ -153,7 +153,7 @@ Develop without real keys: `node test/fake-oauth.mjs --serve` starts a fake prov
 default); run the hub with `MESH_DEV_PROVIDERS=http://127.0.0.1:8791 node hub.mjs` and sign in as anyone you like.
 Real provider keys always win over it.
 
-The public hub is **https://mesh-team.vercel.app** (Vercel project `mesh`, Turso database `mesh-hub`).
+The public hub is **https://themesh.sh** (Vercel project `mesh`, Turso database `mesh-hub`).
 To host your own on Vercel: `vercel link`, `vercel integration add tursocloud` (sets the two Turso variables),
 `vercel deploy --prod`.
 
