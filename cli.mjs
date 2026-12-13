@@ -34,6 +34,7 @@ Get going (an invite link, without an account)
 
 Share and ask (your agent runs these when you tell it to)
   mesh share [--name N] [--summary S] [--model M] [--budget N]   share this session; a background copy answers for it
+                                           (the name is two words on what it does; without --name, two words of the summary)
   mesh unshare [name]                      stop sharing (this session by default)
   mesh approve <agent> | --always | --ask  let an agent that shared itself go on the Mesh
   mesh agents [@person]                    what your team shares, and what you can do with each
@@ -81,6 +82,9 @@ function flags(argv) {
   return { pos, f };
 }
 
+// a session's name when none is given: the first two telling words of its summary ("fix-login", "billing-webhooks")
+const FILLER = new Set('a an the this that these those is are was be being to of in on at for with and or by from into as it its my our your we i session agent work working doing does do make making add adding adds use using new some'.split(' '));
+export const twoWords = (summary) => (typeof summary === 'string' ? summary.toLowerCase().match(/[a-z0-9]+/g) || [] : []).filter((w) => w.length > 1 && !FILLER.has(w)).slice(0, 2).join('-');
 const defaultName = () => (os.userInfo().username || 'someone').toLowerCase();
 // The agent session this command runs in (Claude Code, Codex CLI or app, OpenCode, Antigravity,
 // Cursor's agent; T3 and other apps run Claude or Codex underneath), found once per command.
@@ -176,7 +180,8 @@ const COMMANDS = {
     const transcript = f.transcript || s.transcript || locate(s.kind, s.sessionId);
     if (!transcript) throw new Error(`Cannot find the transcript of ${s.kind} session ${s.sessionId}.`);
     const cwd = process.cwd();
-    const name = String(f.name || `${s.kind}-${path.basename(cwd)}`).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
+    const earlier = shares().find((x) => x.local === s.sessionId);
+    const name = String(f.name || twoWords(f.summary) || earlier?.name || `${s.kind}-${path.basename(cwd)}`).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
     const c0 = config();
     // an agent putting itself on the Mesh waits for its owner, unless the owner said agents may (mesh approve --always)
     const pending = !f.session && !c0.autoApprove;

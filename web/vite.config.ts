@@ -39,7 +39,8 @@ export default defineConfig({
             { name: "react", test: /node_modules\/(react|react-dom|scheduler)\//, priority: 4 },
             { name: "motion", test: /node_modules\/(framer-motion|motion-dom|motion-utils)\//, priority: 3 },
             { name: "vendor", test: /node_modules/, priority: 2 },
-            { name: "ui", test: /\/src\/(ui|lib|blocks\/toast-stack|blocks\/sounds)\//, priority: 1 },
+            // lib/prompt stays out: the landing page uses it, and must not pull in the dashboard's styles and React with it
+            { name: "ui", test: /\/src\/(ui|lib(?!\/prompt)|blocks\/toast-stack|blocks\/sounds)\//, priority: 1 },
           ],
         },
       },

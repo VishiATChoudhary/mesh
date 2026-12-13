@@ -24,13 +24,14 @@ export const ORGS_ALTERS = [
   'ALTER TABLE teams ADD COLUMN everyone INTEGER DEFAULT 0',
   'ALTER TABLE members ADD COLUMN user TEXT',
   'ALTER TABLE identities ADD COLUMN login TEXT', // the GitHub login, which handle-addressed invitations match
+  'ALTER TABLE orgs ADD COLUMN picture TEXT', // a small image as a data: address, made by the dashboard
 ];
 
 // mailbox providers anyone can sign up for: owning an address there says nothing about an organization
 export const PUBLIC_DOMAINS = new Set(['gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com', 'yahoo.com', 'icloud.com', 'me.com',
   'proton.me', 'protonmail.com', 'aol.com', 'gmx.de', 'gmx.net', 'web.de', 'yandex.com', 'mail.com']);
 
-export const ORG_ROUTES = ['orgs', 'org/create', 'org/members', 'org/domains', 'org/role', 'org/remove', 'org/leave', 'org/domain/add', 'org/domain/verify',
+export const ORG_ROUTES = ['orgs', 'org/create', 'org/picture', 'org/members', 'org/domains', 'org/role', 'org/remove', 'org/leave', 'org/domain/add', 'org/domain/verify',
   'org/domain/remove', 'org/invite', 'invites', 'invite/accept',
   'teams/list', 'team/create', 'team/members', 'team/add', 'team/remove', 'team/leave'];
 
@@ -39,6 +40,7 @@ const RANK = { member: 1, admin: 2, owner: 3 };
 const INVITE_MS = 7 * 24 * 3600_000;
 const MAX_ORGS = 20;
 const teamView = (t) => ({ id: t.id, name: t.name, org: t.org, everyone: Boolean(t.everyone), admin: Boolean(t.admin) });
+const PICTURE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/, PICTURE_MAX = 120_000;
 const DOMAIN = /^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -89,9 +91,20 @@ export async function autoJoin(db, user) {
   }
 }
 
+// domains a person could start an organization for: where they have a verified address, not a public mail
+// provider, and not already another organization's
+export async function claimableDomains(db, userId) {
+  const out = [];
+  for (const d of await verifiedDomains(db, userId)) {
+    if (!DOMAIN.test(d) || PUBLIC_DOMAINS.has(d)) continue;
+    if (!(await db.get('SELECT 1 AS x FROM org_domains WHERE domain = ? AND verified = 1', [d]))) out.push(d);
+  }
+  return out;
+}
+
 export async function myOrgs(db, userId) {
-  const rows = await db.all('SELECT o.id, o.name, o.slug, m.role FROM org_members m JOIN orgs o ON o.id = m.org WHERE m.user = ? ORDER BY o.created, o.id', [userId]);
-  return rows.map((o) => ({ id: o.id, name: o.name, slug: o.slug, role: o.role }));
+  const rows = await db.all('SELECT o.id, o.name, o.slug, o.picture, m.role FROM org_members m JOIN orgs o ON o.id = m.org WHERE m.user = ? ORDER BY o.created, o.id', [userId]);
+  return rows.map((o) => ({ id: o.id, name: o.name, slug: o.slug, role: o.role, ...(o.picture ? { picture: o.picture } : {}) }));
 }
 
 // DNS-over-HTTPS TXT lookup: the strings of every TXT record of a name
@@ -140,11 +153,32 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
     return d;
   };
 
+  // the domain becomes the organization's; people already here with a verified address there join now, unless they left before
+  async function settle(orgId, domain) {
+    try {
+      await db.run('UPDATE org_domains SET verified = 1 WHERE org = ? AND domain = ?', [orgId, domain]);
+    } catch { throw fail(409, 'another organization has already verified this domain'); } // the unique index decides a race
+    const people = await db.all('SELECT DISTINCT user FROM identities WHERE verified = 1 AND email LIKE ?', [`%@${domain}`]);
+    for (const { user: uid } of people) {
+      const u = await db.get('SELECT * FROM users WHERE id = ?', [uid]);
+      if (u) await autoJoin(db, u);
+    }
+  }
+  // an admin with a verified address at the domain is proof enough: no DNS record needed
+  const ownAddressAt = async (user, domain) => (await verifiedDomains(db, user.id)).includes(domain);
+  const taken = (domain) => db.get('SELECT org FROM org_domains WHERE domain = ? AND verified = 1', [domain]);
+
   const routes = {
     async orgs(b, user) { return { orgs: await myOrgs(db, user.id) }; },
 
     async 'org/create'(b, user) {
-      const name = clean(b.name, 60);
+      // with a domain: an organization for the company behind the person's own verified email address
+      const domain = b.domain ? domainOf(b) : null;
+      if (domain) {
+        if (!(await ownAddressAt(user, domain))) throw fail(403, `sign in with a verified ${domain} address to start its organization`);
+        if (await taken(domain)) throw fail(409, `${domain} already has an organization: ask a colleague there for an invite`);
+      }
+      const name = clean(b.name, 60) || (domain ? domain.split('.')[0].replace(/^./, (c) => c.toUpperCase()) : '');
       if (!name) throw fail(400, 'name the organization');
       if ((await db.get("SELECT COUNT(*) AS n FROM org_members WHERE user = ? AND role = 'owner'", [user.id])).n >= MAX_ORGS) throw fail(400, 'you own too many organizations');
       const base = slugOf(name) || 'org';
@@ -154,7 +188,20 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       await db.run('INSERT INTO orgs (id, name, slug, created) VALUES (?, ?, ?, ?)', [org.id, org.name, org.slug, Date.now()]);
       await db.run('INSERT INTO teams (id, name, created, org, everyone) VALUES (?, ?, ?, ?, 1)', [`t_${rand(8)}`, 'everyone', Date.now(), org.id]);
       await addMember(db, org.id, user, 'owner', null);
-      return { org: { ...org, role: 'owner' } };
+      if (domain) {
+        await db.run('INSERT INTO org_domains (org, domain, verified, token) VALUES (?, ?, 0, ?)', [org.id, domain, rand(16)]);
+        await settle(org.id, domain);
+      }
+      return { org: { ...org, role: 'owner' }, ...(domain ? { domain } : {}) };
+    },
+
+    // the organization's picture: a small raster image the dashboard already cut to size, or null to take it away
+    async 'org/picture'(b, user) {
+      await need(b, user, 'admin');
+      const pic = b.picture == null || b.picture === '' ? null : String(b.picture);
+      if (pic && (pic.length > PICTURE_MAX || !PICTURE.test(pic))) throw fail(400, 'the picture has to be a small PNG, JPEG or WebP image');
+      await db.run('UPDATE orgs SET picture = ? WHERE id = ?', [pic, b.org]);
+      return { ok: true, picture: pic };
     },
 
     async 'org/members'(b, user) {
@@ -208,6 +255,10 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       const domain = domainOf(b);
       await db.run('INSERT INTO org_domains (org, domain, verified, token) VALUES (?, ?, 0, ?) ON CONFLICT(org, domain) DO NOTHING', [b.org, domain, rand(16)]);
       const d = await db.get('SELECT token, verified FROM org_domains WHERE org = ? AND domain = ?', [b.org, domain]);
+      if (!d.verified && await ownAddressAt(user, domain) && !(await taken(domain))) {
+        await settle(b.org, domain);
+        return { domain, verified: true };
+      }
       return { domain, verified: Boolean(d.verified), txt: `mesh-verify=${d.token}` };
     },
 
@@ -219,18 +270,12 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       if (d.verified) return { domain, verified: true };
       const holder = await db.get('SELECT org FROM org_domains WHERE domain = ? AND verified = 1', [domain]);
       if (holder) throw fail(409, 'another organization has already verified this domain');
-      const want = `mesh-verify=${d.token}`;
-      const found = (await resolveTxt(domain)).map((s) => String(s).trim());
-      if (!found.includes(want)) throw fail(400, `no TXT record on ${domain} says ${want} yet: DNS can take a few minutes`);
-      try {
-        await db.run('UPDATE org_domains SET verified = 1 WHERE org = ? AND domain = ?', [b.org, domain]);
-      } catch { throw fail(409, 'another organization has already verified this domain'); } // the unique index decides a race
-      // people already here with a verified address at the domain join now, unless they left before
-      const people = await db.all('SELECT DISTINCT user FROM identities WHERE verified = 1 AND email LIKE ?', [`%@${domain}`]);
-      for (const { user: uid } of people) {
-        const u = await db.get('SELECT * FROM users WHERE id = ?', [uid]);
-        if (u) await autoJoin(db, u);
+      if (!(await ownAddressAt(user, domain))) {
+        const want = `mesh-verify=${d.token}`;
+        const found = (await resolveTxt(domain)).map((s) => String(s).trim());
+        if (!found.includes(want)) throw fail(400, `no TXT record on ${domain} says ${want} yet: DNS can take a few minutes`);
       }
+      await settle(b.org, domain);
       return { domain, verified: true };
     },
 

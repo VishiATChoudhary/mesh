@@ -6,7 +6,7 @@ import { post } from "../../lib/api";
 export type Level = "see" | "read" | "ask";
 export type Role = "owner" | "admin" | "member";
 export type User = { id: string; name: string; handle: string; email?: string; avatar?: string | null };
-export type Org = { id: string; name: string; slug: string; role: Role };
+export type Org = { id: string; name: string; slug: string; role: Role; picture?: string | null };
 export type Invitation = { id: string; org: { id: string; name: string }; role: Role; expires: number };
 export type TrustState = {
   trusted: { id: string; user: string; handle: string; name: string }[];
@@ -33,7 +33,7 @@ export type Domain = { domain: string; verified: boolean; txt: string };
 export type TeamMember = { user: string; handle: string; name: string; admin: boolean; you: boolean };
 
 export type State = {
-  user: User; orgs: Org[]; invites: Invitation[]; trust: TrustState;
+  user: User; orgs: Org[]; domains: string[]; invites: Invitation[]; trust: TrustState;
   requests: { incoming: Request[]; outgoing: Request[] };
   agents: Agent[]; grants: { given: Grant[]; received: Grant[] }; teams: Team[]; tokens: Token[]; people: Person[];
   open: Record<string, "read" | "ask" | null>;
@@ -43,7 +43,7 @@ const soft = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
 export async function loadAll(): Promise<State> {
   const [me, invites, trust, requests, agents, grants, teams, tokens, people] = await Promise.all([
-    post<{ user: User; orgs: Org[] }>("me"),
+    post<{ user: User; orgs: Org[]; domains?: string[] }>("me"),
     soft(post<{ invites: Invitation[] }>("invites"), { invites: [] }),
     soft(post<TrustState>("trust/list"), { trusted: [], incoming: [], outgoing: [] }),
     soft(post<{ incoming: Request[]; outgoing: Request[] }>("requests"), { incoming: [], outgoing: [] }),
@@ -56,7 +56,7 @@ export async function loadAll(): Promise<State> {
   const open = await Promise.all(teams.teams.map((t) =>
     soft(post<{ level: "read" | "ask" | null }>("open", { team: t.id }), { level: null }).then((r) => [t.id, r.level] as const)));
   return {
-    user: me.user, orgs: me.orgs, invites: invites.invites, trust, requests, agents: agents.agents, grants, teams: teams.teams,
+    user: me.user, orgs: me.orgs, domains: me.domains || [], invites: invites.invites, trust, requests, agents: agents.agents, grants, teams: teams.teams,
     tokens: tokens.tokens, people: people.members, open: Object.fromEntries(open),
   };
 }

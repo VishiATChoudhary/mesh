@@ -46,7 +46,7 @@ test('creating an organization makes the creator its owner and puts them in ever
 });
 
 test('domains: admins only, public providers refused, TXT proof required, one org per verified domain', async () => {
-  const ana = await person('owner1', 'o1@dom1.test');
+  const ana = await person('owner1', 'o1@owner1.test');
   const bob = await person('member1', 'm1@elsewhere.test');
   const org = (await post('org/create', { name: 'Dom One' }, ana.token)).org;
   await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [org.id, bob.user.id, 'member', Date.now()]);
@@ -439,4 +439,46 @@ test('deleting an account: typed confirmation, last owner refused, everything ab
   assert.ok(await db.get('SELECT 1 AS x FROM orgs WHERE id = ?', [shared.id]));
   assert.equal(await roleOf(shared.id, bob.user), 'owner');
   assert.equal((await post('me', {}, ana.token)).status, 401);
+});
+
+test('picture: admins set a small raster image or take it away; members and other formats are refused', async () => {
+  const boss = await person('picboss', 'picboss@pic.test'), mate = await person('picmate', 'picmate@pic.test');
+  const org = (await post('org/create', { name: 'Pic Co' }, boss.token)).org;
+  const inv = (await post('org/invite', { org: org.id }, boss.token)).invite;
+  assert.equal((await post('invite/accept', { id: inv.id }, mate.token)).status, 200);
+  const png = `data:image/png;base64,${Buffer.from('not really a png').toString('base64')}`;
+  assert.equal((await post('org/picture', { org: org.id, picture: png }, mate.token)).status, 403);
+  assert.equal((await post('org/picture', { org: org.id, picture: 'data:image/svg+xml;base64,AAAA' }, boss.token)).status, 400);
+  assert.equal((await post('org/picture', { org: org.id, picture: 'https://example.com/a.png' }, boss.token)).status, 400);
+  assert.equal((await post('org/picture', { org: org.id, picture: `data:image/png;base64,${'A'.repeat(130_000)}` }, boss.token)).status, 400);
+  assert.equal((await post('org/picture', { org: org.id, picture: png }, boss.token)).status, 200);
+  assert.equal((await post('me', {}, mate.token)).orgs.find((o) => o.id === org.id).picture, png);
+  assert.equal((await post('org/picture', { org: org.id, picture: null }, boss.token)).status, 200);
+  assert.equal((await post('me', {}, mate.token)).orgs.find((o) => o.id === org.id).picture, undefined);
+});
+
+test('your own verified address is proof of a domain: no DNS, one step makes the organization, colleagues join', async () => {
+  const mate = await person('acme-mate', 'mate@acme-co.test');
+  const boss = await person('acme-boss', 'boss@acme-co.test');
+  const loose = await person('acme-loose', 'loose@acme-co.test', { verified: false });
+  assert.deepEqual((await post('me', {}, boss.token)).domains, ['acme-co.test']);
+  assert.deepEqual((await post('me', {}, loose.token)).domains, []);
+  assert.equal((await post('org/create', { domain: 'acme-co.test' }, loose.token)).status, 403);
+  assert.equal((await post('org/create', { domain: 'gmail.com' }, boss.token)).status, 400);
+  const made = await post('org/create', { domain: 'acme-co.test' }, boss.token);
+  assert.equal(made.status, 200);
+  assert.equal(made.org.name, 'Acme-co');
+  assert.equal(await roleOf(made.org.id, boss.user), 'owner');
+  assert.equal(await roleOf(made.org.id, mate.user), 'member');
+  assert.equal(await roleOf(made.org.id, loose.user), undefined);
+  assert.deepEqual((await post('me', {}, mate.token)).domains, []);
+  assert.equal((await post('org/create', { domain: 'acme-co.test' }, mate.token)).status, 409);
+  // adding the domain of your own address to an organization you run verifies at once; anyone else's still needs DNS
+  const zoe = await person('zoe', 'zoe@zoe-co.test');
+  const org = (await post('org/create', { name: 'Zoe Co' }, zoe.token)).org;
+  assert.equal((await post('org/domain/add', { org: org.id, domain: 'zoe-co.test' }, zoe.token)).verified, true);
+  const far = await post('org/domain/add', { org: org.id, domain: 'far-away.test' }, zoe.token);
+  assert.equal(far.verified, false);
+  assert.match(far.txt, /^mesh-verify=/);
+  assert.equal((await post('org/domain/verify', { org: org.id, domain: 'far-away.test' }, zoe.token)).status, 400);
 });

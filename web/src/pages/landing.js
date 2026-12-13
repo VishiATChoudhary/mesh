@@ -14,11 +14,10 @@ document.querySelectorAll('.copy').forEach(b=>b.addEventListener('click',()=>{
 /* the prompt a person hands to their agent: same words as the dashboard's guide */
 const HUB=(document.querySelector('meta[name="mesh-hub"]')||{}).content||location.origin;
 document.querySelectorAll('[data-prompt]').forEach(b=>{
-  const label=b.querySelector('span'),was=label.textContent;
+  let t;
   b.addEventListener('click',()=>{
     navigator.clipboard&&navigator.clipboard.writeText(setupPrompt(HUB));
-    b.dataset.done='1';b.querySelector('use').setAttribute('href','#i-check');label.textContent='Copied. Paste it into your agent';
-    setTimeout(()=>{delete b.dataset.done;b.querySelector('use').setAttribute('href','#i-copy');label.textContent=was},2200);
+    b.dataset.done='1';clearTimeout(t);t=setTimeout(()=>{delete b.dataset.done},2400);
   });
 });
 

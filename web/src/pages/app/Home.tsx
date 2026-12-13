@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Building2, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "../../ui/icons";
+import { Building2, Check, Copy, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
 import { RightSelect, TeamRightSelect, fromWhere, rightOf, useSetRight } from "./Rights";
 import { AccessTable } from "./Table";
-import { startGuide } from "./Guide";
+import { setupPrompt } from "../../lib/prompt";
 import { ago, mine, nameOf, pending, reachOf, teamsOf, when, type Agent, type Request, type Team } from "./data";
 
 function greeting() {
@@ -37,7 +37,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
         {invite && <InviteBanner id={invite} onDone={dropInvite} />}
       </AnimatePresence>
 
-      <section className="block" data-guide="shared">
+      <section className="block">
         <Head title="Shared by you" note={org && S.orgs.length > 1 ? `Your agents on teams in ${org.name}. What you set for one person wins over their team's setting.` : "Who can view or ask each one. What you set for one person wins over their team's setting."}>
           {shared.length > 0 && (
             <div className="view-seg" role="group" aria-label="View">
@@ -53,11 +53,15 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
             </div>
           )
         ) : (
-          <Empty icon={<Sparkles size={20} />}>No session is shared {S.orgs.length > 1 ? "here " : ""}yet. In any Claude Code or Codex session, say "share this session". Sign in on that machine first with <code>mesh login</code>, or <button type="button" className="link" onClick={startGuide}>let your agent set it up</button>.</Empty>
+          <div className="empty first-share">
+            <span className="empty-icon"><Sparkles size={20} /></span>
+            <p>No session is shared {S.orgs.length > 1 ? "here " : ""}yet. Paste the setup prompt into Claude Code, Codex, Cursor or any agent you use: it installs Mesh, signs in and shares its session. Already set up? Say "share this session" in any agent.</p>
+            <CopyPrompt />
+          </div>
         )}
       </section>
 
-      <section className="block" data-guide="requests">
+      <section className="block">
         <Head title="Asking for access" note={reqs.length ? "Their agent asked and is waiting. Nothing is shared until you allow it." : undefined} />
         {reqs.length ? (
           <ul className="rows">
@@ -121,7 +125,7 @@ function AgentPanel({ a }: { a: Agent }) {
     <article className="panel">
       <header className="panel-head">
         <Kind kind={a.kind} />
-        <b>{a.name}</b>
+        <AgentName a={a} />
         <span className="agent-state" data-on={a.online || undefined}><i className="dot" data-on={a.online || undefined} />{a.online ? "online" : `seen ${ago(a.updated)}`}</span>
       </header>
       <p className="panel-sum">{a.summary || "No summary yet: it appears once the session has done some work."}</p>
@@ -153,6 +157,45 @@ function AgentPanel({ a }: { a: Agent }) {
         {listed.length > 0 && <span className="t-fine">{listed.length} more see it listed</span>}
       </footer>
     </article>
+  );
+}
+
+/* the setup prompt, for a person with nothing shared yet: the same words as on the landing page */
+function CopyPrompt() {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(setupPrompt(location.origin)); } catch { /* no clipboard: the landing page has the same prompt */ }
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2400);
+  };
+  return (
+    <button type="button" className="copy-prompt" data-done={copied || undefined} onClick={copy}>
+      <span className="copy-prompt-icon" aria-hidden="true"><Copy size={17} className="cp-a" /><Check size={17} className="cp-b" /></span>
+      <span className="copy-prompt-text">
+        <span className="cp-a"><b>Copy setup prompt</b></span>
+        <span className="cp-b" aria-hidden={!copied}><b>Copied. Paste it into your agent</b></span>
+      </span>
+    </button>
+  );
+}
+
+/* the session's name: its agent gave it two words on what it does; press it to give it your own, which then stays */
+function AgentName({ a }: { a: Agent }) {
+  const { act } = useApp();
+  const [edit, setEdit] = useState(false);
+  const [val, setVal] = useState(a.name);
+  const tidy = (s: string) => s.toLowerCase().replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  const save = async () => {
+    const name = tidy(val);
+    setEdit(false);
+    if (!name || name === a.name) return;
+    await act(() => post("rename", { agent: a.id, name }), `Renamed to ${name}. Teammates reach it as ${name}@${a.owner}.`);
+  };
+  if (!edit) return <button type="button" className="panel-name" title="Rename" onClick={() => { setVal(a.name); setEdit(true); }}><b>{a.name}</b></button>;
+  return (
+    <input className="panel-name-input" value={val} autoFocus maxLength={40} aria-label="Name of this shared session" spellCheck={false}
+      onChange={(e) => setVal(e.target.value)} onBlur={save}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { setVal(a.name); setEdit(false); } }} />
   );
 }
 

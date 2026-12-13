@@ -313,3 +313,18 @@ test('what you set for one person wins over their team\'s open access, lower ("n
   ok(await post('revoke', { id: given.find((x) => x.agent === 's1').id }, kaan.token));
   assert.deepEqual(await lv(), { billing: 'ask', web: 'ask' });
 });
+
+test('rename: the owner names a shared session, the name outlives what the machine publishes, and nobody else can', async () => {
+  const { ana, kaan } = await world('rn');
+  ok(await post('publish', { agents: [{ local: 'r1', name: 'claude-pay', summary: 's' }] }, kaan.token));
+  ok(await post('grant', { to: `@${ana.handle}`, agent: 'r1', level: 'read' }, kaan.token));
+  assert.equal((await post('rename', { agent: 'r1', name: 'x' }, ana.token)).status, 404);
+  assert.equal((await post('rename', { agent: 'r1', name: '  ' }, kaan.token)).status, 400);
+  assert.equal(ok(await post('rename', { agent: 'r1', name: 'Refund Flow' }, kaan.token)).name, 'refund-flow');
+  ok(await post('publish', { agents: [{ local: 'r1', name: 'claude-pay', summary: 's2' }] }, kaan.token));
+  const mine = ok(await post('agents', {}, kaan.token)).agents.find((a) => a.local === 'r1');
+  assert.equal(mine.name, 'refund-flow');
+  assert.equal(mine.summary, 's2');
+  assert.equal(ok(await post('grants', {}, kaan.token)).given.find((g) => g.agent === 'r1').agentName, 'refund-flow');
+  assert.equal(ok(await post('read', { agent: `refund-flow@${kaan.handle}` }, ana.token)).agent.name, 'refund-flow');
+});

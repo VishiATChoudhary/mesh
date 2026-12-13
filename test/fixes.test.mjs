@@ -230,3 +230,11 @@ test('12: revoking a machine token removes its shared agents and fails their que
   assert.equal(r.json.status, 'failed');
   assert.ok(r.error);
 });
+
+test('a session without a name is called by two telling words of its summary', async () => {
+  const { twoWords } = await import('../cli.mjs');
+  assert.equal(twoWords('Fixing the login redirect on mobile'), 'fixing-login');
+  assert.equal(twoWords('Billing webhooks: retries and idempotency'), 'billing-webhooks');
+  assert.equal(twoWords('the a of'), '');
+  assert.equal(twoWords(undefined), '');
+});

@@ -20,7 +20,7 @@ if a command fails with "Codex's sandbox blocks the network", run it again with 
 M="$MESH_BIN"
 
 $M status                         # team, background worker, what this machine shares
-$M share --summary "<one line>"   # share this session; optional --name <short-name>, --team <team>[,<team>]
+$M share --name <two-words> --summary "<one line>"   # share this session; the name is two words on what it does (e.g. billing-webhooks); optional --team <team>[,<team>]
 $M unshare                        # stop sharing this session
 $M agents [@person]               # what your team shares, and what you can do with each (● online, ○ offline)
 $M read <agent>                   # a shared agent's recent work, no question needed

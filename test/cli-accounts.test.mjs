@@ -89,6 +89,16 @@ test('mesh login: prints the code, saves the token without printing it, starts t
   assert.match((await mesh('ana', ['whoami'])).out, /@ana/);
 });
 
+test('mesh login again on the same machine replaces its sign-in: the machine is listed once', async () => {
+  const before = token('ana');
+  const r = await login('ana', 'ana');
+  assert.equal(r.code, 0, r.err);
+  assert.notEqual(token('ana'), before);
+  const u = await hub.db.get("SELECT id FROM users WHERE handle = 'ana'");
+  assert.equal((await hub.db.all('SELECT id FROM tokens WHERE user = ?', [u.id])).length, 1);
+  assert.match((await mesh('ana', ['whoami'])).out, /@ana/);
+});
+
 test('organizations and teams: create, current org, domains, invites', async () => {
   assert.match((await mesh('ana', ['orgs'])).out, /no organizations/i);
   const made = await mesh('ana', ['org', 'create', 'Acme']);

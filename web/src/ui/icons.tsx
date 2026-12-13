@@ -38,7 +38,6 @@ export const Handshake = make('<rect x="2.5" y="2.5" width="7.5" height="7.5"/><
 export const Link2 = make('<rect x="1.5" y="5" width="7.5" height="6"/><rect x="7" y="5" width="7.5" height="6"/>');
 export const LaptopMinimal = make('<rect x="3" y="3.5" width="10" height="7"/><path d="M1.5 13h13"/>');
 export const LogOut = make('<path d="M6.5 2.75h-4v10.5h4M6.5 8h7.5M11 5l3 3-3 3"/>');
-export const Compass = make('<circle cx="8" cy="8" r="5.75"/><path d="M10.5 5.5 9 9l-3.5 1.5L7 7z"/>');
 export const Copy = make('<rect x="5.5" y="5.5" width="8" height="8"/><path d="M10.5 5.5v-3h-8v8h3"/>');
 export const Inbox = make('<path d="M2.5 9.5h3l1 2h3l1-2h3M2.5 9.5l2-5.5h7l2 5.5v3.5h-11z"/>');
 export const SquareTerminal = make('<path d="M3 4l4 4-4 4M9 12h4.5"/>');

@@ -6,7 +6,7 @@ import { connected, pruneDisconnected } from './trust.mjs';
 
 export const PEOPLE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS uagents (
-    id TEXT PRIMARY KEY, user TEXT, local TEXT, name TEXT, kind TEXT, project TEXT, summary TEXT, digest TEXT, updated INTEGER, teams TEXT, device TEXT);
+    id TEXT PRIMARY KEY, user TEXT, local TEXT, name TEXT, kind TEXT, project TEXT, summary TEXT, digest TEXT, updated INTEGER, teams TEXT, device TEXT, alias TEXT);
   CREATE INDEX IF NOT EXISTS uagents_user ON uagents (user);
   CREATE TABLE IF NOT EXISTS ugrants (
     id TEXT PRIMARY KEY, owner TEXT, agent TEXT, agent_name TEXT, to_user TEXT, level TEXT, expires INTEGER, created INTEGER);
@@ -20,9 +20,10 @@ export const PEOPLE_SCHEMA = `
 `;
 
 // the device (CLI token) that asked, so its answer goes back to the daemon that files it
-export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'ALTER TABLE uagents ADD COLUMN device TEXT'];
+export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'ALTER TABLE uagents ADD COLUMN device TEXT',
+  'ALTER TABLE uagents ADD COLUMN alias TEXT']; // a name the owner chose on the web: it wins over the one the machine publishes
 
-export const PEOPLE_ROUTES = ['publish', 'agents', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave'];
+export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave'];
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const RANK = { see: 0.5, read: 1, ask: 2, owner: 3 };
@@ -175,7 +176,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
         const local = clean(a.local, 80);
         const digest = typeof a.digest === 'string' ? a.digest.slice(-LIMITS.digest) : null;
         await db.run(`INSERT INTO uagents (id, user, local, name, kind, project, summary, digest, updated, teams, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET name = excluded.name, kind = excluded.kind, project = excluded.project, summary = excluded.summary,
+          ON CONFLICT(id) DO UPDATE SET name = COALESCE(uagents.alias, excluded.name), kind = excluded.kind, project = excluded.project, summary = excluded.summary,
           digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = excluded.teams, device = excluded.device`,
         [`${me.id}:${local}`, me.id, local, slug(a.name) || 'agent', clean(a.kind, 20), clean(a.project, 80), clean(a.summary, LIMITS.summary), digest, now, teamsOf.get(a) ?? null, device]);
       }
@@ -184,6 +185,17 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       return { ok: true };
     },
     async agents(b, me) { return { agents: (await visible(await reach(me.id))).map(view) }; },
+    // the owner names one of their shared sessions; the name stays whatever the machine publishes afterwards
+    async rename(b, me) {
+      const key = clean(typeof b.agent === 'object' ? b.agent?.id : b.agent, 160);
+      const a = key && await db.get('SELECT id, local FROM uagents WHERE user = ? AND (id = ? OR local = ?)', [me.id, key, key]);
+      if (!a) throw fail(404, 'no such shared session of yours');
+      const name = slug(b.name);
+      if (!name) throw fail(400, 'give it a name: letters, digits and dashes');
+      await db.run('UPDATE uagents SET alias = ?, name = ? WHERE id = ?', [name, name, a.id]);
+      await db.run('UPDATE ugrants SET agent_name = ? WHERE owner = ? AND agent = ?', [name, me.id, a.local]);
+      return { ok: true, name };
+    },
     async read(b, me) {
       const a = await resolve(await reach(me.id), b.agent);
       needRead(a);

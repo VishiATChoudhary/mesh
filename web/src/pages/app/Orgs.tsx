@@ -15,6 +15,55 @@ const ROLES: Choice<Role>[] = [
   { value: "admin", label: "Admin", hint: "invites people, manages teams and domains" },
   { value: "owner", label: "Owner", hint: "everything an admin can, and other owners" },
 ];
+/* a chosen image, cut to a centred square of 128 px in the browser, so only a few kilobytes are ever sent or stored */
+function shrink(file: File): Promise<string> {
+  return new Promise((done, fail) => {
+    const no = () => fail(new Error("That file is not an image this browser can read."));
+    const img = new Image(), reader = new FileReader();
+    img.onload = () => {
+      const side = Math.min(img.naturalWidth, img.naturalHeight), c = document.createElement("canvas");
+      c.width = c.height = 128;
+      c.getContext("2d")!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 128, 128);
+      const webp = c.toDataURL("image/webp", 0.86);
+      done(webp.startsWith("data:image/webp") ? webp : c.toDataURL("image/png"));
+    };
+    img.onerror = no;
+    reader.onerror = no;
+    reader.onload = () => { img.src = String(reader.result); }; /* a data: address: the page's rules allow no blob: images */
+    reader.readAsDataURL(file);
+  });
+}
+
+export function OrgMark({ org, size }: { org: { name: string; picture?: string | null }; size: "sm" | "lg" }) {
+  if (org.picture) return <img className={`org-pic org-pic-${size}`} src={org.picture} alt="" draggable={false} />;
+  return size === "lg"
+    ? <span className="org-tile org-tile-lg" aria-hidden="true"><Building2 size={26} /></span>
+    : <span className="org-switch-tile" aria-hidden="true">{org.name.slice(0, 1).toUpperCase()}</span>;
+}
+
+function OrgPicture({ org, admin }: { org: { id: string; name: string; picture?: string | null }; admin: boolean }) {
+  const { act } = useApp();
+  if (!admin) return <OrgMark org={org} size="lg" />;
+  const choose = async (file?: File) => {
+    if (!file) return;
+    try {
+      const picture = await shrink(file);
+      await act(() => post("org/picture", { org: org.id, picture }), `${org.name} has a new picture.`);
+    } catch (e) { oops(e); }
+  };
+  return (
+    <span className="org-pic-edit">
+      <label className="org-pic-pick" title="Change the picture">
+        <OrgMark org={org} size="lg" />
+        <span className="org-pic-hint">Change</span>
+        <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" aria-label={`Picture of ${org.name}`}
+          onChange={(e) => { choose(e.target.files?.[0]); e.target.value = ""; }} />
+      </label>
+      {org.picture && <button type="button" className="link org-pic-drop" onClick={() => act(() => post("org/picture", { org: org.id, picture: null }), "Picture removed.")}>Remove</button>}
+    </span>
+  );
+}
+
 const A_ROLE: Record<string, string> = { owner: "an owner", admin: "an admin", member: "a member" };
 
 type Made = { org: string; url: string; for: string };
@@ -68,7 +117,7 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
       {org ? (
         <>
           <section className="org-hero">
-            <span className="org-tile org-tile-lg" aria-hidden="true"><Building2 size={26} /></span>
+            <OrgPicture org={org} admin={admin} />
             <div>
               <h2 className="t-display org-name">{org.name}</h2>
               <p className="t-fine">You are {A_ROLE[org.role] || org.role}{d ? `, with ${d.members.length - 1} ${d.members.length === 2 ? "other" : "others"}` : ""}.</p>
@@ -125,8 +174,19 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
         <Empty icon={<Building2 size={20} />}>You are not in an organization yet. Create one for your team, or open an invite link a colleague sent you.</Empty>
       )}
 
-      <section className="block" data-guide="org-new">
-        <Head title="New organization" />
+      <section className="block">
+        <Head title="New organization" note={S.domains.length ? "Start one for your company in one step, or name any other below." : undefined} />
+        {S.domains.map((dom) => (
+          <div key={dom} className="empty from-domain">
+            <span className="empty-icon"><Globe size={18} /></span>
+            <p>You signed in with an address at <b>{dom}</b>. Create its organization, and everyone who signs in with a verified <b>@{dom}</b> address joins on their own. No DNS record needed.</p>
+            <Button icon={<Plus size={16} />} onClick={() => act(() => post<{ org: { id: string; name: string } }>("org/create", { domain: dom }), (r) => {
+              const o = (r as { org: { id: string; name: string } }).org;
+              setPick(o.id);
+              return `${o.name} is ready. Colleagues at ${dom} join when they sign in.`;
+            })}>Create for {dom}</Button>
+          </div>
+        ))}
         <form className="inline-form" onSubmit={(e) => { e.preventDefault(); create(); }}>
           <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Acme" aria-label="Organization name" />
           <Button type="submit" icon={<Plus size={16} />}>Create</Button>
@@ -158,7 +218,7 @@ function Invite({ orgId, owner, made, onMade }: { orgId: string; owner: boolean;
     return "Invite link ready. Copy it and send it.";
   });
   return (
-    <section className="block" data-guide="invite">
+    <section className="block">
       <Head title="Invite people" note="Mesh sends no email: copy the link and send it yourself. Links last 7 days." />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); make(); }}>
         <label className="field field-grow">
@@ -220,19 +280,19 @@ function Domains({ orgId, orgName, domains }: { orgId: string; orgName: string; 
               </div>
               {!x.verified && (
                 <div className="domain-txt">
-                  <p className="t-fine">Add a TXT record on <b>{x.domain}</b> with this value, then verify. DNS can take a few minutes.</p>
+                  <p className="t-fine">You have no verified address at <b>{x.domain}</b>, so prove it is yours: add a TXT record there with this value, then verify. DNS can take a few minutes.</p>
                   <CopyField value={x.txt} label={`TXT record for ${x.domain}`} />
                 </div>
               )}
             </li>
           ))}
         </ul>
-      ) : <Empty icon={<Globe size={20} />}>No domain yet. Add your company's, and colleagues with a verified email there join without an invite.</Empty>}
+      ) : <Empty icon={<Globe size={20} />}>No domain yet. Add your company's, and colleagues with a verified email there join without an invite. The domain of your own sign-in address needs no proof.</Empty>}
       <form className="inline-form" onSubmit={(e) => {
         e.preventDefault();
         const domain = add.trim();
         if (!domain) return oops(new Error("Write a domain, like company.com."));
-        act(() => post("org/domain/add", { org: orgId, domain }), () => { setAdd(""); return "Added. Now publish the TXT record and verify."; });
+        act(() => post<{ verified: boolean }>("org/domain/add", { org: orgId, domain }), (r) => { setAdd(""); return (r as { verified: boolean }).verified ? `${domain} is verified: you have an address there.` : "Added. Now publish the TXT record and verify."; });
       }}>
         <input className="input" value={add} onChange={(e) => setAdd(e.target.value)} placeholder="company.com" aria-label="Domain" />
         <Button type="submit" variant="secondary" icon={<Plus size={16} />}>Add domain</Button>

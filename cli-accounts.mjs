@@ -65,7 +65,12 @@ export function accountCommands({ ensureDaemon, defaultHub }) {
     }
     if (!r?.token) throw new Error('Timed out waiting for the browser. Run `mesh login` again.');
     const user = { id: r.user.id, handle: r.user.handle, name: r.user.name };
-    const { team, member, mode, cloud, org, ...rest } = config() || {}; // an invite-mode team does not carry over
+    // signing in again on a machine that is signed in replaces that sign-in, so the machine is listed once
+    const old = config();
+    if (old?.token && old.tokenId && old.tokenId !== r.id && String(old.hub || '').replace(/\/+$/, '') === hub && old.user?.id === user.id) {
+      try { await call('tokens/revoke', { id: old.tokenId }, { cfg: old }); } catch {}
+    }
+    const { team, member, mode, cloud, org, ...rest } = old || {}; // an invite-mode team does not carry over
     const cfg = { ...rest, hub, token: r.token, tokenId: r.id, user };
     const { orgs } = await call('me', {}, { cfg });
     if (orgs.length === 1) cfg.org = orgs[0].slug;
@@ -135,6 +140,7 @@ export function accountCommands({ ensureDaemon, defaultHub }) {
       const o = await pickOrg(f);
       if (act === 'add') {
         const r = await call('org/domain/add', { org: o.id, domain });
+        if (r.verified) return `${r.domain} is verified for ${o.name}: you have a verified address there. People with one join ${o.name} when they sign in.`;
         return `Add this TXT record on ${r.domain}:\n  ${r.txt}\nThen run \`mesh org domain verify ${r.domain}\`. Once verified, people with a verified address there join ${o.name} when they sign in.`;
       }
       const r = await call('org/domain/verify', { org: o.id, domain });

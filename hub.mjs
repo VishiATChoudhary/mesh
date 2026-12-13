@@ -48,7 +48,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs, deleteAccount } from './orgs.mjs';
+import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs, claimableDomains, deleteAccount } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
 import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie } from './accounts.mjs';
@@ -674,7 +674,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         return r ? json(res, 200, { ok: true, label: r.label }) : json(res, 404, { error: 'no such code, or it has expired: run `mesh login` again' });
       }
       if (who.error) return refuse(who);
-      if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: await myOrgs(db, who.user.id) });
+      if (name === 'me') return json(res, 200, { user: userView(who.user), orgs: await myOrgs(db, who.user.id), domains: await claimableDomains(db, who.user.id) });
       if (name === 'tokens') return json(res, 200, { tokens: await tokenList(db, who.user.id) });
       if (name === 'tokens/revoke') {
         if (await revokeToken(db, who.user.id, b.id)) await machineGone(who.user.id, String(b.id));
@@ -758,7 +758,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     }
     const name = p.startsWith('/v1/') ? p.slice(4) : null;
     if (accounts && req.method === 'POST' && USER_ROUTES.has(name)) return userRoute(req, res, name);
-    if (req.method !== 'POST' || !Object.hasOwn(routes, name)) return json(res, 404, { error: 'not found' });
+    if (req.method !== 'POST' || !(Object.hasOwn(routes, name) || (accounts && PEOPLE_ROUTES.includes(name)))) return json(res, 404, { error: 'not found' });
     try {
       const b = await readBody(req);
       let me = null;

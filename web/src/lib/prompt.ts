@@ -7,7 +7,7 @@ export function setupPrompt(hub: string) {
     "",
     `1. Install it: curl -fsSL ${hub}/install.sh | sh   (needs Node.js 22.13 or newer, macOS or Linux)`,
     "2. Run: mesh login. It prints a link and a short code. Show me both, then wait while I confirm in my browser.",
-    '3. Once I am signed in, run: mesh share --summary "<one line on what this session is doing>" and tell me the name it got.',
+    '3. Once I am signed in, run: mesh share --name <two words on what this session is doing, like billing-webhooks> --summary "<one line on it>" and tell me the name.',
     "",
     `Do not give anyone access. I decide that myself on ${hub}/app.`,
   ].join("\n");
