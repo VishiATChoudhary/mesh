@@ -4,7 +4,7 @@ import { LogOut, SquareTerminal } from "lucide-react";
 import { post } from "../../lib/api";
 import { Button } from "../../ui/Button";
 import { SlideConfirm } from "../../blocks/slide-confirm/SlideConfirm";
-import { CopyField, Empty, Head, PageHead, useApp } from "./bits";
+import { CopyField, Empty, Head, PageHead, oops, useApp } from "./bits";
 import { ago, mine, type Token } from "./data";
 
 /* Each terminal signed in with `mesh login` is a machine card. Signing one out is deliberate: the card turns over to a
@@ -14,7 +14,7 @@ export function Devices() {
   const { S } = useApp();
   return (
     <>
-      <PageHead title="Devices" lede={<>Each terminal you signed in with <code>mesh login</code>. Sign one out that you no longer use, or have lost: it stops at once.</>} />
+      <PageHead title="Account" lede={<>Signed in as @{S.user.handle}. Each terminal below signed in with <code>mesh login</code>; sign out one you no longer use, or have lost, and it stops at once.</>} />
       <section className="block">
         {S.tokens.length ? (
           <div className="machines">
@@ -26,7 +26,36 @@ export function Devices() {
         <Head title="Add a terminal" note="It shows a code; confirm it on the page it opens." />
         <div className="add-term"><CopyField value="mesh login" label="the command" /></div>
       </section>
+      <DeleteAccount />
     </>
+  );
+}
+
+/* deleting the account: typed out, because it cannot be undone */
+function DeleteAccount() {
+  const { S } = useApp();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ok = typed.trim().replace(/^@/, "").toLowerCase() === S.user.handle.toLowerCase();
+  const go = async () => {
+    setBusy(true);
+    try {
+      await post("account/delete", { confirm: typed.trim() });
+      location.href = "/?deleted=1";
+    } catch (e) { oops(e); setBusy(false); }
+  };
+  return (
+    <section className="block">
+      <Head title="Delete your account" note="Removes your account, your signed-in terminals, the sessions you share, the rights you gave and were given, and organizations only you are in. It cannot be undone." />
+      {open ? (
+        <form className="inline-form danger-form" onSubmit={(e) => { e.preventDefault(); if (ok) go(); }}>
+          <input className="input" value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={`@${S.user.handle}`} aria-label="Type your handle to confirm" autoFocus />
+          <Button type="submit" disabled={!ok || busy}>{busy ? "Deleting" : "Delete my account"}</Button>
+          <Button variant="ghost" onClick={() => { setOpen(false); setTyped(""); }}>Keep it</Button>
+        </form>
+      ) : <Button variant="secondary" onClick={() => setOpen(true)}>Delete account</Button>}
+    </section>
   );
 }
 

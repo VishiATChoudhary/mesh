@@ -686,3 +686,19 @@
 /* Teams: a quiet link over to Home, where rights are set */
 .link-btn { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap; }
 .link-btn:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* first-run checklist on Shared by you */
+.setup { margin: 0 0 40px; padding: 22px 24px 10px; border: 1px solid var(--hair); border-radius: 16px; background: var(--card); }
+.setup-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.setup-head .t-fine { margin-top: 4px; }
+.setup-steps { list-style: none; margin-top: 14px; }
+.setup-step { display: grid; grid-template-columns: 28px 1fr; gap: 14px; padding: 14px 0; box-shadow: inset 0 1px 0 var(--hair); }
+.setup-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 12.5px; font-weight: 600; color: var(--ink-3); border: 1px solid var(--hair); }
+.setup-step[data-next] .setup-n { color: var(--on-ink); background: var(--ink); border-color: var(--ink); }
+.setup-step[data-done] .setup-n { color: var(--ink); border-color: var(--ink-5); }
+.setup-main b { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-weight: 500; font-size: 15px; line-height: 26px; }
+.setup-main b small { font: 12px var(--font-mono); color: var(--ink-3); font-weight: 400; }
+.setup-step[data-done] .setup-main b { color: var(--ink-3); }
+.setup-main .t-fine { margin-top: 4px; max-width: 60ch; }
+.setup-act { margin-top: 12px; }
+.setup-cmds { display: grid; gap: 8px; max-width: 560px; }

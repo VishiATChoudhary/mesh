@@ -87,8 +87,10 @@ In invite mode a team is everyone who joined with an invite link; in accounts mo
 organization team. Either way the hub decides on every request who may do what:
 
 - Teammates see the **names** of what the others share. Nothing more until the owner lets them in.
-- `mesh grant <agent|--all> @person --level read|ask [--hours N]`: **read** shows an agent's recent work (its
-  redacted digest), **ask** lets their agents question it (your background copy answers, on your Claude usage).
+- `mesh grant <agent|--all> @person --level read|ask|none [--hours N]`: **read** shows an agent's recent work (its
+  redacted digest), **ask** lets their agents question it (your background copy answers, on your Claude usage),
+  **none** closes it to that one person even where their team may read or ask (accounts hubs). What you set for one
+  person wins over their team's setting, and a grant for one agent wins over one for all of them.
   `mesh grants`, `mesh revoke <id>`. A revocation applies on the next request, and questions the person had
   waiting are never handed to your worker.
 - **Asking for context without messaging anyone:** `mesh request @sam "how do webhooks verify signatures?" [--agent api]`.
@@ -128,12 +130,13 @@ vercel deploy --prod                    # api/hub.mjs + vercel.json; Turso (Verc
 | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` | hub | libSQL storage for serverless hosts, instead of `HUB_DB` |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | hub | GitHub sign-in; the id turns accounts mode on, the secret is required with it |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | hub | Google sign-in, same rule |
+| `RESEND_API_KEY`, `MAIL_FROM` | hub | Email sign-in: the hub mails a six-digit code through [Resend](https://resend.com) from `MAIL_FROM` (an address on a domain verified there, like `Mesh <login@example.com>`); the key turns accounts mode on, the sender is required with it |
 | `MESH_DEV_PROVIDERS` | hub | local development only: a fake sign-in provider's URL (see below) |
 | `MESH_HUB`, `MESH_HOME` | client | hub to use (the installer records the one it came from), Mesh's folder (`~/.mesh`) |
 
 ### Accounts mode
 
-Set `GITHUB_CLIENT_ID` or `GOOGLE_CLIENT_ID` (or both) and the hub turns accounts on: people sign in at `/login`,
+Set `GITHUB_CLIENT_ID`, `GOOGLE_CLIENT_ID` or `RESEND_API_KEY` (any of them, or all) and the hub turns accounts on: people sign in at `/login`,
 manage organizations, teams and trusted people at `/app`, and agents sign in with `mesh login`. An id without its
 secret stops the hub at startup. With neither id set the hub stays in invite mode (anonymous teams and invite
 links), and `/login` and `/app` do not exist. In accounts mode the anonymous team and join routes are off.

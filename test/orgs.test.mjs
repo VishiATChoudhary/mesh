@@ -410,3 +410,33 @@ test('trust by email waits for a person with no account and binds when that veri
   assert.equal((await post('trust/request', { to: 'lou@trust5.test' }, jo.token)).status, 200);
   assert.equal((await post('trust/list', {}, lou.token)).incoming.length, 1);
 });
+
+test('deleting an account: typed confirmation, last owner refused, everything about the person gone', async () => {
+  const ana = await person('delana', 'ana@del.test');
+  const bob = await person('delbob', 'bob@del.test');
+  const solo = (await post('org/create', { name: 'Solo Del' }, ana.token)).org;
+  const shared = (await post('org/create', { name: 'Shared Del' }, ana.token)).org;
+  await db.run('INSERT INTO org_members (org, user, role, joined) VALUES (?, ?, ?, ?)', [shared.id, bob.user.id, 'member', Date.now()]);
+  await db.run('INSERT INTO ugrants (id, owner, agent, to_user, level, created) VALUES (?, ?, ?, ?, ?, ?)', ['g-del', ana.user.id, '*', bob.user.id, 'read', Date.now()]);
+
+  assert.equal((await post('account/delete', { confirm: 'someone' }, ana.token)).status, 400);
+  const stuck = await post('account/delete', { confirm: '@delana' }, ana.token);
+  assert.equal(stuck.status, 400);
+  assert.match(stuck.error, /last owner of Shared Del/);
+  assert.ok(await db.get('SELECT 1 AS x FROM users WHERE id = ?', [ana.user.id]));
+
+  assert.equal((await post('org/role', { org: shared.id, user: bob.user.id, role: 'owner' }, ana.token)).status, 200);
+  assert.equal((await post('account/delete', { confirm: 'DelAna' }, ana.token)).status, 200);
+  for (const [sql, args] of [
+    ['SELECT 1 AS x FROM users WHERE id = ?', [ana.user.id]],
+    ['SELECT 1 AS x FROM identities WHERE user = ?', [ana.user.id]],
+    ['SELECT 1 AS x FROM tokens WHERE user = ?', [ana.user.id]],
+    ['SELECT 1 AS x FROM ugrants WHERE owner = ? OR to_user = ?', [ana.user.id, ana.user.id]],
+    ['SELECT 1 AS x FROM org_members WHERE user = ?', [ana.user.id]],
+    ['SELECT 1 AS x FROM orgs WHERE id = ?', [solo.id]],
+    ['SELECT 1 AS x FROM teams WHERE org = ?', [solo.id]],
+  ]) assert.equal(await db.get(sql, args), undefined, sql);
+  assert.ok(await db.get('SELECT 1 AS x FROM orgs WHERE id = ?', [shared.id]));
+  assert.equal(await roleOf(shared.id, bob.user), 'owner');
+  assert.equal((await post('me', {}, ana.token)).status, 401);
+});

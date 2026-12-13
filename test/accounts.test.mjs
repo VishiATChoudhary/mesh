@@ -481,3 +481,101 @@ test('device routes do not exist on a hub without providers', async () => {
     }
   } finally { await stop(h); }
 });
+
+// ---- sign-in by a code sent to an email address
+async function emailHub() {
+  const mails = [];
+  const h = createHub({ db: ':memory:', secret: 't', providers: { email: { send: async (to, subject, text) => { mails.push({ to, subject, text }); } } } });
+  const base = await serve(h);
+  await h.ready();
+  const call = (route, body, cookie) => fetch(`${base}/auth/${route}`, {
+    method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...(cookie ? { cookie } : {}) }, body: JSON.stringify(body),
+  });
+  const codeOf = (m) => /^(\d{6}) /.exec(m.subject)[1];
+  const begin = async (email) => {
+    const r = await call('email', { email });
+    assert.equal(r.status, 200);
+    return /mesh_email=[^;]+/.exec(r.headers.get('set-cookie'))[0];
+  };
+  return { h, base, mails, call, codeOf, begin };
+}
+
+test('email sign-in: a mailed code signs a new person in, once, and the page offers it', async () => {
+  const { h, base, mails, call, codeOf, begin } = await emailHub();
+  try {
+    assert.match(await (await fetch(`${base}/login`)).text(), /\["email"\]/);
+    const ticket = await begin(' Ada@Example.com ');
+    assert.equal(mails.length, 1);
+    assert.equal(mails[0].to, 'ada@example.com');
+    const code = codeOf(mails[0]);
+    assert.ok(mails[0].text.includes(code));
+    // nothing in the database is the code itself
+    assert.ok(!JSON.stringify(await h.db.all('SELECT * FROM email_codes')).includes(code));
+    const done = await call('email/verify', { email: 'ada@example.com', code, next: '/device?code=BCDF-GHJK' }, ticket);
+    assert.equal(done.status, 200);
+    assert.equal((await done.json()).next, '/device?code=BCDF-GHJK');
+    const session = /mesh_session=[^;]+/.exec(done.headers.get('set-cookie'))[0];
+    const me = await (await fetch(`${base}/v1/me`, { method: 'POST', headers: { cookie: session, origin: base }, body: '{}' })).json();
+    assert.equal(me.user.handle, 'ada');
+    assert.equal(me.user.email, 'ada@example.com');
+    // a code is spent by its use
+    assert.equal((await call('email/verify', { email: 'ada@example.com', code }, ticket)).status, 400);
+    // signing in again is the same person
+    const t2 = await begin('ada@example.com');
+    assert.equal((await call('email/verify', { email: 'ada@example.com', code: codeOf(mails[1]) }, t2)).status, 200);
+    assert.equal((await h.db.all('SELECT id FROM users')).length, 1);
+  } finally { await stop(h); }
+});
+
+test('email sign-in: links to the account whose provider verified the same address', async () => {
+  const { h, mails, call, codeOf, begin } = await emailHub();
+  try {
+    const gh = await upsertUser(h.db, { provider: 'github', pid: 7, email: 'kaan@x.com', verified: true, name: 'Kaan', login: 'kaan' });
+    const ticket = await begin('kaan@x.com');
+    assert.equal((await call('email/verify', { email: 'kaan@x.com', code: codeOf(mails[0]) }, ticket)).status, 200);
+    assert.deepEqual((await h.db.all('SELECT user FROM identities ORDER BY provider')).map((r) => r.user), [gh.id, gh.id]);
+  } finally { await stop(h); }
+});
+
+test('email sign-in: wrong codes run out, another browser and another site are refused, bad addresses and floods too', async () => {
+  const { h, base, mails, call, codeOf, begin } = await emailHub();
+  try {
+    assert.equal((await call('email', { email: 'not an address' })).status, 400);
+    assert.equal(mails.length, 0);
+    // a page on another site cannot start or finish a sign-in
+    const foreign = await fetch(`${base}/auth/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: JSON.stringify({ email: 'a@b.co' }) });
+    assert.equal(foreign.status, 403);
+
+    const ticket = await begin('grace@x.com');
+    const code = codeOf(mails[0]);
+    const wrong = code === '000000' ? '000001' : '000000';
+    // the right code without the cookie of the browser that asked: refused, and not counted as a guess
+    assert.equal((await call('email/verify', { email: 'grace@x.com', code })).status, 400);
+    for (let i = 0; i < 5; i++) assert.equal((await call('email/verify', { email: 'grace@x.com', code: wrong }, ticket)).status, 400);
+    // five wrong guesses spend the code: the right one no longer works
+    assert.equal((await call('email/verify', { email: 'grace@x.com', code }, ticket)).status, 400);
+    assert.equal((await h.db.all('SELECT id FROM users')).length, 0);
+
+    // an expired code is refused
+    const t2 = await begin('grace@x.com');
+    await h.db.run('UPDATE email_codes SET expires = ? WHERE email = ?', [Date.now() - 1, 'grace@x.com']);
+    assert.equal((await call('email/verify', { email: 'grace@x.com', code: codeOf(mails[1]) }, t2)).status, 400);
+
+    // an address is mailed only so often in ten minutes, and only so often a day
+    let last;
+    for (let i = 0; i < 6; i++) last = await call('email', { email: 'grace@x.com' });
+    assert.equal(last.status, 429);
+    await h.db.run('DELETE FROM ratelimit');
+    await h.db.run('UPDATE email_codes SET sent = 12 WHERE email = ?', ['grace@x.com']);
+    const n = mails.length;
+    assert.equal((await call('email', { email: 'grace@x.com' })).status, 429);
+    assert.equal(mails.length, n);
+  } finally { await stop(h); }
+});
+
+test('email sign-in: off without a mail key, and a key without a sender is a misconfiguration', async () => {
+  assert.throws(() => providersFromEnv({ RESEND_API_KEY: 'k' }), /MAIL_FROM/);
+  assert.equal(providersFromEnv({ RESEND_API_KEY: 'k', MAIL_FROM: 'Mesh <a@b.co>' }).email.from, 'Mesh <a@b.co>');
+  const r = await fetch(`${url}/auth/email`, { method: 'POST', headers: { 'content-type': 'application/json', origin: url }, body: '{"email":"a@b.co"}' });
+  assert.equal(r.status, 404);
+});

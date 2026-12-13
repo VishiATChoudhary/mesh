@@ -42,7 +42,7 @@ Share and ask (your agent runs these when you tell it to)
   mesh inbox                               answers and notes for this session
 
 Access (teammates see your shared agents by name only, until you let them in)
-  mesh grant <agent|--all> <@person> [--level read|ask] [--hours N]
+  mesh grant <agent|--all> <@person> [--level read|ask|none] [--hours N]
   mesh grants | mesh revoke <grant-id>     who can reach your agents, and what you can reach
   mesh request <@person> <what you need> [--agent NAME] [--level ask|read]
                                            ask a teammate for their agent's context; it is asked as soon as they grant
@@ -333,15 +333,19 @@ Object.assign(COMMANDS, {
     need();
     const all = !!f.all;
     const [agentName, who] = all ? [null, pos[0]] : pos;
-    if (!who) throw new Error('usage: mesh grant <agent|--all> <@person> [--level read|ask] [--hours N]');
+    if (!who) throw new Error('usage: mesh grant <agent|--all> <@person> [--level read|ask|none] [--hours N]');
     let agent = '*';
     if (!all) {
       const s = shares().find((x) => x.name === agentName || x.local === agentName);
       if (!s) throw new Error(`You are not sharing "${agentName}". \`mesh status\` lists your shared agents.`);
       agent = { id: s.local, name: s.name };
     }
-    const level = f.level === 'ask' ? 'ask' : 'read';
+    if (f.level && !['read', 'ask', 'none'].includes(f.level)) throw new Error('--level is read, ask or none');
+    const level = f.level === 'ask' ? 'ask' : f.level === 'none' ? 'none' : 'read';
+    // "none" closes an agent to one person even when their team may read or ask it; only an accounts hub knows it
+    if (level === 'none' && !config()?.user) throw new Error('--level none needs a hub with accounts: sign in with `mesh login`');
     const { grant: g } = await call('grant', { to: who, agent, level, ...(f.hours ? { hours: Number(f.hours) } : {}) });
+    if (level === 'none') return `@${g.to.handle} can no longer read or ask ${all ? 'any of your shared agents' : g.agentName}, whatever their team allows${g.expiresAt ? `, until ${new Date(g.expiresAt).toLocaleString()}` : ''}. \`mesh revoke ${g.id}\` undoes it.`;
     return `@${g.to.handle} can now ${level} ${all ? 'all your shared agents' : g.agentName}${g.expiresAt ? ` until ${new Date(g.expiresAt).toLocaleString()}` : ''}. (grant ${g.id})${level === 'read' ? '\nTo let their agents ask it questions (your background copy answers, on your Claude usage): add --level ask.' : ''}`;
   },
 

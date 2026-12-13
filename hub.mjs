@@ -28,6 +28,7 @@
 //   GET  /health
 //   GET  /  /join                           -> the Mesh page (landing + setup; /join#mesh:... is an invite)
 //   GET  /install.sh                        -> the installer, pointed at this hub
+//   GET  /privacy  /terms                   -> what the hub keeps, and the terms of using it
 //   GET  /dl/<file>                         -> the client files the installer fetches
 //
 // Every /v1 call but teams and join carries "authorization: Bearer <member token>".
@@ -35,9 +36,11 @@
 // session cookie instead, answers the routes above per person (people.mjs), and switches off anonymous teams and join.
 // Accounts mode adds:
 //   GET  /login  /app  /device  /invite/<id>      -> the web pages (sign in, dashboard, CLI approval, org invitation)
+//   POST /auth/email {email}  /auth/email/verify {email, code, next} -> sign-in by a code sent to that address
 //   GET  /auth/<github|google>  /auth/<provider>/callback   -> OAuth sign-in;  POST /auth/logout
 //   POST /v1/me  /v1/device  /v1/device/token  /v1/device/check  /v1/device/approve   -> who I am, `mesh login`
 //   POST /v1/tokens  /v1/tokens/revoke                              -> my CLI tokens
+//   POST /v1/account/delete {confirm: handle}                      -> delete me and everything Mesh holds about me
 //   POST /v1/<org routes>   (orgs.mjs: organizations, teams, invitations, verified domains)
 //   POST /v1/trust/...      (trust.mjs: trusted people)
 import http from 'node:http';
@@ -45,10 +48,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs } from './orgs.mjs';
+import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs, deleteAccount } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie } from './accounts.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
@@ -69,6 +72,7 @@ function serveStatic(req, res, p) {
   let file = null, fill = false;
   if (p === '/' || p === '/join' || p === '/index.html') { file = 'site/index.html'; fill = true; }
   else if (p === '/install.sh') { file = 'site/install.sh'; fill = true; }
+  else if (p === '/privacy' || p === '/terms') { file = `site${p}.html`; fill = true; }
   else if (p.startsWith('/dl/') && CLIENT_FILES.includes(p.slice(4))) file = p.slice(4);
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
@@ -90,7 +94,7 @@ function serveStatic(req, res, p) {
   const font = /\.(woff2|svg|jpg|png)$/.test(file);
   if (file.endsWith('.css')) { res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : body); return true; }
   // the landing page is built from web/ like the signed-in pages: its scripts are files under /assets, none inline
-  const page = file === 'site/index.html' ? { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'content-security-policy': PAGE_CSP } : {};
+  const page = file.endsWith('.html') ? { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'content-security-policy': PAGE_CSP } : {};
   res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60', ...page });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
@@ -98,7 +102,7 @@ function serveStatic(req, res, p) {
 
 export const LIMITS = {
   body: 1 << 20, question: 4000, answer: 8000, digest: 60_000, summary: 300, agents: 50,
-  asksPerHour: 240, devicePerIp: 200, deviceCodesPerUser: 30, authPerIp: 300, waitMs: 25_000, onlineMs: 90_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
+  asksPerHour: 240, devicePerIp: 200, deviceCodesPerUser: 30, authPerIp: 300, emailPerIp: 20, emailPerAddress: 5, waitMs: 25_000, onlineMs: 90_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
 };
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
@@ -156,7 +160,7 @@ function libsqlStore(url, token) {
 export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {}, resolveTxt } = {}) {
   let db = null;
   // sign-in providers switch the hub to accounts: people sign in instead of joining a team with an invite
-  const accounts = Boolean(providers.github || providers.google);
+  const accounts = Boolean(providers.github || providers.google || providers.email);
   const SCHEMA = `
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
@@ -559,6 +563,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': sessionCookie('', { secure: secureCookie(req) }), 'cache-control': 'no-store' });
       return res.end('{"ok":true}');
     }
+    if (parts[0] === 'email') return emailRoute(req, res, parts);
     const provider = parts[0];
     const cfg = Object.hasOwn(providers, provider) ? providers[provider] : null;
     const callback = parts.length === 2 && parts[1] === 'callback';
@@ -587,6 +592,33 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     }
   }
 
+  // POST /auth/email mails a code; POST /auth/email/verify trades it for a session. Both only from this hub's own
+  // pages, so no other site can sign a browser in to an account of its choosing.
+  async function emailRoute(req, res, parts) {
+    const verify = parts.length === 2 && parts[1] === 'verify';
+    if (!providers.email || req.method !== 'POST' || (parts.length !== 1 && !verify)) return json(res, 404, { error: 'not found' });
+    if (!sameOrigin(req)) return json(res, 403, { error: CROSS_SITE });
+    const secure = secureCookie(req);
+    try {
+      const b = await readBody(req);
+      if (await rateLimited(db, `auth:${clientIp(req)}`, LIMITS.authPerIp)) return json(res, 429, { error: 'too many sign-in attempts: wait a few minutes' });
+      if (!verify) {
+        const address = String(b.email ?? '').trim().toLowerCase().slice(0, 254);
+        if (await rateLimited(db, `email:${clientIp(req)}`, LIMITS.emailPerIp) || await rateLimited(db, `emailto:${address}`, LIMITS.emailPerAddress)) return json(res, 429, { error: 'too many codes asked for: wait a few minutes' });
+        const { ticket } = await startEmail(db, providers.email, b.email, hubOrigin(req).origin);
+        res.setHeader('set-cookie', emailCookie(ticket, { secure }));
+        return json(res, 200, { ok: true });
+      }
+      const { user } = await finishEmail(db, b.email, b.code, readCookie(req, 'mesh_email'));
+      const raw = await newSession(db, user.id);
+      res.setHeader('set-cookie', [sessionCookie(raw, { secure }), emailCookie('', { secure })]);
+      return json(res, 200, { ok: true, next: safeNext(b.next) });
+    } catch (e) {
+      if (!e.code) console.error('email sign-in failed:', e.message);
+      return json(res, e.code >= 400 && e.code < 600 ? e.code : 500, { error: e.code ? e.message : 'sign-in failed' });
+    }
+  }
+
   // the address a request came from: behind a proxy (Vercel) the first x-forwarded-for entry is the client's
   const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket?.remoteAddress || 'unknown';
   // a browser always sends Origin on a POST; a cookie-authenticated POST must come from this hub's own pages
@@ -610,7 +642,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   }
 
   // routes of an accounts hub that belong to a person rather than a team member
-  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/check', 'device/approve', 'tokens', 'tokens/revoke', ...ORG_ROUTES, ...TRUST_ROUTES]);
+  const USER_ROUTES = new Set(['me', 'device', 'device/token', 'device/check', 'device/approve', 'tokens', 'tokens/revoke', 'account/delete', ...ORG_ROUTES, ...TRUST_ROUTES]);
   let orgHandlers = null, trustHandlers = null, peopleHandlers = null;
   async function userRoute(req, res, name) {
     try {
@@ -646,6 +678,14 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       if (name === 'tokens') return json(res, 200, { tokens: await tokenList(db, who.user.id) });
       if (name === 'tokens/revoke') {
         if (await revokeToken(db, who.user.id, b.id)) await machineGone(who.user.id, String(b.id));
+        return json(res, 200, { ok: true });
+      }
+      if (name === 'account/delete') {
+        // typed out on purpose: nothing deletes an account by accident
+        if (String(b.confirm || '').replace(/^@/, '').toLowerCase() !== String(who.user.handle).toLowerCase()) return json(res, 400, { error: 'type your handle to confirm' });
+        const { others } = await deleteAccount(db, who.user.id);
+        for (const u of others) wake(`m:${u}`);
+        res.setHeader('set-cookie', sessionCookie('', { secure: secureCookie(req) }));
         return json(res, 200, { ok: true });
       }
       if (ORG_ROUTES.includes(name)) {
@@ -695,7 +735,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file === 'login.html' && user) { const next = safeNext(u.searchParams.get('next')); return go(/^\/login(?:[/?#]|$)/.test(next) ? '/app' : next); }
     if (file !== 'login.html' && !user) return go(`/login?next=${encodeURIComponent(p + u.search)}`);
     let body = fs.readFileSync(path.join(HERE, 'site', file), 'utf8');
-    if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google'].filter((x) => providers[x])));
+    if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google', 'email'].filter((x) => providers[x])));
     // the pages are built from web/ (React) into site/: their scripts are files under /assets, none inline
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
       'content-security-policy': PAGE_CSP });
@@ -763,6 +803,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!providers.github && !providers.google && process.env.MESH_DEV_PROVIDERS) {
     providers = (await import('./test/fake-oauth.mjs')).providersFor(process.env.MESH_DEV_PROVIDERS.replace(/\/+$/, ''));
     console.log(`dev sign-in through the fake provider at ${process.env.MESH_DEV_PROVIDERS}`);
+  }
+  // local development: MESH_DEV_MAIL=1 prints sign-in codes here instead of mailing them; a real mail key always wins
+  if (!providers.email && process.env.MESH_DEV_MAIL) {
+    providers.email = { send: async (to, subject) => console.log(`mail to ${to}: ${subject}`) };
+    console.log('dev email sign-in: codes are printed here, no mail is sent');
   }
   const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers });
   server.listen(port, '0.0.0.0', () => console.log(`mesh hub on :${port}`));

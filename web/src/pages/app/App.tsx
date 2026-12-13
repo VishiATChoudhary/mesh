@@ -20,7 +20,7 @@ const SECTIONS: { id: string; name: string; icon: LucideIcon }[] = [
   { id: "teams", name: "Teams", icon: UsersRound },
   { id: "orgs", name: "Organizations", icon: Building2 },
   { id: "trust", name: "Trusted people", icon: Handshake },
-  { id: "devices", name: "Devices", icon: LaptopMinimal },
+  { id: "devices", name: "Account", icon: LaptopMinimal },
 ];
 const known = (s: string) => SECTIONS.some((x) => x.id === s);
 /* old links: #access was the table, now a view on Home */
@@ -112,7 +112,7 @@ export function App() {
   const ctx = useMemo<Ctx | null>(() => (shown ? { S: shown, reload, act, go, setOrg } : null), [shown, reload, act, go]);
 
   const counts: Record<string, number> = S ? {
-    home: pending(S).length + S.invites.length + S.trust.incoming.length + (invite ? 1 : 0),
+    home: pending(shown || S).length + S.invites.length + S.trust.incoming.length + (invite ? 1 : 0),
     trust: S.trust.incoming.length,
   } : {};
 

@@ -15,6 +15,8 @@ export const ACCOUNTS_SCHEMA = `
     code TEXT PRIMARY KEY, user_code TEXT UNIQUE, label TEXT, user TEXT, token TEXT, created INTEGER, expires INTEGER);
   CREATE TABLE IF NOT EXISTS oauth_states (state TEXT PRIMARY KEY, provider TEXT, verifier TEXT, next TEXT, created INTEGER);
   CREATE TABLE IF NOT EXISTS ratelimit (key TEXT, window INTEGER, n INTEGER, PRIMARY KEY (key, window));
+  CREATE TABLE IF NOT EXISTS email_codes (
+    email TEXT PRIMARY KEY, hash TEXT, ticket TEXT, tries INTEGER DEFAULT 0, expires INTEGER, day INTEGER, sent INTEGER DEFAULT 0);
 `;
 
 const SESSION_MS = 30 * 24 * 3600 * 1000;
@@ -43,6 +45,11 @@ export function providersFromEnv(env = process.env) {
       token: env.GOOGLE_TOKEN_URL || 'https://oauth2.googleapis.com/token',
       userinfo: env.GOOGLE_USERINFO_URL || 'https://openidconnect.googleapis.com/v1/userinfo',
     };
+  }
+  // sign-in by a code sent to an email address: the key of the mail service (Resend) and the address it sends from
+  if (env.RESEND_API_KEY) {
+    if (!env.MAIL_FROM) throw new Error('RESEND_API_KEY is set but MAIL_FROM is missing');
+    out.email = { key: env.RESEND_API_KEY, from: env.MAIL_FROM, api: env.MAIL_API_URL || 'https://api.resend.com/emails' };
   }
   return out;
 }
@@ -268,6 +275,77 @@ export async function finishAuth(db, provider, cfg, query, origin) {
   const user = await upsertUser(db, profile);
   await autoJoin(db, user);
   return { user, next: safeNext(row.next) };
+}
+
+// ---- sign-in with a code sent by email. Whoever can read the mailbox owns the address, so the identity is a
+// verified one: it links to the same person's GitHub or Google account when that has the same verified email.
+// Only a hash of the code is stored. A code lasts ten minutes and five wrong guesses, an address gets a dozen
+// codes a day, and the code only counts in the browser that asked for it (the ticket cookie).
+const CODE_MS = 10 * 60 * 1000;
+const CODE_TRIES = 5;
+const CODES_PER_DAY = 12;
+const DAY_MS = 24 * 3600 * 1000;
+
+export const emailOf = (raw) => {
+  const e = String(raw ?? '').trim().toLowerCase();
+  return e.length <= 254 && /^[^\s@<>()\[\],;:"\\]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(e) ? e : null;
+};
+
+async function sendMail(cfg, to, subject, text) {
+  if (typeof cfg.send === 'function') return cfg.send(to, subject, text); // tests and local development
+  let r;
+  try {
+    r = await fetch(cfg.api, {
+      method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: cfg.from, to: [to], subject, text }), signal: AbortSignal.timeout(10_000),
+    });
+  } catch { throw authError(502, 'the email could not be sent: try again'); }
+  if (!r.ok) { console.error('mail service refused:', r.status); throw authError(502, 'the email could not be sent: try again'); }
+}
+
+// returns the ticket for the browser's cookie; says nothing about whether the address already has an account
+export async function startEmail(db, cfg, rawEmail, origin) {
+  const email = emailOf(rawEmail);
+  if (!email) throw authError(400, 'that does not look like an email address');
+  const now = Date.now(), day = Math.floor(now / DAY_MS);
+  await db.run('DELETE FROM email_codes WHERE day < ?', [day - 1]);
+  const row = await db.get('SELECT day, sent FROM email_codes WHERE email = ?', [email]);
+  const sent = row && row.day === day ? row.sent : 0;
+  if (sent >= CODES_PER_DAY) throw authError(429, 'too many codes were sent to this address today: try again tomorrow, or sign in another way');
+  const code = String(crypto.randomInt(1_000_000)).padStart(6, '0'), ticket = rand(24);
+  await db.run(`INSERT INTO email_codes (email, hash, ticket, tries, expires, day, sent) VALUES (?, ?, ?, 0, ?, ?, ?)
+    ON CONFLICT(email) DO UPDATE SET hash = excluded.hash, ticket = excluded.ticket, tries = 0, expires = excluded.expires, day = excluded.day, sent = excluded.sent`,
+    [email, hash(`${email}:${code}`), hash(ticket), now + CODE_MS, day, sent + 1]);
+  const host = new URL(origin).host;
+  await sendMail(cfg, email, `${code} is your Mesh sign-in code`,
+    `Your Mesh sign-in code is ${code}\n\nEnter it on ${host} to sign in. It works for 10 minutes, once.\n\nIf you did not ask for it, ignore this email: nobody can sign in without the code, and nobody at Mesh will ever ask you for it.\n`);
+  return { ticket };
+}
+
+const sameHash = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+
+// returns { user }; a wrong code costs one of the five guesses, and the fifth spends the code
+export async function finishEmail(db, rawEmail, rawCode, ticket) {
+  const email = emailOf(rawEmail), code = String(rawCode ?? '').replace(/\D/g, '');
+  const stale = authError(400, 'that code has expired: ask for a new one');
+  if (!email || code.length !== 6) throw authError(400, 'enter the six digits from the email');
+  const row = await db.get('SELECT hash, ticket, tries, expires FROM email_codes WHERE email = ?', [email]);
+  if (!row?.hash || row.expires <= Date.now()) throw stale;
+  if (!ticket || !sameHash(hash(ticket), row.ticket)) throw authError(400, 'this code was asked for in another browser: enter it there, or ask for a new one here');
+  // the guess is counted before it is checked, so guesses made at once cannot share one count
+  const counted = await db.run('UPDATE email_codes SET tries = tries + 1 WHERE email = ? AND hash = ? AND tries < ?', [email, row.hash, CODE_TRIES]);
+  if (!counted.changes) { await db.run('UPDATE email_codes SET hash = NULL WHERE email = ? AND hash = ?', [email, row.hash]); throw authError(400, 'too many wrong codes: ask for a new one'); }
+  if (!sameHash(hash(`${email}:${code}`), row.hash)) throw authError(400, 'that code is not right');
+  // a code is spent by whoever clears it first; the row stays for the day's count
+  if (!(await db.run('UPDATE email_codes SET hash = NULL WHERE email = ? AND hash = ?', [email, row.hash])).changes) throw stale;
+  const user = await upsertUser(db, { provider: 'email', pid: email, email, verified: true });
+  await autoJoin(db, user);
+  return { user };
+}
+
+export const EMAIL_MS = CODE_MS;
+export function emailCookie(ticket, { secure }) {
+  return `mesh_email=${ticket || ''}; HttpOnly; ${secure ? 'Secure; ' : ''}SameSite=Lax; Path=/auth; Max-Age=${ticket ? CODE_MS / 1000 : 0}`;
 }
 
 export const SESSION_COOKIE = 'mesh_session';

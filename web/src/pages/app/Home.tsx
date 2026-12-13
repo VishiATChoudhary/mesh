@@ -7,6 +7,7 @@ import { Button } from "../../ui/Button";
 import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
 import { RightSelect, TeamRightSelect, fromWhere, rightOf, useSetRight } from "./Rights";
 import { AccessTable } from "./Table";
+import { Setup } from "./Setup";
 import { ago, mine, nameOf, pending, reachOf, teamsOf, when, type Agent, type Request, type Team } from "./data";
 
 function greeting() {
@@ -35,6 +36,8 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
       <AnimatePresence>
         {invite && <InviteBanner id={invite} onDone={dropInvite} />}
       </AnimatePresence>
+
+      {!invite && <Setup />}
 
       <section className="block">
         <Head title="Shared by you" note={org && S.orgs.length > 1 ? `Your agents on teams in ${org.name}. What you set for one person wins over their team's setting.` : "Who can view or ask each one. What you set for one person wins over their team's setting."}>

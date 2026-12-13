@@ -1,28 +1,47 @@
-import type { JSX } from "react";
-import { motion } from "framer-motion";
+import { useRef, useState, type FormEvent, type JSX } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { Mail } from "lucide-react";
 import { boot } from "../lib/boot";
 import { Shell } from "../ui/Shell";
 import { Card } from "../ui/Card";
-import { LinkButton } from "../ui/Button";
+import { Button, LinkButton } from "../ui/Button";
 import { MeshField } from "../ui/MeshField";
 import { MeshMark } from "../ui/MeshMark";
+import { Otp, type OtpHandle } from "../blocks/one-time-code/Otp";
+import "../blocks/one-time-code/Otp.css";
 import "./login.css";
 
-/* Sign in. The hub writes the providers it has keys for into a JSON script tag (no inline script, so the page
-   runs under script-src 'self'); only those are offered. `next` is passed through to the provider and back. */
+/* Sign in. The hub writes the ways it can sign people in into a JSON script tag (no inline script, so the page
+   runs under script-src 'self'); only those are offered. GitHub and Google go through the provider and back with
+   `next`; email asks for an address, the hub mails a six-digit code, and the code is entered here. */
 
 type Provider = "github" | "google";
+type Way = Provider | "email";
 const NAMES: Record<Provider, string> = { github: "GitHub", google: "Google" };
+const WAYS: Way[] = ["github", "google", "email"];
 
-function readProviders(): Provider[] {
+function readWays(): Way[] {
   const raw = document.getElementById("mesh-providers")?.textContent?.trim() || "";
-  // under `npm run dev` nothing fills the placeholder: offer both so the page can be worked on
-  if (raw === "__PROVIDERS__" && import.meta.env.DEV) return ["github", "google"];
+  // under `npm run dev` nothing fills the placeholder: offer all so the page can be worked on
+  if (raw === "__PROVIDERS__" && import.meta.env.DEV) return WAYS;
   try {
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list.filter((p): p is Provider => p === "github" || p === "google") : [];
+    return Array.isArray(list) ? list.filter((p): p is Way => WAYS.includes(p)) : [];
   } catch { return []; }
 }
+
+/* the two email routes live under /auth, not /v1: the hub's own message comes back in `error` */
+async function auth(route: string, body: Record<string, string>): Promise<{ ok: true; next?: string } | { ok: false; error: string }> {
+  try {
+    const r = await fetch(`/auth/${route}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const o = await r.json().catch(() => ({}));
+    return r.ok ? { ok: true, next: o.next } : { ok: false, error: String(o.error || "Something went wrong. Try again.") };
+  } catch {
+    return { ok: false, error: "Mesh could not be reached. Check your connection and try again." };
+  }
+}
+
+const sentence = (s: string) => { const t = s.charAt(0).toUpperCase() + s.slice(1); return /[.?!]$/.test(t) ? t : `${t}.`; };
 
 function GitHubIcon() {
   return (
@@ -62,41 +81,116 @@ const rise = (i: number) => ({
   transition: { duration: 0.5, delay: 0.08 + i * 0.06, ease: [0.22, 1, 0.36, 1] as const },
 });
 
+type Note = { kind: "hint" | "busy" | "error"; text: string };
+const HINT: Note = { kind: "hint", text: "Six digits. The code works for 10 minutes." };
+
 function Login() {
-  const providers = readProviders();
+  const ways = readWays();
+  const providers = ways.filter((w): w is Provider => w !== "email");
+  const byEmail = ways.includes("email");
   const next = new URLSearchParams(location.search).get("next") || "/app";
   const { title, lede } = copyFor(next);
+
+  const [email, setEmail] = useState("");
+  /* the address a code went to: set, the card asks for the code */
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState<Note>(HINT);
+  const otp = useRef<OtpHandle>(null);
+
+  const send = async (to: string) => {
+    setBusy(true); setError("");
+    const o = await auth("email", { email: to });
+    setBusy(false);
+    if (!o.ok) { setError(sentence(o.error)); return false; }
+    setSentTo(to); setNote(HINT);
+    return true;
+  };
+  const submit = (e: FormEvent) => { e.preventDefault(); if (!busy && email.trim()) void send(email.trim()); };
+  const verify = async (code: string) => {
+    setNote({ kind: "busy", text: "Checking the code" });
+    const o = await auth("email/verify", { email: sentTo || "", code, next });
+    if (!o.ok) { setNote({ kind: "error", text: sentence(o.error) }); return false; }
+    setNote({ kind: "busy", text: "Signed in" });
+    window.setTimeout(() => { location.href = o.next || "/app"; }, 700);
+    return true;
+  };
+  const resend = async () => {
+    if (!sentTo || busy) return;
+    otp.current?.reset();
+    setNote({ kind: "busy", text: "Sending a new code" });
+    const o = await auth("email", { email: sentTo });
+    setNote(o.ok ? { kind: "hint", text: "A new code is on its way. The earlier one no longer works." } : { kind: "error", text: sentence(o.error) });
+  };
 
   return (
     <Shell backdrop={<MeshField />}>
       <motion.div className="login" initial={{ opacity: 0, y: 14, scale: 0.985 }} animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}>
         <Card className="login-card">
-          <motion.div className="login-mark" {...rise(0)}><MeshMark size={22} /></motion.div>
-          <motion.h1 className="t-display" {...rise(1)}>{title}</motion.h1>
-          <motion.p className="t-lede login-lede" {...rise(2)}>{lede}</motion.p>
+          <motion.div className="login-mark" {...rise(0)}><MeshMark size={28} /></motion.div>
+          <AnimatePresence mode="wait" initial={false}>
+            {sentTo ? (
+              <motion.div key="code" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+                <h1 className="t-display">Check your email</h1>
+                <p className="t-lede login-lede">We sent a sign-in code to <b className="login-to">{sentTo}</b>. Enter it here.</p>
+                <div className="login-code">
+                  <Otp ref={otp} length={6} group={3} charset="digits" onComplete={verify}
+                    onType={(c) => { if (c && note.kind === "error") setNote(HINT); }}
+                    okLabel="Signed in" label="The six-digit code from the email" autoFocus />
+                  <p className="login-note" data-kind={note.kind} role={note.kind === "error" ? "alert" : "status"}>{note.text}</p>
+                </div>
+                <div className="login-alt">
+                  <Button variant="ghost" onClick={resend}>Send a new code</Button>
+                  <Button variant="ghost" onClick={() => { setSentTo(null); setError(""); }}>Use another email</Button>
+                </div>
+              </motion.div>
+            ) : (
+              <motion.div key="ways" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}>
+                <motion.h1 className="t-display" {...rise(1)}>{title}</motion.h1>
+                <motion.p className="t-lede login-lede" {...rise(2)}>{lede}</motion.p>
 
-          {providers.length > 0 ? (
-            <motion.div className="login-providers" {...rise(3)}>
-              {providers.map((p, i) => {
-                const Icon = ICONS[p];
-                return (
-                  <LinkButton key={p} variant={i === 0 ? "primary" : "secondary"} size="lg" wide icon={<Icon />}
-                    href={`/auth/${p}?next=${encodeURIComponent(next)}`}>
-                    Continue with {NAMES[p]}
-                  </LinkButton>
-                );
-              })}
-            </motion.div>
-          ) : (
-            <motion.p className="login-none" role="status" {...rise(3)}>
-              This hub has no sign-in set up yet. Its owner adds GitHub or Google keys to turn accounts on.
-            </motion.p>
-          )}
+                {providers.length > 0 && (
+                  <motion.div className="login-providers" {...rise(3)}>
+                    {providers.map((p, i) => {
+                      const Icon = ICONS[p];
+                      return (
+                        <LinkButton key={p} variant={i === 0 ? "primary" : "secondary"} size="lg" wide icon={<Icon />}
+                          href={`/auth/${p}?next=${encodeURIComponent(next)}`}>
+                          Continue with {NAMES[p]}
+                        </LinkButton>
+                      );
+                    })}
+                  </motion.div>
+                )}
 
-          <motion.p className="t-fine login-fine" {...rise(4)}>
-            Mesh reads your name, picture and verified email. It sees none of your code or your sessions until you share one.
-          </motion.p>
+                {byEmail && (
+                  <motion.form className="login-email" data-alone={providers.length === 0 || undefined} onSubmit={submit} noValidate {...rise(4)}>
+                    {providers.length > 0 && <p className="login-or" aria-hidden="true"><span>or</span></p>}
+                    <label className="sr-only" htmlFor="login-email">Email address</label>
+                    <input id="login-email" className="login-input" type="email" name="email" autoComplete="email" inputMode="email" spellCheck={false}
+                      autoCapitalize="none" placeholder="you@company.com" value={email} aria-invalid={error ? true : undefined}
+                      aria-describedby={error ? "login-error" : undefined}
+                      onChange={(e) => { setEmail(e.target.value); if (error) setError(""); }} />
+                    <Button type="submit" variant={providers.length ? "secondary" : "primary"} size="lg" wide icon={<Mail size={18} strokeWidth={2} aria-hidden="true" />}
+                      disabled={busy || !email.trim()}>
+                      {busy ? "Sending the code" : "Continue with email"}
+                    </Button>
+                    {error && <p className="login-note" id="login-error" data-kind="error" role="alert">{error}</p>}
+                  </motion.form>
+                )}
+
+                {ways.length === 0 && (
+                  <motion.p className="login-none" role="status" {...rise(3)}>
+                    This hub has no sign-in set up yet. Its owner adds GitHub, Google or email keys to turn accounts on.
+                  </motion.p>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </Card>
         <motion.p className="t-fine login-foot" {...rise(5)}>
           Mesh lets your team's coding agents ask yours, so they don't have to ask you. <a href="/">What is Mesh?</a>

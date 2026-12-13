@@ -354,3 +354,43 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
   return Object.fromEntries(Object.entries(routes).map(([name, fn]) => [name, (b, user, ctx) =>
     fn({ ...b, org: String(b.org ?? ''), user: b.user === undefined ? undefined : String(b.user) }, user, ctx)]));
 }
+
+// Deletes a person and everything Mesh holds about them: their sign-ins, machines, shared agents and what they
+// produced, their rights in both directions, requests, trust, and memberships. An organization they are alone in
+// goes with them; one where they are the last owner of other people is refused, as leaving it would be.
+export async function deleteAccount(db, uid) {
+  const owned = await db.all(`SELECT m.org, o.name, (SELECT COUNT(*) FROM org_members x WHERE x.org = m.org) AS n,
+    (SELECT COUNT(*) FROM org_members x WHERE x.org = m.org AND x.role = 'owner') AS owners
+    FROM org_members m JOIN orgs o ON o.id = m.org WHERE m.user = ? AND m.role = 'owner'`, [uid]);
+  const stuck = owned.filter((o) => o.n > 1 && o.owners === 1);
+  if (stuck.length) throw Object.assign(new Error(`you are the last owner of ${stuck.map((o) => o.name).join(', ')}: make someone else an owner first, or remove the others`), { code: 400 });
+  for (const o of owned.filter((x) => x.n === 1)) {
+    const teams = `SELECT id FROM teams WHERE org = ?`;
+    await db.run(`DELETE FROM uopen WHERE team IN (${teams})`, [o.org]);
+    await db.run(`DELETE FROM members WHERE team IN (${teams})`, [o.org]);
+    await db.run('DELETE FROM teams WHERE org = ?', [o.org]);
+    for (const t of ['org_members', 'org_left', 'org_domains', 'org_invites']) await db.run(`DELETE FROM ${t} WHERE org = ?`, [o.org]);
+    await db.run('DELETE FROM orgs WHERE id = ?', [o.org]);
+  }
+  for (const { org } of await db.all('SELECT org FROM org_members WHERE user = ?', [uid])) await leaveOrg(db, org, uid);
+  const others = await db.all('SELECT DISTINCT from_member AS u FROM asks WHERE team IS NULL AND to_member = ?', [uid]);
+  const steps = [
+    ['DELETE FROM asks WHERE team IS NULL AND (from_member = ? OR to_member = ?)', 2],
+    ['DELETE FROM ugrants WHERE owner = ? OR to_user = ?', 2],
+    ['DELETE FROM urequests WHERE from_user = ? OR to_user = ?', 2],
+    ['DELETE FROM uopen WHERE user = ?', 1],
+    ['DELETE FROM uagents WHERE user = ?', 1],
+    ['DELETE FROM trust WHERE a = ? OR b = ?', 2],
+    ['DELETE FROM members WHERE user = ?', 1],
+    ['DELETE FROM org_left WHERE user = ?', 1],
+    ['DELETE FROM org_invites WHERE by = ?', 1],
+    ['DELETE FROM tokens WHERE user = ?', 1],
+    ['DELETE FROM sessions WHERE user = ?', 1],
+    ['DELETE FROM devices WHERE user = ?', 1],
+    ['DELETE FROM email_codes WHERE email IN (SELECT email FROM identities WHERE user = ?)', 1],
+    ['DELETE FROM identities WHERE user = ?', 1],
+    ['DELETE FROM users WHERE id = ?', 1],
+  ];
+  for (const [sql, k] of steps) await db.run(sql, Array(k).fill(uid));
+  return { others: others.map((o) => o.u) };
+}

@@ -136,36 +136,19 @@
 
 .badge-steps b[data-on] { background: var(--lvl); }
 
-/* ── the living mesh backdrop ──────────────────────────── */
+/* ── the living mesh backdrop: a dithered dot field on one canvas ── */
 .meshfield {
   position: fixed;
   inset: 0;
   z-index: 0;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
-  -webkit-mask-image: radial-gradient(ellipse 380px 360px at 50% 50%, transparent 55%, #000 100%);
-  mask-image: radial-gradient(ellipse 380px 360px at 50% 50%, transparent 55%, #000 100%);
+  -webkit-mask-image: radial-gradient(ellipse 430px 440px at 50% 50%, transparent 62%, #000 100%);
+  mask-image: radial-gradient(ellipse 430px 440px at 50% 50%, transparent 62%, #000 100%);
 }
 
 .meshfield[data-narrow] {
   -webkit-mask-image: linear-gradient(#000 0, #000 55px, rgba(0, 0, 0, 0.6) 150px, transparent 260px);
   mask-image: linear-gradient(#000 0, #000 55px, rgba(0, 0, 0, 0.6) 150px, transparent 260px);
-}
-
-.mf-threads line { stroke: var(--ink); stroke-opacity: 0.09; stroke-width: 1; }
-
-.mf-agents line { stroke: var(--ink); stroke-opacity: 0.08; stroke-width: 1; }
-
-.mf-agents circle { fill: var(--ink-5); fill-opacity: 0.55; }
-
-.mf-people circle { opacity: 0.85; }
-
-.mf-lit { stroke-width: 1.5; fill: none; }
-
-.mf-ripple { fill: none; stroke-width: 1.5; }
-
-[data-theme="dark"] .mf-people circle { opacity: 0.8; }
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .mf-people circle { opacity: 0.8; }
-  :root:not([data-theme="light"]) .mf-threads line { stroke-opacity: 0.12; }
 }
