@@ -97,7 +97,7 @@ $M ui                             # the Mesh console in the browser: agents, req
 $M off                            # kill switch: every agent off the Mesh
 ```
 
-Not signed in yet: `$M login` (opens the browser; the user signs in with GitHub or Google and enters the code it
+Not signed in yet: `$M login` (opens the browser; the user signs in there and enters the code it
 prints). Then `$M org create "<org>"` and `$M team create "<team>"`, or `$M org join <invitation link>`.
 `$M teams` lists your teams, `$M team add <team> @person` adds someone, `$M trust @person` links you to someone
 outside your organization (they accept with `$M trust accept <id>`; `$M trusted` lists them).

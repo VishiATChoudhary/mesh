@@ -71,7 +71,7 @@ say ""
 if [ -n "$INVITE" ]; then
   "$BIN" join "$INVITE"
 elif ! "$BIN" status 2>/dev/null | grep -Eq '^(Team |Signed in)'; then
-  say "Sign in with GitHub or Google (opens your browser):"
+  say "Sign in (opens your browser):"
   say "  $BIN login"
 fi
 

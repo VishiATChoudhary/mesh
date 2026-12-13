@@ -20,7 +20,7 @@ background copy of it answers teammates' agents while you keep working. Zero dep
 
 ## Start
 
-Sign up at https://themesh.sh (GitHub or Google), then:
+Sign up at https://themesh.sh (GitHub or an email code), then:
 
 ```bash
 curl -fsSL https://themesh.sh/install.sh | sh   # the `mesh` command in ~/.mesh/bin, the skill for every agent

@@ -19,7 +19,7 @@ const inviteText = (hub, invite) => { const code = packInvite(hub, invite); retu
 const USAGE = `mesh: share what your coding agents know with your team, in the background.
 
 Sign in (accounts)
-  mesh login [--hub URL]                   sign in with GitHub or Google in your browser; mesh logout | mesh whoami
+  mesh login [--hub URL]                   sign in in your browser (GitHub, Google or email); mesh logout | mesh whoami
   mesh orgs | mesh org create <name> | mesh org use <slug> | mesh org join <link>
   mesh org invite [--role admin] [--team T] [email|@handle]   an invitation to your organization
   mesh org domain add|verify <domain>      let everyone with an address there join automatically
