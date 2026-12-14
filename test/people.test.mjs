@@ -328,3 +328,24 @@ test('rename: the owner names a shared session, the name outlives what the machi
   assert.equal(ok(await post('grants', {}, kaan.token)).given.find((g) => g.agent === 'r1').agentName, 'refund-flow');
   assert.equal(ok(await post('read', { agent: `refund-flow@${kaan.handle}` }, ana.token)).agent.name, 'refund-flow');
 });
+
+test('share on the web: put a session on a team, take it off, stop sharing; the machine publishing again changes none of it', async () => {
+  const { ana, kaan, A, B } = await world('sw');
+  ok(await post('publish', { agents: [{ local: 'w1', name: 'web', summary: 's', teams: [A.id] }] }, kaan.token));
+  const mine = async () => ok(await post('agents', {}, kaan.token)).agents.find((a) => a.local === 'w1');
+  assert.deepEqual((await mine()).teamIds, [A.id]);
+  assert.equal((await post('share/team', { agent: 'w1', team: B.id }, ana.token)).status, 404);
+  ok(await post('share/team', { agent: 'w1', team: B.id, level: 'ask' }, kaan.token));
+  assert.deepEqual((await mine()).teamIds.sort(), [A.id, B.id].sort());
+  assert.equal(ok(await post('open', { team: B.id }, kaan.token)).level, 'ask');
+  ok(await post('share/drop', { agent: 'w1', team: A.id }, kaan.token));
+  ok(await post('publish', { agents: [{ local: 'w1', name: 'web', summary: 's2', teams: [A.id] }] }, kaan.token));
+  assert.deepEqual((await mine()).teamIds, [B.id]);
+  ok(await post('unshare', { agent: 'w1' }, kaan.token));
+  ok(await post('publish', { agents: [{ local: 'w1', name: 'web', summary: 's3' }] }, kaan.token));
+  assert.equal(await mine(), undefined);
+  // once the machine lets the session go, the stop is forgotten: sharing it again works
+  ok(await post('publish', { agents: [], gone: ['w1'] }, kaan.token));
+  ok(await post('publish', { agents: [{ local: 'w1', name: 'web', summary: 's4' }] }, kaan.token));
+  assert.equal((await mine()).summary, 's4');
+});

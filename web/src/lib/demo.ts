@@ -127,6 +127,19 @@ export function demoRoute(route: string, body: Record<string, unknown> = {}): un
     case "open":
       if (body.set) open[String(body.team)] = body.level === "read" || body.level === "ask" ? body.level : null;
       return { level: open[String(body.team)] ?? null };
+    /* not on the hub yet: the sharing panels' draft routes */
+    case "share/team": {
+      const a = agents.find((x) => x.id === body.agent), t = String(body.team);
+      if (a && !a.teamIds.includes(t)) { a.teamIds.push(t); a.teams = teams.filter((x) => a.teamIds.includes(x.id)).map((x) => x.name); }
+      if (body.level === "read" || body.level === "ask") open[t] = body.level;
+      return { ok: true };
+    }
+    case "share/drop": {
+      const a = agents.find((x) => x.id === body.agent);
+      if (a) { a.teamIds = a.teamIds.filter((x) => x !== body.team); a.teams = teams.filter((x) => a.teamIds.includes(x.id)).map((x) => x.name); }
+      return { ok: true };
+    }
+    case "unshare": { const i = agents.findIndex((x) => x.id === body.agent); if (i >= 0) agents.splice(i, 1); return { ok: true }; }
     case "org/members": return { members: orgMembers };
     case "org/domains": return { domains: [{ domain: "analytical.test", verified: true, txt: "mesh-verify=demo" }] };
     case "team/members": return { members: teamMembers(String(body.team)) };
