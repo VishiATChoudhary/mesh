@@ -126,11 +126,35 @@ function asks(s) {
 
 // Every session changed in the last `days`, newest first. `query` keeps those whose title, folder, kind or
 // conversation mention every word of it.
-async function scan(days) {
+const SCANS = { claude: claudeSessions, codex: codexSessions, opencode: opencodeSessions, antigravity: antigravitySessions, cursor: cursorSessions };
+async function scan(days, kinds = Object.keys(SCANS)) {
   const since = Date.now() - days * DAY;
-  const all = [...claudeSessions(since), ...codexSessions(since), ...(await opencodeSessions(since)), ...antigravitySessions(since), ...cursorSessions(since)];
+  const all = (await Promise.all(kinds.map((k) => SCANS[k](since)))).flat();
   return all.sort((a, b) => b.at - a.at);
 }
+
+// Light: what the background worker lists on the web every few seconds. No transcript is read; a title is only
+// worked out (and cached by when the session last changed) when `titles` is on.
+const titleCache = new Map();
+export async function activeSessions({ days = 1, limit = 60, kinds = ['claude', 'codex', 'antigravity'], titles = false } = {}) {
+  const list = (await scan(days, kinds)).slice(0, limit);
+  for (const s of list) {
+    s.project = s.cwd ? path.basename(s.cwd) : '';
+    if (!titles) { s.title = ''; continue; }
+    const key = `${s.id}:${s.at}`;
+    if (!s.title) s.title = titleCache.get(key) ?? asks(s).first;
+    titleCache.set(key, s.title);
+  }
+  if (titleCache.size > 500) titleCache.clear();
+  return list;
+}
+
+// a two-word name for a session put on the Mesh from the web: from its title, else its kind and folder
+const FILLER = new Set('a an the this that is are to of in on at for with and or by from it my our your we i session agent add use new make please can you'.split(' '));
+export const nameFor = (s) => {
+  const words = (String(s.title || '').toLowerCase().match(/[a-z0-9]+/g) || []).filter((w) => w.length > 1 && !FILLER.has(w)).slice(0, 2);
+  return (words.length ? words.join('-') : `${s.kind}-${s.project || 'session'}`).replace(/[^a-z0-9._-]+/g, '-').slice(0, 40);
+};
 export async function listSessions({ days = 7, query = '', limit = 30, self = null } = {}) {
   const all = await scan(days);
   const words = String(query || '').toLowerCase().split(/\s+/).filter(Boolean);

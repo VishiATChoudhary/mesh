@@ -59,6 +59,9 @@ export const Infinity = make('<path d="M8 8C6.800 6.200 5.700 5.300 4.400 5.300a
 export const CircleCheck = make('<circle cx="8" cy="8" r="5.75"/><path d="M5.250 8.250l2 2 3.500-4"/>');
 export const CircleX = make('<circle cx="8" cy="8" r="5.75"/><path d="M5.750 5.750l4.500 4.500M10.250 5.750l-4.500 4.500"/>');
 export const LoaderCircle = make('<path d="M13.750 8A5.750 5.750 0 1 1 8 2.250"/>');
+export const Search = make('<circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25 13.5 13.5"/>');
+/* a pulse: sessions running now */
+export const Activity = make('<path d="M1.5 8.5h3l1.75-4.5 3.25 8.5 1.75-4h3.25"/>');
 /* a prompt: what a session looks like */
 export const Sparkles = SquareTerminal;
 

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { FILES, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
 import { readSince, format, transcriptMtime } from './transcript.mjs';
 import * as child from './child.mjs';
+import { activeSessions, findSession, nameFor } from './local.mjs';
 
 export const TIMING = { publishMs: Number(process.env.MESH_TICK_MS) || 15_000, pollWaitMs: 25_000, maxRunning: 2, idleExitMs: 10 * 60_000 };
 const log = (...a) => { try { fs.appendFileSync(FILES.log, `${new Date().toISOString()} ${a.join(' ')}\n`); } catch {} };
@@ -36,6 +37,33 @@ export async function publish({ force = false } = {}) {
   await call('publish', { agents, gone });
   if (gone.length) update(FILES.state, {}, (st) => { st.gone = (st.gone || []).filter((g) => !gone.includes(g)); });
   return agents.length;
+}
+
+// ---------------------------------------------------------------- active agents
+
+// The sessions on this machine, listed for the owner on the web (Active agents): kind, folder and when it last
+// changed. Titles only with `mesh active titles`; `mesh active off` lists nothing. Sessions the owner clicked Share on
+// come back as orders, and are shared here just as `mesh share` would.
+export async function publishLocal() {
+  const cfg = config();
+  if (!cfg?.user || !cfg?.token) return 0; // accounts only
+  const mode = cfg.active || 'basic';
+  const list = mode === 'off' ? [] : await activeSessions({ titles: mode === 'titles' });
+  const sessions = list.map((s) => ({ id: s.id, kind: s.kind, project: s.project, at: Math.round(s.at), ...(mode === 'titles' && s.title ? { title: s.title } : {}) }));
+  const r = await call('local/publish', { sessions, titles: mode === 'titles' });
+  for (const o of r.orders || []) {
+    try { await shareFromWeb(o); } catch (e) { log('share from the web failed:', e.message); }
+  }
+  return sessions.length;
+}
+async function shareFromWeb(o) {
+  const s = await findSession(o.local);
+  const name = String(o.name || shares().find((x) => x.local === s.id)?.name || nameFor(s)).slice(0, 40);
+  const share = { local: s.id, sessionId: s.id, kind: s.kind, transcript: s.transcript, cwd: s.cwd, project: s.project, name, summary: '', at: Date.now() };
+  update(FILES.shares, [], (l) => { const i = l.findIndex((x) => x.local === s.id); if (i >= 0) l[i] = { ...l[i], ...share, pending: undefined }; else l.push(share); });
+  update(FILES.state, {}, (st) => { if (st.gone) st.gone = st.gone.filter((g) => g !== s.id); });
+  log('shared from the web', s.id, 'as', name);
+  await publish({ force: true });
 }
 
 // ---------------------------------------------------------------- answering
@@ -207,6 +235,7 @@ export async function main({ once = false } = {}) {
   let stop = false, emptySince = null;
   const tick = async () => {
     try { await publish(); } catch (e) { log('publish:', e.message); }
+    try { await publishLocal(); } catch (e) { log('local:', e.message); }
     try { retireIdle(); } catch {}
     try { await syncRequests(); } catch (e) { log('requests:', e.message); }
     // a team member's worker stays up, so a request for my context reaches me even with nothing shared yet

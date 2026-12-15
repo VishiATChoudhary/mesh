@@ -28,7 +28,8 @@ Sign in (accounts)
   mesh trust <@handle|email> | mesh trusted | mesh trust accept|decline <id>   share across organizations
   mesh share --team A,B | mesh open ask --team B   choose which teams see what you share (--org <slug> picks an org)
 
-On this machine (nothing leaves it)
+On this machine
+  mesh active [basic|titles|off]           what this machine lists on the web under Active agents (you only)
   mesh local [words] [--days 7]            your agent sessions here, newest first; words search them
   mesh local read <id> [--query "<words>"] one session's recent work, or the parts that mention the words
   mesh local ask <id> "<question>"          a background copy of it answers; the session is never touched
@@ -489,6 +490,19 @@ Object.assign(COMMANDS, {
     return level ? `Your whole team can now ${level} all your shared agents, no request needed. Only what you share is reachable; agents that share themselves still wait for your approval.` : 'Standing access ended. Grants you made still apply.';
   },
 });
+
+// What this machine lists on the web under Active agents: basic (kind, folder, when), titles (plus each session's
+// title or first prompt), or off. Only the owner sees the list.
+COMMANDS.active = async ({ pos }) => {
+  const want = pos[0];
+  const now = config()?.active || 'basic';
+  const said = { basic: 'the kind, folder and last change of each session (no titles, nothing from a conversation)', titles: 'each session\'s kind, folder, last change and title (its first prompt when it has no title)', off: 'nothing' };
+  if (!want) return `This machine lists ${said[now]} on the web under Active agents, for you only. Change it: mesh active basic|titles|off`;
+  if (!said[want]) throw new Error('usage: mesh active [basic|titles|off]');
+  update(FILES.config, {}, (c) => { c.active = want; });
+  try { await (await import('./daemon.mjs')).publishLocal(); } catch {}
+  return `This machine now lists ${said[want]} under Active agents.`;
+};
 
 // The agent sessions on this machine: list and search them, read one, or ask one (a background copy answers, the session
 // is never touched). All local: nothing goes to the hub.

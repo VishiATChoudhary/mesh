@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDownToLine, ArrowUpFromLine, Building2, ChevronsUpDown, Handshake, LaptopMinimal, LogOut, UsersRound, type Icon as LucideIcon } from "../../ui/icons";
+import { Activity, ArrowDownToLine, ArrowUpFromLine, Building2, ChevronsUpDown, Handshake, LaptopMinimal, LogOut, UsersRound, type Icon as LucideIcon } from "../../ui/icons";
 import { Brand } from "../../ui/MeshMark";
 import { DotWave } from "../../ui/icons";
 import { Orb } from "../../ui/Orb";
@@ -14,8 +14,10 @@ import { Teams } from "./Teams";
 import { Trust } from "./Trust";
 import { SharedWithYou } from "./Shared";
 import { Devices } from "./Devices";
+import { ActiveAgents } from "./Active";
 
 const SECTIONS: { id: string; name: string; icon: LucideIcon }[] = [
+  { id: "active", name: "Active agents", icon: Activity },
   { id: "home", name: "Shared by you", icon: ArrowUpFromLine },
   { id: "with", name: "Shared with you", icon: ArrowDownToLine },
   { id: "teams", name: "Teams", icon: UsersRound },
@@ -172,6 +174,7 @@ export function App() {
                   {sec === "orgs" && <Orgs pick={org} setPick={setOrg} />}
                   {sec === "teams" && <Teams />}
                   {sec === "trust" && <Trust />}
+                  {sec === "active" && <ActiveAgents />}
                   {sec === "with" && <SharedWithYou />}
                   {sec === "devices" && <Devices />}
                 </motion.div>

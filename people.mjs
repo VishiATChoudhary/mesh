@@ -19,6 +19,9 @@ export const PEOPLE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS urequests_from ON urequests (from_user, created);
   CREATE TABLE IF NOT EXISTS uopen (user TEXT, team TEXT, level TEXT, PRIMARY KEY (user, team));
   CREATE TABLE IF NOT EXISTS ustopped (user TEXT, local TEXT, PRIMARY KEY (user, local));
+  CREATE TABLE IF NOT EXISTS ulocal (user TEXT, device TEXT, id TEXT, kind TEXT, project TEXT, title TEXT, at INTEGER, PRIMARY KEY (user, device, id));
+  CREATE TABLE IF NOT EXISTS udevices (user TEXT, device TEXT, seen INTEGER, titles INTEGER, PRIMARY KEY (user, device));
+  CREATE TABLE IF NOT EXISTS uorders (id TEXT PRIMARY KEY, user TEXT, device TEXT, local TEXT, name TEXT, created INTEGER);
 `;
 
 // the device (CLI token) that asked, so its answer goes back to the daemon that files it
@@ -27,7 +30,10 @@ export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'A
   'ALTER TABLE uagents ADD COLUMN pinned INTEGER']; // its teams were set on the web: they win over the ones the machine publishes
 
 const KINDS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', copilot: 'Copilot' };
-export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare'];
+export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare', 'local/publish', 'local/list', 'local/share'];
+// the kinds of session a machine lists on the web for now
+const ACTIVE_KINDS = ['claude', 'codex', 'antigravity'];
+const ONLINE_MS = 90_000, ORDER_MS = 10 * 60_000;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const RANK = { see: 0.5, read: 1, ask: 2, owner: 3 };
@@ -212,6 +218,50 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
         await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
       }
       await db.run('UPDATE uagents SET updated = ? WHERE user = ? AND device IS ?', [now, me.id, device]); // only this machine is alive
+      return { ok: true };
+    },
+    // Active agents: a machine lists the sessions it has (kind, folder, when; a title only if its owner turned titles
+    // on), and collects the ones its owner clicked Share on. Only the owner ever sees this list.
+    async 'local/publish'(b, me) {
+      if (!me.device) throw fail(400, 'only a machine signed in with `mesh login` lists its sessions');
+      const now = Date.now();
+      const list = (Array.isArray(b.sessions) ? b.sessions : []).slice(0, 100)
+        .filter((x) => ACTIVE_KINDS.includes(x?.kind) && clean(x?.id, 80));
+      const titles = b.titles === true;
+      await db.run('DELETE FROM ulocal WHERE user = ? AND device = ?', [me.id, me.device]);
+      for (const x of list) {
+        await db.run('INSERT OR REPLACE INTO ulocal (user, device, id, kind, project, title, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [me.id, me.device, clean(x.id, 80), x.kind, clean(x.project, 80) || '', titles ? clean(x.title, 120) || '' : '', Math.min(Number(x.at) || 0, now)]);
+      }
+      await db.run('INSERT INTO udevices (user, device, seen, titles) VALUES (?, ?, ?, ?) ON CONFLICT(user, device) DO UPDATE SET seen = excluded.seen, titles = excluded.titles',
+        [me.id, me.device, now, titles ? 1 : 0]);
+      // the sessions the owner clicked Share on, for this machine: handed over once
+      await db.run('DELETE FROM uorders WHERE created < ?', [now - ORDER_MS]);
+      const orders = await db.all('SELECT id, local, name FROM uorders WHERE user = ? AND device = ?', [me.id, me.device]);
+      if (orders.length) await db.run(`DELETE FROM uorders WHERE id IN (${marks(orders)})`, orders.map((o) => o.id));
+      return { ok: true, orders: orders.map((o) => ({ local: o.local, name: o.name || null })) };
+    },
+    async 'local/list'(b, me) {
+      const now = Date.now();
+      const rows = await db.all(`SELECT l.*, d.seen, d.titles, t.label FROM ulocal l JOIN udevices d ON d.user = l.user AND d.device = l.device
+        LEFT JOIN tokens t ON t.id = l.device WHERE l.user = ? AND d.seen > ? ORDER BY l.at DESC LIMIT 300`, [me.id, now - 7 * 24 * 3600_000]);
+      const shared = new Set((await db.all('SELECT local FROM uagents WHERE user = ?', [me.id])).map((r) => r.local));
+      const waiting = new Set((await db.all('SELECT local FROM uorders WHERE user = ? AND created > ?', [me.id, now - ORDER_MS])).map((r) => r.local));
+      return { sessions: rows.map((r) => ({
+        id: r.id, kind: r.kind, project: r.project, title: r.title || null, at: r.at, device: r.device, deviceName: r.label || 'a machine',
+        online: now - r.seen < ONLINE_MS, titles: Boolean(r.titles), shared: shared.has(r.id), sharing: !shared.has(r.id) && waiting.has(r.id),
+      })) };
+    },
+    async 'local/share'(b, me) {
+      const local = clean(b.id, 80), device = clean(b.device, 80);
+      const row = local && device && await db.get('SELECT l.id FROM ulocal l WHERE l.user = ? AND l.device = ? AND l.id = ?', [me.id, device, local]);
+      if (!row) throw fail(404, 'no such session on your machines');
+      const dev = await db.get('SELECT seen FROM udevices WHERE user = ? AND device = ?', [me.id, device]);
+      if (!dev || Date.now() - dev.seen > ONLINE_MS) throw fail(409, 'that machine is offline: its Mesh worker shares it when it is back');
+      await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, local]); // sharing again on purpose
+      await db.run('DELETE FROM uorders WHERE user = ? AND local = ?', [me.id, local]);
+      await db.run('INSERT INTO uorders (id, user, device, local, name, created) VALUES (?, ?, ?, ?, ?, ?)', [id(), me.id, device, local, slug(b.name) || null, Date.now()]);
+      wake(`m:${me.id}`);
       return { ok: true };
     },
     async agents(b, me) { return { agents: (await visible(await reach(me.id))).map(view) }; },

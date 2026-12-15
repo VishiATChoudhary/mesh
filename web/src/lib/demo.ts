@@ -106,9 +106,29 @@ function grant(b: Record<string, unknown>) {
   return { grant: grants.given.find((g) => g.to.handle === to && g.agent === agent) };
 }
 
+/* Active agents: the sessions on Ada's two machines; Share flips to sharing, then shared a few seconds later */
+const L = (id: string, kind: string, project: string, title: string | null, ago: number, device = "tk-1", extra = {}) => ({
+  id, kind, project, title, at: Date.now() - ago, device, deviceName: device === "tk-1" ? "MacBook Pro" : "build-box", online: true, titles: device === "tk-1", shared: false, sharing: false, ...extra,
+});
+const locals = [
+  L("4babb911-1c2d", "claude", "mesh", "Active agents page and sharing from the web", 20_000),
+  L("9a031c84-77aa", "codex", "ledger", "Double-entry invariants, property tests", 50_000),
+  L("a-api", "claude", "api-gateway", "Rate limiting moves into the gateway", 70_000, "tk-1", { shared: true }),
+  L("3ecc6758-0b1e", "antigravity", "onboarding", "Prototype of the new onboarding flow", 25 * min),
+  L("f4cc33c5-9e9e", "claude", "notes", "Reading list on the difference engine", 3 * hour),
+  L("7fde3a8c-5f00", "codex", "infra", null, 40_000, "tk-2"),
+  L("c001edbf-2b2b", "claude", "build-scripts", null, 2 * hour, "tk-2"),
+];
+
 export function demoRoute(route: string, body: Record<string, unknown> = {}): unknown {
   switch (route) {
     case "me": return { user: you, orgs: [org, org2] };
+    case "local/list": return { sessions: locals.map((x) => ({ ...x, at: x.at })) };
+    case "local/share": {
+      const x = locals.find((l) => l.id === body.id && l.device === body.device);
+      if (x) { x.sharing = true; setTimeout(() => { x.sharing = false; x.shared = true; }, 4000); }
+      return { ok: true };
+    }
     case "grant": return grant(body);
     case "revoke": grants.given = grants.given.filter((g) => g.id !== body.id); grants.received = grants.received.filter((g) => g.id !== body.id); return { ok: true };
     case "respond": {
