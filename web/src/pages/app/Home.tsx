@@ -1,14 +1,17 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Building2, Check, Copy, Inbox, LayoutGrid, Sparkles, Table2, UsersRound } from "../../ui/icons";
+import { AnimatePresence, LayoutGroup, motion } from "framer-motion";
+import { Building2, Check, Copy, Inbox, LayoutGrid, Sparkles, Table2 } from "../../ui/icons";
 import { post } from "../../lib/api";
 import { Orb } from "../../ui/Orb";
 import { Button } from "../../ui/Button";
 import { Empty, Head, Kind, PageHead, Select, useApp } from "./bits";
-import { RightSelect, TeamRightSelect, fromWhere, rightOf, useSetRight } from "./Rights";
+import { SlideConfirm } from "../../blocks/slide-confirm/SlideConfirm";
+import { PersonSeg, Picker, RemoveX, Stack, TeamSeg, WhoMark, ease, useLater, type Option, type Who } from "./Share";
+import "./share.css";
+import { fromWhere, rightOf, useSetRight } from "./Rights";
 import { AccessTable } from "./Table";
 import { setupPrompt } from "../../lib/prompt";
-import { ago, mine, nameOf, pending, reachOf, teamsOf, when, type Agent, type Request, type Team } from "./data";
+import { ago, mine, nameOf, pending, teamsOf, when, type Agent, type Person, type Request, type Team } from "./data";
 
 function greeting() {
   const h = new Date().getHours();
@@ -23,6 +26,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
   const first = (S.user.name || S.user.handle).split(" ")[0];
   const org = S.orgs.find((o) => S.teams.some((t) => t.org === o.id));
   const [view, setView] = useState<"panels" | "table">(() => (localStorage.getItem("mesh-view") === "table" ? "table" : "panels"));
+  const [openId, setOpenId] = useState<string | null>(null);
   const pick = (v: "panels" | "table") => { setView(v); localStorage.setItem("mesh-view", v); };
 
   const lede = waiting
@@ -48,9 +52,13 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
         </Head>
         {shared.length ? (
           view === "table" ? <AccessTable /> : (
-            <div className="panels">
-              {shared.map((a) => <AgentPanel key={a.id} a={a} />)}
-            </div>
+            <LayoutGroup>
+              <motion.div layout className="panels sp-grid">
+                <AnimatePresence>
+                  {shared.map((a) => <AgentPanel key={a.id} a={a} open={openId === a.id} toggle={() => setOpenId(openId === a.id ? null : a.id)} />)}
+                </AnimatePresence>
+              </motion.div>
+            </LayoutGroup>
           )
         ) : (
           <div className="empty first-share">
@@ -110,53 +118,85 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
   );
 }
 
-/* one shared agent: the teams it shows on with what everyone there can do, then each person with a right of their own
-   or one through a team, each with the dropdown that changes it */
-function AgentPanel({ a }: { a: Agent }) {
-  const { S } = useApp();
+/* one shared agent as a panel: closed, it says who is in and how much in one line; open, it widens and lists each
+   team, org and person with the slider, an × to take them off, the picker to add more and the slide to stop sharing */
+function AgentPanel({ a, open, toggle }: { a: Agent; open: boolean; toggle: () => void }) {
+  const { S, act } = useApp();
   const set = useSetRight();
-  const teams = teamsOf(S, a.teamIds);
+  const { gone, later } = useLater();
   const others = S.people.filter((p) => !p.you);
-  const rows = others.map((p) => ({ p, ...rightOf(S, p, a) })).filter((x) => x.own || x.r.set || x.now !== "none");
-  const listed = others.filter((p) => !rows.some((x) => x.p.handle === p.handle) && reachOf(S, p, a).level === "see");
-  const addable = others.filter((p) => !rows.some((x) => x.p.handle === p.handle) && ((p.teamIds || []).length || p.trusted));
+  const teams = teamsOf(S, a.teamIds).filter((t) => !gone.has(`t:${t.id}`));
+  const orgName = (t: Team) => S.orgs.find((o) => o.id === t.org)?.name || "the organization";
+  const whoOf = (t: Team): Who => (t.everyone ? { kind: "org", t, org: orgName(t) } : { kind: "team", t });
+  const label = (t: Team) => (t.everyone ? `Everyone at ${orgName(t)}` : t.name);
   const count = (t: Team) => 1 + others.filter((p) => (p.teamIds || []).includes(t.id)).length;
+  const rows = others.map((p) => ({ p, ...rightOf(S, p, a) })).filter((x) => !gone.has(`p:${x.p.handle}`) && (x.own || x.now !== "none"));
+  const via = (p: Person) => teams.filter((t) => !t.everyone && (p.teamIds || []).includes(t.id) && S.open[t.id]).map((t) => t.name)[0];
+
+  const asks = rows.filter((x) => x.now === "ask").length, views = rows.filter((x) => x.now === "read").length;
+  const sum = [asks && `${asks} can ask`, views && `${views} can view`].filter(Boolean).join(" · ") || "Only you so far";
+  const stack = [...teams.map((t) => ({ key: t.id, node: <WhoMark w={whoOf(t)} size={24} /> })), ...rows.map((x) => ({ key: x.p.handle, node: <Orb seed={x.p.handle} size={24} /> }))];
+
+  const options: Record<"person" | "team" | "org", Option[]> = {
+    person: others.filter((p) => (p.teamIds || []).length || p.trusted).map((p) => ({ key: p.handle, w: { kind: "person", p }, name: nameOf(p), meta: p.teams[0] || (p.trusted ? "trusted" : ""), added: rows.some((x) => x.p.handle === p.handle) })),
+    team: S.teams.filter((t) => !t.everyone).map((t) => ({ key: t.id, w: { kind: "team", t }, name: t.name, meta: `${count(t)} people`, added: teams.some((x) => x.id === t.id) })),
+    org: S.teams.filter((t) => t.everyone).map((t) => ({ key: t.id, w: { kind: "org", t, org: orgName(t) }, name: `Everyone at ${orgName(t)}`, meta: `${count(t)} people`, added: teams.some((x) => x.id === t.id) })),
+  };
+  const add = (o: Option, level: "read" | "ask") => {
+    if (o.w.kind === "person") return set(o.w.p, a, level);
+    const t = o.w.t;
+    return act(() => post("share/team", { agent: a.id, team: t.id, level }), `${o.name} ${level === "read" ? "can view" : "can ask"} ${a.name} now.`);
+  };
+
   return (
-    <article className="panel">
-      <header className="panel-head">
+    <motion.article layout className="panel sp" data-open={open || undefined} onClick={() => !open && toggle()}
+      transition={{ layout: { duration: 0.45, ease } }} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, filter: "blur(4px)" }}>
+      <motion.header layout="position" className="panel-head">
         <Kind kind={a.kind} />
-        <AgentName a={a} />
+        <span onClick={(e) => open && e.stopPropagation()}><AgentName a={a} /></span>
         <span className="agent-state" data-on={a.online || undefined}><i className="dot" data-on={a.online || undefined} />{a.online ? "online" : `seen ${ago(a.updated)}`}</span>
-      </header>
-      <p className="panel-sum">{a.summary || "No summary yet: it appears once the session has done some work."}</p>
+        {open && <RemoveX label="Close" onClick={toggle} />}
+      </motion.header>
+      <motion.p layout="position" className="panel-sum">{a.summary || "No summary yet: it appears once the session has done some work."}</motion.p>
 
-      <ul className="panel-list">
-        {teams.map((t) => (
-          <li key={t.id} className="panel-row">
-            <span className="team-tile" aria-hidden="true"><UsersRound size={15} /></span>
-            <span className="panel-who"><b>{t.everyone ? "Everyone" : t.name}</b><small>{count(t)} people, sets all your agents there</small></span>
-            <TeamRightSelect team={t} />
-          </li>
-        ))}
-        {rows.map(({ p }) => (
-          <li key={p.handle} className="panel-row">
-            <Orb seed={p.handle} size={28} />
-            <span className="panel-who"><b>{nameOf(p)}</b><small>{fromWhere(S, p, a)}</small></span>
-            <RightSelect p={p} a={a} />
-          </li>
-        ))}
-      </ul>
-
-      <footer className="panel-foot">
-        {addable.length > 0 ? (
-          <Select value="" aria-label={`Give someone access to ${a.name}`} onChange={(e) => { const p = others.find((x) => x.handle === e.target.value); if (p) set(p, a, "read"); }}>
-            <option value="">+ Give someone access</option>
-            {addable.map((p) => <option key={p.handle} value={p.handle}>{nameOf(p)}</option>)}
-          </Select>
-        ) : <span />}
-        {listed.length > 0 && <span className="t-fine">{listed.length} more see it listed</span>}
-      </footer>
-    </article>
+      <AnimatePresence initial={false} mode="popLayout">
+        {!open ? (
+          <motion.div key="sum" className="sp-sum" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0, transition: { duration: 0.1 } }}>
+            <Stack items={stack} /><span>{sum}</span>
+          </motion.div>
+        ) : (
+          <motion.div key="body" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.4, ease }}>
+            <ul className="panel-list">
+              <AnimatePresence initial={false}>
+                {teams.map((t, i) => (
+                  <motion.li key={t.id} layout className="panel-row sp-row" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.05 + i * 0.04 } }} exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, minHeight: 0 }}>
+                    <WhoMark w={whoOf(t)} />
+                    <span className="panel-who"><b>{label(t)}</b><small>{count(t)} people</small></span>
+                    <TeamSeg team={t} label={label(t)} />
+                    <RemoveX label={`Take ${label(t)} off ${a.name}`} onClick={() => later(`t:${t.id}`, `${label(t)} is off ${a.name}.`, () => post("share/drop", { agent: a.id, team: t.id }))} />
+                  </motion.li>
+                ))}
+                {rows.map(({ p, own }, i) => (
+                  <motion.li key={p.handle} layout className="panel-row sp-row" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0, transition: { delay: 0.05 + (teams.length + i) * 0.04 } }} exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0, minHeight: 0 }}>
+                    <Orb seed={p.handle} size={28} />
+                    <span className="panel-who"><b>{nameOf(p)}{own && via(p) && <span className="via">also via {via(p)}</span>}</b><small>{fromWhere(S, p, a) || p.teams[0] || ""}</small></span>
+                    <PersonSeg p={p} a={a} />
+                    {own ? <RemoveX label={`Take ${nameOf(p)} off ${a.name}`} onClick={() => later(`p:${p.handle}`, `${nameOf(p)} is off ${a.name}.`, () => post("revoke", { id: own.id }))} /> : <span className="rm-x-gap" />}
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ul>
+            <footer className="panel-foot sp-foot">
+              <Picker options={options} onPick={add} />
+              <div className="danger-slide sp-stop">
+                <SlideConfirm label="Slide to stop sharing" busyLabel="Stopping" doneLabel="Stopped"
+                  onConfirm={() => act(() => post("unshare", { agent: a.id }), `${a.name} is no longer shared. Its machine keeps the session.`)} />
+              </div>
+            </footer>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.article>
   );
 }
 

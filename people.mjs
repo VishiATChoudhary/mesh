@@ -17,13 +17,15 @@ export const PEOPLE_SCHEMA = `
   CREATE INDEX IF NOT EXISTS urequests_to ON urequests (to_user, created);
   CREATE INDEX IF NOT EXISTS urequests_from ON urequests (from_user, created);
   CREATE TABLE IF NOT EXISTS uopen (user TEXT, team TEXT, level TEXT, PRIMARY KEY (user, team));
+  CREATE TABLE IF NOT EXISTS ustopped (user TEXT, local TEXT, PRIMARY KEY (user, local));
 `;
 
 // the device (CLI token) that asked, so its answer goes back to the daemon that files it
 export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'ALTER TABLE uagents ADD COLUMN device TEXT',
-  'ALTER TABLE uagents ADD COLUMN alias TEXT']; // a name the owner chose on the web: it wins over the one the machine publishes
+  'ALTER TABLE uagents ADD COLUMN alias TEXT', // a name the owner chose on the web: it wins over the one the machine publishes
+  'ALTER TABLE uagents ADD COLUMN pinned INTEGER']; // its teams were set on the web: they win over the ones the machine publishes
 
-export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave'];
+export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare'];
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const RANK = { see: 0.5, read: 1, ask: 2, owner: 3 };
@@ -122,6 +124,19 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
     return u;
   }
 
+  // one of my shared sessions, by id or local id
+  async function mineAgent(me, raw) {
+    const key = clean(typeof raw === 'object' ? raw?.id : raw, 160);
+    const a = key && await db.get('SELECT id, local, teams FROM uagents WHERE user = ? AND (id = ? OR local = ?)', [me.id, key, key]);
+    if (!a) throw fail(404, 'no such shared session of yours');
+    return a;
+  }
+  // the teams a session shows on now, as ids: null means all of mine
+  const teamIdsOf = async (me, a) => {
+    const now = (await myTeams(me.id)).map((t) => t.id);
+    return a.teams ? JSON.parse(a.teams).filter((t) => now.includes(t)) : now;
+  };
+
   async function makeGrant(me, b) {
     const to = await person(me, b.to);
     if (to.id === me.id) throw fail(400, 'you already own your agents');
@@ -172,15 +187,21 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
         teamsOf.set(a, JSON.stringify([...new Set(ids)]));
       }
       const device = me.device || null;
+      // sessions the owner stopped sharing on the web stay off until this machine lets them go
+      const stopped = new Set((await db.all('SELECT local FROM ustopped WHERE user = ?', [me.id])).map((r) => r.local));
       for (const a of list) {
         const local = clean(a.local, 80);
+        if (stopped.has(local)) continue;
         const digest = typeof a.digest === 'string' ? a.digest.slice(-LIMITS.digest) : null;
         await db.run(`INSERT INTO uagents (id, user, local, name, kind, project, summary, digest, updated, teams, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET name = COALESCE(uagents.alias, excluded.name), kind = excluded.kind, project = excluded.project, summary = excluded.summary,
-          digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = excluded.teams, device = excluded.device`,
+          digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = CASE WHEN uagents.pinned THEN uagents.teams ELSE excluded.teams END, device = excluded.device`,
         [`${me.id}:${local}`, me.id, local, slug(a.name) || 'agent', clean(a.kind, 20), clean(a.project, 80), clean(a.summary, LIMITS.summary), digest, now, teamsOf.get(a) ?? null, device]);
       }
-      for (const g of Array.isArray(b.gone) ? b.gone : []) await db.run('DELETE FROM uagents WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
+      for (const g of Array.isArray(b.gone) ? b.gone : []) {
+        await db.run('DELETE FROM uagents WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
+        await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
+      }
       await db.run('UPDATE uagents SET updated = ? WHERE user = ? AND device IS ?', [now, me.id, device]); // only this machine is alive
       return { ok: true };
     },
@@ -195,6 +216,31 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       await db.run('UPDATE uagents SET alias = ?, name = ? WHERE id = ?', [name, name, a.id]);
       await db.run('UPDATE ugrants SET agent_name = ? WHERE owner = ? AND agent = ?', [name, me.id, a.local]);
       return { ok: true, name };
+    },
+    // the owner puts one of their sessions on a team or org (its everyone team), and may set what everyone there can do
+    async 'share/team'(b, me) {
+      const a = await mineAgent(me, b.agent);
+      const team = await myTeam(me.id, b.team);
+      const ids = await teamIdsOf(me, a);
+      if (!ids.includes(team.id)) ids.push(team.id);
+      await db.run('UPDATE uagents SET teams = ?, pinned = 1 WHERE id = ?', [JSON.stringify(ids), a.id]);
+      if (['read', 'ask'].includes(b.level)) await db.run('INSERT INTO uopen (user, team, level) VALUES (?, ?, ?) ON CONFLICT(user, team) DO UPDATE SET level = excluded.level', [me.id, team.id, b.level]);
+      return { ok: true, teams: ids };
+    },
+    // the owner takes one of their sessions off a team or org; people with a grant of their own keep it
+    async 'share/drop'(b, me) {
+      const a = await mineAgent(me, b.agent);
+      const team = await myTeam(me.id, b.team);
+      const ids = (await teamIdsOf(me, a)).filter((t) => t !== team.id);
+      await db.run('UPDATE uagents SET teams = ?, pinned = 1 WHERE id = ?', [JSON.stringify(ids), a.id]);
+      return { ok: true, teams: ids };
+    },
+    // the owner stops sharing a session from the web: it leaves Mesh now, and its machine's next publish does not bring it back
+    async unshare(b, me) {
+      const a = await mineAgent(me, b.agent);
+      await db.run('INSERT INTO ustopped (user, local) VALUES (?, ?) ON CONFLICT(user, local) DO NOTHING', [me.id, a.local]);
+      await db.run('DELETE FROM uagents WHERE id = ?', [a.id]);
+      return { ok: true };
     },
     async read(b, me) {
       const a = await resolve(await reach(me.id), b.agent);
