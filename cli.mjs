@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
 import { accountCommands } from './cli-accounts.mjs';
 import { detectSession, parentAgent, locate, KINDS } from './transcript.mjs';
+import { listSessions, findSession, readLocal, ago, shortId } from './local.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the hub this copy was installed from (install.sh writes it), else a local one
@@ -26,6 +27,11 @@ Sign in (accounts)
   mesh teams | mesh team create <name> | mesh team add|remove <team> <@person> | mesh team leave <team>
   mesh trust <@handle|email> | mesh trusted | mesh trust accept|decline <id>   share across organizations
   mesh share --team A,B | mesh open ask --team B   choose which teams see what you share (--org <slug> picks an org)
+
+On this machine (nothing leaves it)
+  mesh local [words] [--days 7]            your agent sessions here, newest first; words search them
+  mesh local read <id> [--query "<words>"] one session's recent work, or the parts that mention the words
+  mesh local ask <id> "<question>"          a background copy of it answers; the session is never touched
 
 Get going (an invite link, without an account)
   mesh team create <team> [--hub URL] [--as NAME]   start a team; prints an invite link for teammates
@@ -483,6 +489,50 @@ Object.assign(COMMANDS, {
     return level ? `Your whole team can now ${level} all your shared agents, no request needed. Only what you share is reachable; agents that share themselves still wait for your approval.` : 'Standing access ended. Grants you made still apply.';
   },
 });
+
+// The agent sessions on this machine: list and search them, read one, or ask one (a background copy answers, the session
+// is never touched). All local: nothing goes to the hub.
+COMMANDS.local = async ({ pos, f }) => {
+  const NAMES = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', cursor: 'Cursor' };
+  let self = null;
+  try { self = me(f).sessionId; } catch {}
+  const shared = new Map(shares().map((x) => [x.local, x.name]));
+  const [sub, ref, ...rest] = pos;
+  if (sub === 'read') {
+    if (!ref) throw new Error('usage: mesh local read <id> [--query "<words>"]');
+    const s = await findSession(ref);
+    const body = readLocal(s, { query: typeof f.query === 'string' ? f.query : '' });
+    return `${shortId(s.id)} ${NAMES[s.kind]} in ${s.project || '?'} (${ago(s.at)})${s.title ? `: ${s.title}` : ''}\n\n${body || (f.query ? 'Nothing in it mentions that.' : '(nothing yet)')}`;
+  }
+  if (sub === 'ask') {
+    const question = rest.join(' ').trim();
+    if (!ref || !question) throw new Error('usage: mesh local ask <id> "<question>"');
+    const s = await findSession(ref);
+    if (s.id === self) throw new Error('that is this session: ask yourself');
+    const child = await import('./child.mjs');
+    const share = { kind: s.kind, transcript: s.transcript, sessionId: s.id, local: s.id, name: `${s.kind}-${s.project || 'session'}`, cwd: s.cwd };
+    const from = caller(f).from;
+    const conv = { local: s.id, asker: from, turns: [] };
+    const p = child.plan(conv, share);
+    if (p.error) throw new Error(p.error);
+    const cfg = config();
+    const cmd = child.command(conv, share, { id: 'local', question, from }, p, { cfg, model: f.model || cfg?.model });
+    const r = await child.run(cmd);
+    child.cleanup(cmd.session, s.id);
+    if (r.error) throw new Error(`${shortId(s.id)} could not answer: ${r.error}`);
+    return `${shortId(s.id)} (${NAMES[s.kind]} in ${s.project || '?'}) answers:\n\n${r.answer}`;
+  }
+  const query = [sub, ref, ...rest].filter(Boolean).join(' ');
+  const days = Number(f.days) > 0 ? Number(f.days) : 7;
+  const list = await listSessions({ days, query, limit: f.all ? 200 : 30, self });
+  if (!list.length) return query ? `No session from the last ${days} days mentions "${query}". Try --days 30.` : `No agent sessions on this machine in the last ${days} days.`;
+  const lines = list.map((s) => {
+    const marks = [s.self && 'this session', shared.has(s.id) && `shared as ${shared.get(s.id)}`].filter(Boolean);
+    const live = Date.now() - s.at < 2 * 60_000 ? '●' : '○';
+    return `${live} ${shortId(s.id)}  ${NAMES[s.kind].padEnd(11)} ${(s.project || '-').slice(0, 18).padEnd(18)} ${ago(s.at).padEnd(8)} ${s.title || '(no prompt yet)'}${marks.length ? `  [${marks.join(', ')}]` : ''}${s.last && s.last !== s.title ? `\n    last asked: ${s.last}` : ''}`;
+  });
+  return `${query ? `Sessions mentioning "${query}"` : 'Agent sessions on this machine'} (● changed in the last 2 minutes):\n\n${lines.join('\n')}\n\nRead one: mesh local read <id> [--query "<words>"]   Ask one: mesh local ask <id> "<question>"`;
+};
 
 COMMANDS.leave = async () => { need(); await call('leave'); fs.rmSync(FILES.config, { force: true }); return 'Left the team.'; };
 
