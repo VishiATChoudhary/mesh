@@ -3,6 +3,7 @@
 // with a DNS record, only a verified email counts, and someone who left or was removed never auto-rejoins.
 import crypto from 'node:crypto';
 import { bindTrust, pruneDisconnected } from './trust.mjs';
+import { orgInviteMail, githubEmail } from './mail.mjs';
 
 export { connected } from './trust.mjs';
 
@@ -127,7 +128,7 @@ function linkId(token, mac) {
 }
 
 // handlers keyed by route name: (body, user, { origin }) -> result; errors carry an HTTP code
-export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
+export function orgRoutes(db, { resolveTxt = dohTxt, mac, notify = async () => false } = {}) {
   async function role(orgId, userId) {
     return (await db.get('SELECT role FROM org_members WHERE org = ? AND user = ?', [String(orgId || ''), userId]))?.role || null;
   }
@@ -306,7 +307,16 @@ export function orgRoutes(db, { resolveTxt = dohTxt, mac } = {}) {
       await db.run('INSERT INTO org_invites (id, org, role, team, for_kind, for_value, by, created, expires, used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
         [inviteId, b.org, r, team, kind, value, user.id, Date.now(), Date.now() + INVITE_MS]);
       const token = kind ? inviteId : `${inviteId}.${mac(`invite:${inviteId}`)}`;
-      return { invite: { id: token, url: `${ctx.origin || ''}/app?invite=${encodeURIComponent(token)}` } };
+      const url = `${ctx.origin || ''}/app?invite=${encodeURIComponent(token)}`;
+      // an invite for a person reaches them by email: the address itself, or the one their GitHub sign-in vouched for
+      let mailed;
+      if (kind && ctx.origin) {
+        const address = kind === 'email' ? value : await githubEmail(db, value);
+        const org = (await db.get('SELECT name FROM orgs WHERE id = ?', [b.org]))?.name || 'an organization';
+        const teamName = team ? (await db.get('SELECT name FROM teams WHERE id = ?', [team]))?.name : null;
+        mailed = address ? await notify(address, orgInviteMail({ origin: ctx.origin, from: user.name || user.handle, org, role: r, team: teamName, url, to: kind === 'email' ? value : `@${value}`, days: Math.round(INVITE_MS / 86400000) })) : false;
+      }
+      return { invite: { id: token, url, ...(mailed !== undefined ? { mailed } : {}) } };
     },
 
     async invites(b, user) {

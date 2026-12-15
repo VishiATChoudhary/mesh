@@ -23,7 +23,10 @@ export function useSetRight() {
     const what = a.local === "*" ? "all your agents" : a.name || "it";
     const said = want === "none" ? `${nameOf(p)} has no access to ${what} now.` : `${nameOf(p)} ${want === "read" ? "can view" : "can ask"} ${what} now.`;
     if (want === base && !hours) return own ? act(() => post("revoke", { id: own.id }), said) : Promise.resolve(true);
-    return act(() => post("grant", { to: `@${p.handle}`, agent: a.local, level: want, ...(hours ? { hours } : {}) }), said);
+    return act(() => post("grant", { to: `@${p.handle}`, agent: a.local, level: want, ...(hours ? { hours } : {}) }), (r) => {
+      const mailed = (r as { mailed?: boolean })?.mailed;
+      return mailed ? `${said} We emailed them.` : mailed === false ? `${said} No email went out.` : said;
+    });
   };
 }
 

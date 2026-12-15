@@ -294,13 +294,13 @@ export const emailOf = (raw) => {
   return e.length <= 254 && /^[^\s@<>()\[\],;:"\\]+@[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/.test(e) ? e : null;
 };
 
-async function sendMail(cfg, to, subject, text) {
-  if (typeof cfg.send === 'function') return cfg.send(to, subject, text); // tests and local development
+export async function sendMail(cfg, to, subject, text, html) {
+  if (typeof cfg.send === 'function') return cfg.send(to, subject, text, html); // tests and local development
   let r;
   try {
     r = await fetch(cfg.api, {
       method: 'POST', headers: { authorization: `Bearer ${cfg.key}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ from: cfg.from, to: [to], subject, text }), signal: AbortSignal.timeout(10_000),
+      body: JSON.stringify({ from: cfg.from, to: [to], subject, text, ...(html ? { html } : {}) }), signal: AbortSignal.timeout(10_000),
     });
   } catch { throw authError(502, 'the email could not be sent: try again'); }
   if (!r.ok) { console.error('mail service refused:', r.status); throw authError(502, 'the email could not be sent: try again'); }
