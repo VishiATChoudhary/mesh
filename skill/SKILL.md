@@ -1,6 +1,6 @@
 ---
 name: mesh
-description: Share this coding session's context with teammates' agents and get context from theirs, through Mesh, without anyone messaging anyone. Use when the user says to share this session or agent, needs context or an answer from a teammate or their agent ("ask Sam's agent", "how did Sam build X", "get the context from @sam"), wants to know what a teammate's agent is doing, or mentions mesh or team context. Also use when a Mesh request for context shows up in this session.
+description: Share this coding session's context with teammates' agents and get context from theirs, through Mesh, without anyone messaging anyone. Use when the user says to share this session or agent, needs context or an answer from a teammate or their agent ("ask Sam's agent", "how did Sam build X", "get the context from @sam"), wants to know what a teammate's agent is doing, needs context from their own other agent sessions on this machine ("my other session", "the agent working on X"), or mentions mesh or team context. Also use when a Mesh request for context shows up in this session.
 ---
 
 # Mesh
@@ -34,6 +34,21 @@ Asking (`agents`, `read`, `ask`, `request`, `inbox`) works from any agent or ter
 session, late answers are kept for the folder you asked from: run `$M inbox` from that same folder.
 
 `<agent>` is `name@owner` (e.g. `api-auth@sam`), or a name that is unique on the team.
+
+## Other sessions on this machine
+
+The user's other agent sessions on this same machine (any Claude Code, Codex, OpenCode, Antigravity or Cursor
+session, in any folder) are readable without sharing anything: nothing goes to the hub. Use this when the user
+mentions "my other session", "the agent working on X", or work that happened in another folder or tool.
+
+```bash
+$M local [words]                    # sessions changed in the last 7 days, newest first; words search titles, folders and what was said (--days 30 for older)
+$M local read <id> [--query "<words>"]   # one session's recent work, or just the parts that mention the words
+$M local ask <id> "<question>"           # a background copy of it answers from its context; the session itself is never touched
+```
+
+`<id>` is the 8 characters `local` prints (4 are enough when unique). `●` marks a session that changed in the
+last 2 minutes, so it is probably running now. Search first, `read` next, `ask` only when reading is not enough.
 
 ## The user needs context from someone
 
