@@ -51,11 +51,12 @@ import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs, claimableDomains, deleteAccount } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie, sendMail } from './accounts.mjs';
+import { makeNotify } from './mail.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'geist-var.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
@@ -76,7 +77,7 @@ function serveStatic(req, res, p) {
   else if (p.startsWith('/dl/') && CLIENT_FILES.includes(p.slice(4))) file = p.slice(4);
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
-  else if (p === '/img/you.jpg') file = 'site/img/you.jpg';
+  else if (p === '/img/you.jpg' || p === '/img/mark.png') file = `site${p}`;
   else if (p === '/og.png' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
   else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
   else if (/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/.test(p)) { // the built pages' files (web/): hashed names, so cached for good
@@ -692,7 +693,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         // lookups of DNS and the creation of things are the costly or spammable ones: cap them per person
         const cap = { 'org/domain/verify': 30, 'org/create': 20, 'org/invite': 60 }[name];
         if (cap && await rateLimited(db, `${name}:${who.user.id}`, cap)) return json(res, 429, { error: 'too many requests: wait a few minutes' });
-        orgHandlers ||= orgRoutes(db, { resolveTxt, mac: (s) => mac(s) });
+        orgHandlers ||= orgRoutes(db, { resolveTxt, mac: (s) => mac(s), notify: makeNotify(db, providers.email, sendMail) });
         return json(res, 200, await orgHandlers[name](b, who.user, { origin: hubOrigin(req).origin }));
       }
       if (TRUST_ROUTES.includes(name)) {
@@ -772,8 +773,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
           const who = await whoAsks(req);
           if (who.error) return json(res, who.error[0], { error: who.error[0] === 401 ? 'not signed in: run `mesh login`' : who.error[1] });
           if (!PEOPLE_ROUTES.includes(name)) return json(res, 403, { error: 'teams on this hub belong to organizations: use `mesh org` and `mesh team`' });
-          peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id });
-          return json(res, 200, await peopleHandlers[name](b, { ...who.user, device: who.device || null }));
+          peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id, notify: makeNotify(db, providers.email, sendMail) });
+          return json(res, 200, await peopleHandlers[name](b, { ...who.user, device: who.device || null }, { origin: hubOrigin(req).origin }));
         }
         const m = t && await Q('memberGet').get(t.m);
         if (!m || m.gone) return json(res, 401, { error: 'not a member of a team on this hub (removed, or the hub was reset): join again with an invite' });

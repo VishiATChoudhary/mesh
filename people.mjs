@@ -3,6 +3,7 @@
 // (a shared team or trust) and rest when they are not. Open access is per team and only where it was set by name.
 // Trust alone shows nothing. Everything here is decided fresh on each request, so a change applies at once.
 import { connected, pruneDisconnected } from './trust.mjs';
+import { shareMail, requestMail } from './mail.mjs';
 
 export const PEOPLE_SCHEMA = `
   CREATE TABLE IF NOT EXISTS uagents (
@@ -25,6 +26,7 @@ export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'A
   'ALTER TABLE uagents ADD COLUMN alias TEXT', // a name the owner chose on the web: it wins over the one the machine publishes
   'ALTER TABLE uagents ADD COLUMN pinned INTEGER']; // its teams were set on the web: they win over the ones the machine publishes
 
+const KINDS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', copilot: 'Copilot' };
 export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare'];
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -35,7 +37,7 @@ const marks = (list) => list.map(() => '?').join(',');
 // handlers keyed by route name: (body, user) -> result; errors carry an HTTP code. user.device is the id of the CLI
 // token that called (null for a browser): one account can run a daemon on several machines, and each one publishes,
 // polls and collects answers only for its own sessions.
-export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, clean, slug, id }) {
+export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, clean, slug, id, notify = async () => false }) {
   // everything that decides what one person reaches: their teams, who shares each, open teams, trust and grants
   async function reach(uid) {
     const mine = await db.all('SELECT t.id, t.name FROM members m JOIN teams t ON t.id = m.team WHERE m.user = ? AND m.gone = 0', [uid]);
@@ -137,13 +139,14 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
     return a.teams ? JSON.parse(a.teams).filter((t) => now.includes(t)) : now;
   };
 
-  async function makeGrant(me, b) {
+  async function makeGrant(me, b, ctx = {}) {
     const to = await person(me, b.to);
     if (to.id === me.id) throw fail(400, 'you already own your agents');
-    let agent = '*', agentName = null;
+    let agent = '*', agentName = null, kind = null;
     if (b.agent && b.agent !== '*') {
       agent = clean(typeof b.agent === 'object' ? b.agent.id : b.agent, 80);
-      const known = await db.get('SELECT local, name FROM uagents WHERE user = ? AND (local = ? OR name = ?)', [me.id, agent, slug(agent)]);
+      const known = await db.get('SELECT local, name, kind FROM uagents WHERE user = ? AND (local = ? OR name = ?)', [me.id, agent, slug(agent)]);
+      kind = known?.kind || null;
       agentName = slug(typeof b.agent === 'object' ? b.agent.name : '') || known?.name || slug(agent);
       if (known && agent === known.name) agent = known.local;
     }
@@ -155,7 +158,13 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
     if (was) await db.run('UPDATE ugrants SET level = ?, expires = ?, agent_name = ? WHERE id = ?', [level, expires, agentName, g.id]);
     else await db.run('INSERT INTO ugrants (id, owner, agent, agent_name, to_user, level, expires, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [g.id, g.owner, g.agent, g.agent_name, g.to_user, g.level, g.expires, g.created]);
     wake(`m:${to.id}`);
-    return { ...g, owner_name: me.handle, to_name: to.handle, active: true };
+    // the first time something is shared with them, they hear about it by email; changing the level later is quiet
+    let mailed;
+    if (!was && level !== 'none' && ctx.origin) {
+      const from = me.name || me.handle;
+      mailed = await notify(to.id, shareMail({ origin: ctx.origin, from, handle: me.handle, agent: agent === '*' ? null : agentName, kind: KINDS[kind] || kind, level, to: to.handle ? `@${to.handle}` : 'you' }));
+    }
+    return { ...g, owner_name: me.handle, to_name: to.handle, active: true, mailed };
   }
   const grantView = (g) => ({ id: g.id, owner: { handle: g.owner_name }, to: { handle: g.to_name }, agent: g.agent, agentName: g.agent_name, level: g.level, expiresAt: g.expires || null, active: Boolean(g.active) });
   const REQ = 'SELECT r.*, f.handle AS from_handle, f.name AS from_name, t.handle AS to_handle, t.name AS to_name FROM urequests r JOIN users f ON f.id = r.from_user JOIN users t ON t.id = r.to_user';
@@ -335,7 +344,10 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       out.sort((x, y) => Number(y.you) - Number(x.you) || String(x.handle).localeCompare(String(y.handle)));
       return { members: out };
     },
-    async grant(b, me) { return { grant: grantView(await makeGrant(me, b)) }; },
+    async grant(b, me, ctx) {
+      const g = await makeGrant(me, b, ctx);
+      return { grant: grantView(g), ...(g.mailed !== undefined ? { mailed: g.mailed } : {}) };
+    },
     async grants(b, me) {
       const sel = 'SELECT g.*, o.handle AS owner_name, t.handle AS to_name FROM ugrants g JOIN users o ON o.id = g.owner JOIN users t ON t.id = g.to_user WHERE (g.expires IS NULL OR g.expires > ?)';
       const now = Date.now();
@@ -350,7 +362,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       await db.run('DELETE FROM ugrants WHERE id = ?', [g.id]);
       return { ok: true };
     },
-    async request(b, me) {
+    async request(b, me, ctx = {}) {
       const to = await person(me, b.to);
       if (to.id === me.id) throw fail(400, 'that is you');
       const about = clean(b.about, LIMITS.question);
@@ -361,14 +373,15 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       await db.run("INSERT INTO urequests (id, from_user, to_user, agent, agent_name, about, level, status, created, updated) VALUES (?, ?, ?, NULL, ?, ?, ?, 'pending', ?, ?)",
         [rid, me.id, to.id, b.agent ? slug(b.agent) : null, about, b.level === 'read' ? 'read' : 'ask', now, now]);
       wake(`m:${to.id}`);
-      return { request: requestView(await db.get(`${REQ} WHERE r.id = ?`, [rid])) };
+      const mailed = ctx.origin ? await notify(to.id, requestMail({ origin: ctx.origin, from: me.name || me.handle, question: about, to: `@${to.handle}` })) : undefined;
+      return { request: requestView(await db.get(`${REQ} WHERE r.id = ?`, [rid])), ...(mailed !== undefined ? { mailed } : {}) };
     },
     async requests(b, me) {
       const incoming = await db.all(`${REQ} WHERE r.to_user = ? ORDER BY r.created DESC LIMIT 50`, [me.id]);
       const outgoing = await db.all(`${REQ} WHERE r.from_user = ? ORDER BY r.created DESC LIMIT 50`, [me.id]);
       return { incoming: incoming.map(requestView), outgoing: outgoing.map(requestView) };
     },
-    async respond(b, me) {
+    async respond(b, me, ctx) {
       const r = await db.get(`${REQ} WHERE r.id = ?`, [String(b.id || '')]);
       if (!r || r.to_user !== me.id) throw fail(404, 'no such request to you (`mesh requests` lists them)');
       if (r.status !== 'pending') throw fail(409, `that request was already ${r.status}`);
@@ -378,7 +391,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
         return { ok: true };
       }
       if (b.action !== 'grant') throw fail(400, 'action is grant or decline');
-      const g = await makeGrant(me, { to: r.from_handle, agent: b.agent, level: b.level || r.level, hours: b.hours });
+      const g = await makeGrant(me, { to: r.from_handle, agent: b.agent, level: b.level || r.level, hours: b.hours }, ctx);
       await db.run("UPDATE urequests SET status = 'granted', agent = ?, agent_name = ?, level = ?, updated = ? WHERE id = ?", [g.agent, g.agent_name, g.level, Date.now(), r.id]);
       wake(`m:${r.from_user}`);
       return { ok: true, grant: grantView(g) };

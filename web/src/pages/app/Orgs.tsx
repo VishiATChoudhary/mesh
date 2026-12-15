@@ -212,14 +212,18 @@ function Invite({ orgId, owner, made, onMade }: { orgId: string; owner: boolean;
   const [team, setTeam] = useState("");
   const teams = S.teams.filter((t) => t.org === orgId && !t.everyone);
   const a = audience(who);
-  const make = () => act(() => post<{ invite: { url: string } }>("org/invite", { org: orgId, role, ...(team ? { team } : {}), ...(who.trim() ? { for: who.trim() } : {}) }), (r) => {
-    onMade({ org: orgId, url: (r as { invite: { url: string } }).invite.url, for: who.trim() });
+  const make = () => act(() => post<{ invite: { url: string; mailed?: boolean } }>("org/invite", { org: orgId, role, ...(team ? { team } : {}), ...(who.trim() ? { for: who.trim() } : {}) }), (r) => {
+    const inv = (r as { invite: { url: string; mailed?: boolean } }).invite;
+    const to = who.trim();
+    onMade({ org: orgId, url: inv.url, for: to });
     setWho("");
+    if (inv.mailed) return `Invite emailed to ${to}.`;
+    if (inv.mailed === false) return `Invite ready, but no email went out to ${to}. Copy the link and send it.`;
     return "Invite link ready. Copy it and send it.";
   });
   return (
     <section className="block">
-      <Head title="Invite people" note="Mesh sends no email: copy the link and send it yourself. Links last 7 days." />
+      <Head title="Invite people" note="Invite an email address and Mesh emails them. Leave it empty for a link to send yourself. Invites last 7 days." />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); make(); }}>
         <label className="field field-grow">
           <span>Who</span>
