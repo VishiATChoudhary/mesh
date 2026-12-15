@@ -77,7 +77,7 @@ function serveStatic(req, res, p) {
   else if (p.startsWith('/dl/') && CLIENT_FILES.includes(p.slice(4))) file = p.slice(4);
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
-  else if (p === '/img/you.jpg') file = 'site/img/you.jpg';
+  else if (p === '/img/you.jpg' || p === '/img/mark.png') file = `site${p}`;
   else if (p === '/og.png' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
   else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
   else if (/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/.test(p)) { // the built pages' files (web/): hashed names, so cached for good
