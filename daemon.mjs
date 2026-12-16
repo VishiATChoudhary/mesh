@@ -3,7 +3,7 @@
 // answer each, and files answers to my own questions into the asking session's inbox.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FILES, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
+import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
 import { readSince, format, transcriptMtime } from './transcript.mjs';
 import * as child from './child.mjs';
 import { activeSessions, findSession, nameFor } from './local.mjs';
@@ -94,8 +94,21 @@ function pump() {
 export let spawnImpl; // tests swap in a fake
 export const _setSpawn = (fn) => { spawnImpl = fn; };
 
+// A journal kept on the hub (an agent in an app or in the cloud, connected by its key) has no machine of its own:
+// this one answers for it, from the journal the hub hands over with the question. Nothing of it is kept in shares.
+export function hostedShare(ask) {
+  if (!ask.hosted || !/^j-[a-z0-9._-]+$/.test(String(ask.local))) return null;
+  const dir = path.join(HOME, 'hosted');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, `${ask.local}.jsonl`);
+  const lines = String(ask.hosted.digest || '').split(/\n\n(?=(?:AGENT|USER): )/).map((t) => t.trim()).filter(Boolean)
+    .map((t) => JSON.stringify({ role: t.startsWith('USER: ') ? 'user' : 'assistant', text: t.replace(/^(AGENT|USER): /, '') }));
+  fs.writeFileSync(file, lines.length ? `${lines.join('\n')}\n` : '', { mode: 0o600 });
+  return { local: ask.local, sessionId: ask.local, kind: 'journal', transcript: file, name: String(ask.hosted.name || ask.local.slice(2)), cwd: '', hosted: true };
+}
+
 async function answer(ask) {
-  const share = shares().find((s) => s.local === ask.local && !s.pending);
+  const share = shares().find((s) => s.local === ask.local && !s.pending) || hostedShare(ask);
   if (!share) return call('answer', { id: ask.id, error: 'that session is not shared any more' });
   if (share.budget && answeredToday(share.local) >= share.budget) {
     record(share, ask, { error: 'daily budget reached' });
@@ -104,6 +117,7 @@ async function answer(ask) {
   const cfg = config();
   const key = `${ask.conv}:${ask.local}`;
   const conv = readJSON(FILES.state, {}).convs?.[key] || { local: ask.local, asker: ask.from, turns: [] };
+  if (share.hosted) { conv.fork = null; conv.synced = 0; } // the journal file is rewritten each time: always a fresh replay
   const p = child.plan(conv, share);
   if (p.error) return call('answer', { id: ask.id, error: p.error });
   if (p.retire) child.cleanup(p.retire, share.sessionId);

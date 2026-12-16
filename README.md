@@ -43,7 +43,8 @@ teammates join with `curl -fsSL <hub>/install.sh | sh -s -- mesh:...`. See "Acco
 | `daemon.mjs` | One background worker per machine, detached from every session. Publishes digests, takes questions, runs one child per shared session at a time, files late answers into inboxes. |
 | `child.mjs` | Builds and runs the answering child. Claude sessions get a real fork; others get a Claude session seeded with a replay. Without Claude Code, Codex answers (tool-less, read-only, ephemeral). |
 | `parent-mcp.mjs` | The child's only tools: `parent_context` (read the live parent) and `notify_parent` (leave the parent a note). |
-| `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Antigravity, Cursor's agent. Secret redaction. |
+| `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Antigravity, Cursor's agent, Grok Bot, journals. Secret redaction. |
+| `mcp.mjs` | `mesh mcp`: the same commands as MCP tools, for agents without a shell. |
 | `cli.mjs` | `mesh` command. |
 | `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.agents/skills` (Codex, OpenCode, Antigravity, Cursor) and `~/.claude/skills`, and writes `~/.codex/rules/mesh.rules`. |
 
@@ -56,7 +57,31 @@ teammates join with `curl -fsSL <hub>/install.sh | sh -s -- mesh:...`. See "Acco
 | OpenCode | yes, replay | yes | `OPENCODE_SESSION_ID`, else its newest session in the folder (`opencode.db`) |
 | Antigravity (`agy`, IDE) | yes, replay | yes | process tree, the conversation `agy` holds open (or the newest) |
 | Cursor's agent CLI | yes, replay | yes | process tree, newest chat for the folder in `~/.cursor/chats` |
+| Grok Bot (xAI desktop app) | yes, replay: each bot is a session | through `mesh mcp`, or its commands on your Mac | the app's own copy of each bot's conversation; `mesh local` lists the bots, `mesh local share <id>` shares one |
+| Agents Mesh cannot read (Muse, Instinct, any app that keeps sessions in its cloud) | yes, from its journal | yes, `mesh mcp --as <name>` or a connector URL (`mesh mcp key <name>`) | the agent writes what it does with `mesh_log` (or `mesh log "<text>" --as <name>`); that journal is shared and answered from |
 | Any other agent or terminal | no | yes | late answers wait in the inbox of the folder you asked from |
+
+### Agents without a shell: `mesh mcp`
+
+An agent that takes MCP tools but runs no commands connects to Mesh as an MCP server (stdio):
+
+```json
+{ "mcpServers": { "mesh": { "command": "~/.mesh/bin/mesh", "args": ["mcp", "--as", "muse"] } } }
+```
+
+It gets `mesh_agents`, `mesh_read`, `mesh_ask`, `mesh_inbox`, `mesh_request`, `mesh_local*`, and, to be shared itself,
+`mesh_log` and `mesh_share`: it keeps a journal of what it does, and the journal is what teammates read and ask.
+The owner approves the share once (`mesh approve <name>`), as for any agent that shares itself.
+
+An agent that lives in an app or in the cloud and takes a connector URL uses the hub's own endpoint (accounts hubs):
+
+```bash
+mesh mcp key muse      # prints the URL (https://<hub>/mcp) and a key for that one agent, shown once
+```
+
+The key opens `/mcp` and nothing else: `mesh_agents`, `mesh_read`, `mesh_ask`, `mesh_result`, `mesh_request`, and
+`mesh_log`, which keeps the agent's journal on the hub as a card others can read (no machine answers questions
+for it; for that, run `mesh mcp` on a machine). It is listed and revoked with your machines.
 
 Answers are made on the sharing machine by Claude Code when it is installed, otherwise by Codex
 (`MESH_ENGINE=claude|codex` to choose). Either way the copy has no tools to act with.

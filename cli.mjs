@@ -7,8 +7,8 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
 import { accountCommands } from './cli-accounts.mjs';
-import { detectSession, parentAgent, locate, KINDS } from './transcript.mjs';
-import { listSessions, findSession, readLocal, ago, shortId } from './local.mjs';
+import { detectSession, parentAgent, locate, journalAdd, journalId, KINDS, KIND_NAMES } from './transcript.mjs';
+import { listSessions, findSession, readLocal, nameFor, ago, shortId } from './local.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the hub this copy was installed from (install.sh writes it), else a local one
@@ -33,6 +33,7 @@ On this machine
   mesh local [words] [--days 7]            your agent sessions here, newest first; words search them
   mesh local read <id> [--query "<words>"] one session's recent work, or the parts that mention the words
   mesh local ask <id> "<question>"          a background copy of it answers; the session is never touched
+  mesh local share <id> [--name N]         put one on the Mesh from outside it (Grok Bot bots, any session listed)
 
 Get going (an invite link, without an account)
   mesh team create <team> [--hub URL] [--as NAME]   start a team; prints an invite link for teammates
@@ -70,12 +71,15 @@ Machine
   mesh ui [--port 4790]                    the console in your browser
   mesh status | mesh stop | mesh logs
   mesh install-skill                       add the skill to Claude Code and Codex
+  mesh mcp --as <name>                     Mesh as an MCP server (stdio), for agents that take tools but run no shell
+  mesh mcp key <name>                      a connector URL and key for an agent in an app or in the cloud (Muse, Instinct, ...)
+  mesh log "<text>" --as <name>            an agent Mesh cannot read keeps a journal; share it: mesh local share j-<name>
   mesh hub [--port 8790] [--db FILE]       run a hub (the shared service)
 
 <agent> is name@owner, or a name that is unique on the team.`;
 
-const BOOLEAN = new Set(['all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this']);
-function flags(argv) {
+const BOOLEAN = new Set(['user', 'needs-approval', 'all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this']);
+export function flags(argv) {
   const pos = [], f = {};
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -107,7 +111,11 @@ const me = (f = {}) => {
 };
 // Who is asking, for the inbox where late answers land: the agent session when there is one, otherwise the tool
 // and folder this runs in (a terminal, an agent Mesh cannot read), so `mesh inbox` from the same folder finds them.
+const slug = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 const caller = (f = {}) => {
+  // an agent Mesh cannot read says who it is (mesh mcp --as muse, MESH_CALLER=muse): its inbox goes by that name
+  const named = slug(typeof f.as === 'string' ? f.as : process.env.MESH_CALLER);
+  if (named && !f.session) return { key: `agent:${named}`, session: null, from: named };
   try { const s = me(f); return { key: s.sessionId, session: s, from: shares().find((x) => x.local === s.sessionId)?.name || `${s.kind}-${path.basename(process.cwd())}` }; } catch {}
   const tool = parentAgent()?.kind || String(process.env.TERM_PROGRAM || 'shell').toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 20) || 'shell';
   return { key: `${tool}:${process.cwd()}`, session: null, from: `${tool}-${path.basename(process.cwd())}` };
@@ -507,7 +515,7 @@ COMMANDS.active = async ({ pos }) => {
 // The agent sessions on this machine: list and search them, read one, or ask one (a background copy answers, the session
 // is never touched). All local: nothing goes to the hub.
 COMMANDS.local = async ({ pos, f }) => {
-  const NAMES = { claude: 'Claude', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', cursor: 'Cursor' };
+  const NAMES = new Proxy({ ...KIND_NAMES, claude: 'Claude' }, { get: (o, k) => o[k] || String(k) });
   let self = null;
   try { self = me(f).sessionId; } catch {}
   const shared = new Map(shares().map((x) => [x.local, x.name]));
@@ -517,6 +525,25 @@ COMMANDS.local = async ({ pos, f }) => {
     const s = await findSession(ref);
     const body = readLocal(s, { query: typeof f.query === 'string' ? f.query : '' });
     return `${shortId(s.id)} ${NAMES[s.kind]} in ${s.project || '?'} (${ago(s.at)})${s.title ? `: ${s.title}` : ''}\n\n${body || (f.query ? 'Nothing in it mentions that.' : '(nothing yet)')}`;
+  }
+  if (sub === 'share') {
+    // put a session found here on the Mesh without being in it: the way for agents that run no commands (Grok Bot)
+    if (!ref) throw new Error('usage: mesh local share <id> [--name N] [--summary S]');
+    need();
+    const s = await findSession(ref);
+    const waits = Boolean(f['needs-approval']) && !config().autoApprove; // an agent sharing its own journal waits for its owner
+    const teams = signedIn() ? await ACCOUNTS.shareTeams(f.team) : undefined;
+    const earlier = shares().find((x) => x.local === s.id);
+    const name = String(f.name || twoWords(f.summary) || earlier?.name || nameFor(s)).toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+    const share = { local: s.id, sessionId: s.id, kind: s.kind, transcript: s.transcript, cwd: s.cwd, project: s.project, name, summary: typeof f.summary === 'string' ? f.summary.slice(0, 300) : '',
+      ...(typeof f.model === 'string' ? { model: f.model } : {}), ...(Number(f.budget) > 0 ? { budget: Math.floor(Number(f.budget)) } : {}), ...(teams !== undefined ? { teams: teams?.ids, teamNames: teams?.names } : {}), at: Date.now() };
+    update(FILES.shares, [], (list) => { const i = list.findIndex((x) => x.local === s.id); if (i >= 0) list[i] = { ...list[i], ...share, ...(waits && list[i].pending ? {} : { pending: undefined }) }; else list.push({ ...share, ...(waits ? { pending: true } : {}) }); });
+    update(FILES.state, {}, (st) => { if (st.gone) st.gone = st.gone.filter((g) => g !== s.id); });
+    ensureDaemon();
+    try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {}
+    const c = config();
+    if (shares().find((x) => x.local === s.id)?.pending) return `Waiting for ${c.user?.handle || c.member.name} to approve putting ${name} on the Mesh. Nothing is shared until they run \`mesh approve ${name}\`.`;
+    return `Sharing ${shortId(s.id)} (${NAMES[s.kind]}${s.project ? `, ${s.project}` : ''}) as ${name}@${c.user?.handle || c.member.name}. A background copy answers for it; the session is never touched. To let someone read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask\`.`;
   }
   if (sub === 'ask') {
     const question = rest.join(' ').trim();
@@ -545,8 +572,31 @@ COMMANDS.local = async ({ pos, f }) => {
     const live = Date.now() - s.at < 2 * 60_000 ? '●' : '○';
     return `${live} ${shortId(s.id)}  ${NAMES[s.kind].padEnd(11)} ${(s.project || '-').slice(0, 18).padEnd(18)} ${ago(s.at).padEnd(8)} ${s.title || '(no prompt yet)'}${marks.length ? `  [${marks.join(', ')}]` : ''}${s.last && s.last !== s.title ? `\n    last asked: ${s.last}` : ''}`;
   });
-  return `${query ? `Sessions mentioning "${query}"` : 'Agent sessions on this machine'} (● changed in the last 2 minutes):\n\n${lines.join('\n')}\n\nRead one: mesh local read <id> [--query "<words>"]   Ask one: mesh local ask <id> "<question>"`;
+  return `${query ? `Sessions mentioning "${query}"` : 'Agent sessions on this machine'} (● changed in the last 2 minutes):\n\n${lines.join('\n')}\n\nRead one: mesh local read <id> [--query "<words>"]   Ask one: mesh local ask <id> "<question>"   Share one: mesh local share <id>`;
 };
+
+// An agent Mesh cannot read (its sessions live in an app or in the cloud) keeps its own journal: what it is doing,
+// what it decided. The journal is what gets shared and what its background copy answers from.
+COMMANDS.log = async ({ pos, f }) => {
+  const name = slug(typeof f.as === 'string' ? f.as : process.env.MESH_CALLER);
+  const text = pos.join(' ').trim();
+  if (!name || !text) throw new Error('usage: mesh log "<what you did or decided>" --as <agent name>   (then: mesh local share j-<agent name>)');
+  journalAdd(name, text, f.user ? 'user' : 'assistant');
+  const id = journalId(name);
+  return shares().some((x) => x.local === id) ? `Logged to ${name}'s journal (shared).` : `Logged to ${name}'s journal. Put it on the Mesh: mesh local share ${id} --name ${name}`;
+};
+
+// MCP server over stdio, for agents that take tools but run no shell: mesh mcp --as <agent name>
+COMMANDS.mcp = async ({ pos, f }) => {
+  if (pos[0] === 'key') {
+    // an agent that lives in an app or in the cloud takes a connector URL instead: a key of its own opens the hub's /mcp
+    const c = need();
+    if (!c.user) throw new Error('agent keys need a hub with accounts: sign in with `mesh login`');
+    if (!pos[1]) throw new Error('usage: mesh mcp key <agent name>');
+    const r = await call('tokens/agent', { name: pos[1] });
+    return `A key for ${r.name}. It is shown once; it lets that agent read and ask what you can, nothing else.\n\n  URL     ${r.url}\n  Header  Authorization: Bearer ${r.key}\n\nWhere an app only takes a URL: ${r.url}?key=${r.key}\nIt is listed with your machines on the web (Settings), where you can revoke it.`;
+  }
+  await (await import('./mcp.mjs')).serve({ as: typeof f.as === 'string' ? f.as : process.env.MESH_CALLER }); return new Promise(() => {}); };
 
 COMMANDS.leave = async () => { need(); await call('leave'); fs.rmSync(FILES.config, { force: true }); return 'Left the team.'; };
 

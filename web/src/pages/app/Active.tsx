@@ -9,7 +9,7 @@ import { ease } from "./Share";
 import "./active.css";
 
 /* ══ Active agents ═════════════════════════════════════════
-   The agent sessions on your machines (Claude Code, Codex, Antigravity), as each machine's Mesh worker lists them:
+   The agent sessions on your machines (Claude Code, Codex, Antigravity, Grok Bot, journals), as each machine's Mesh worker lists them:
    kind, folder and when it last moved, a title only where you turned titles on. Share one with a click; the machine
    picks it up on its next beat and it shows under Shared by you. Only you see this list. */
 
@@ -18,7 +18,7 @@ export type Local = {
   device: string; deviceName: string; online: boolean; titles: boolean; shared: boolean; sharing: boolean;
 };
 
-const NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity" };
+const NAMES: Record<string, string> = { claude: "Claude Code", codex: "Codex", antigravity: "Antigravity", grokbot: "Grok Bot", journal: "Agent journal" };
 const LIVE_MS = 2 * 60_000;
 const since = (t: number) => {
   const s = Math.max(0, (Date.now() - t) / 1000);

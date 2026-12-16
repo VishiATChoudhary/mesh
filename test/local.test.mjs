@@ -11,6 +11,8 @@ process.env.MESH_CODEX_HOME = path.join(root, 'codex');
 process.env.MESH_OPENCODE_DB = path.join(root, 'none.db');
 process.env.MESH_AGY_HOME = path.join(root, 'agy');
 process.env.MESH_CURSOR_HOME = path.join(root, 'cursor');
+process.env.MESH_GROKBOT_HOME = path.join(root, 'grokbot');
+process.env.MESH_HOME = path.join(root, 'mesh');
 const { listSessions, findSession, readLocal } = await import('../local.mjs');
 
 const line = (o) => `${JSON.stringify(o)}\n`;

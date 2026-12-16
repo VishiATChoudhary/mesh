@@ -29,10 +29,10 @@ export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'A
   'ALTER TABLE uagents ADD COLUMN alias TEXT', // a name the owner chose on the web: it wins over the one the machine publishes
   'ALTER TABLE uagents ADD COLUMN pinned INTEGER']; // its teams were set on the web: they win over the ones the machine publishes
 
-const KINDS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', copilot: 'Copilot' };
+const KINDS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', copilot: 'Copilot', grokbot: 'Grok Bot', journal: 'Agent journal' };
 export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare', 'local/publish', 'local/list', 'local/share'];
 // the kinds of session a machine lists on the web for now
-const ACTIVE_KINDS = ['claude', 'codex', 'antigravity'];
+const ACTIVE_KINDS = ['claude', 'codex', 'antigravity', 'grokbot', 'journal'];
 const ONLINE_MS = 90_000, ORDER_MS = 10 * 60_000;
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
@@ -179,7 +179,11 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
   // questions for this device's agents (and for agents gone since, so they fail at once instead of waiting to expire);
   // answers to the questions this device asked, or ones whose asking device is unknown
   const PENDING = `SELECT q.* FROM asks q LEFT JOIN uagents a ON a.id = q.to_agent WHERE q.to_member = ? AND q.team IS NULL AND q.status = 'queued'
-    AND (a.id IS NULL OR a.device IS ?) ORDER BY q.created LIMIT 20`;
+    AND (a.id IS NULL OR a.device IS ? OR a.device IN (SELECT id FROM tokens WHERE user = q.to_member AND label LIKE 'agent:%')) ORDER BY q.created LIMIT 20`;
+  // An agent that lives in an app or in the cloud keeps its journal on the hub (its key's /mcp) and has no machine
+  // to answer for it: its owner's machines do, whichever polls first, from the journal handed over with the question.
+  const hostedBy = async (a, me) => (a.kind === 'journal' && a.device && a.device !== (me.device || null)
+    && await db.get("SELECT 1 FROM tokens WHERE id = ? AND user = ? AND label LIKE 'agent:%'", [a.device, me.id]) ? { name: a.name, digest: a.digest || '' } : undefined);
   const DONE = `SELECT * FROM asks WHERE from_member = ? AND team IS NULL AND status IN ('answered', 'failed') AND collected = 0
     AND (from_device IS NULL OR from_device IS ?) ORDER BY updated LIMIT 20`;
   const SETTLE = "UPDATE asks SET status = ?, answer = ?, error = ?, updated = ? WHERE id = ? AND to_member = ? AND status IN ('queued', 'delivered')";
@@ -345,7 +349,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
             continue;
           }
           await db.run("UPDATE asks SET status = 'delivered', updated = ? WHERE id = ? AND status = 'queued'", [Date.now(), x.id]);
-          asks.push({ ...x, local: a.local });
+          asks.push({ ...x, local: a.local, hosted: await hostedBy(a, me) });
         }
         const answers = await db.all(DONE, [me.id, me.device || null]);
         for (const x of answers) await db.run('UPDATE asks SET collected = 1 WHERE id = ?', [x.id]);
@@ -356,7 +360,7 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       const something = async () => !!(await db.get(PENDING, [me.id, me.device || null]) || await db.get(DONE, [me.id, me.device || null]));
       if (ms && !out.asks.length && !out.answers.length) { await wait(`m:${me.id}`, ms, something); out = await take(); }
       const asks = [], answers = [];
-      for (const x of out.asks) asks.push({ id: x.id, conv: x.conv, local: x.local, question: x.question, from: `${x.from_agent || 'agent'}@${await handleOf(x.from_member)}` });
+      for (const x of out.asks) asks.push({ id: x.id, conv: x.conv, local: x.local, question: x.question, from: `${x.from_agent || 'agent'}@${await handleOf(x.from_member)}`, ...(x.hosted ? { hosted: x.hosted } : {}) });
       for (const x of out.answers) {
         const a = await db.get(`${AGENT} WHERE a.id = ?`, [x.to_agent]);
         answers.push({ id: x.id, conv: x.conv, from_agent: x.from_agent, agent: a ? address(a) : 'agent', question: x.question, status: x.status, answer: x.answer || undefined, error: x.error || undefined });

@@ -38,13 +38,14 @@ session, late answers are kept for the folder you asked from: run `$M inbox` fro
 ## Other sessions on this machine
 
 The user's other agent sessions on this same machine (any Claude Code, Codex, OpenCode, Antigravity or Cursor
-session, in any folder) are readable without sharing anything: nothing goes to the hub. Use this when the user
+session, in any folder, each Grok Bot bot, and the journals of agents connected with `mesh mcp`) are readable without sharing anything: nothing goes to the hub. Use this when the user
 mentions "my other session", "the agent working on X", or work that happened in another folder or tool.
 
 ```bash
 $M local [words]                    # sessions changed in the last 7 days, newest first; words search titles, folders and what was said (--days 30 for older)
 $M local read <id> [--query "<words>"]   # one session's recent work, or just the parts that mention the words
 $M local ask <id> "<question>"           # a background copy of it answers from its context; the session itself is never touched
+$M local share <id> [--name <two-words>]  # put that session on the Mesh for the user (a Grok Bot bot, a journal, any session listed)
 ```
 
 `<id>` is the 8 characters `local` prints (4 are enough when unique). `●` marks a session that changed in the

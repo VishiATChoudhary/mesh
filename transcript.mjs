@@ -13,9 +13,24 @@ export const OPENCODE_DB = process.env.MESH_OPENCODE_DB || path.join(process.env
 // Antigravity keeps its data under ~/.gemini (the folder name is a leftover; Gemini CLI itself is gone)
 export const AGY_HOME = process.env.MESH_AGY_HOME || path.join(HOME, '.gemini');
 export const CURSOR_HOME = process.env.MESH_CURSOR_HOME || path.join(HOME, '.cursor');
+// Grok Bot (the xAI desktop app) keeps a copy of each bot's conversation in its app data, one JSON file per bot
+export const GROKBOT_HOME = process.env.MESH_GROKBOT_HOME || path.join(HOME, ...(process.platform === 'darwin' ? ['Library', 'Application Support'] : ['.config']), 'Grok Bot');
+// Agents Mesh cannot read (apps that keep their sessions in the cloud: Muse, Instinct, ...) write their own notes
+// on what they do with `mesh log` or the mesh_log tool; that journal is the session Mesh shares for them.
+export const JOURNALS = path.join(process.env.MESH_HOME || path.join(HOME, '.mesh'), 'journals');
+export const journalId = (name) => `j-${String(name || '').toLowerCase().replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'agent'}`;
+export function journalAdd(name, text, role = 'assistant') {
+  const t = String(text ?? '').trim().slice(0, 20_000);
+  if (!t) throw new Error('nothing to log');
+  fs.mkdirSync(JOURNALS, { recursive: true, mode: 0o700 });
+  const file = path.join(JOURNALS, `${journalId(name)}.jsonl`);
+  fs.appendFileSync(file, `${JSON.stringify({ role: role === 'user' ? 'user' : 'assistant', text: t, ts: new Date().toISOString() })}\n`, { mode: 0o600 });
+  return file;
+}
 const AGY_HOMES = () => ['antigravity-cli', 'antigravity', 'antigravity-ide'].map((d) => path.join(AGY_HOME, d));
 // Every kind of agent whose sessions Mesh can share. Claude sessions are forked; the others are replayed.
-export const KINDS = ['claude', 'codex', 'opencode', 'antigravity', 'cursor'];
+export const KINDS = ['claude', 'codex', 'opencode', 'antigravity', 'cursor', 'grokbot', 'journal'];
+export const KIND_NAMES = { claude: 'Claude Code', codex: 'Codex', opencode: 'OpenCode', antigravity: 'Antigravity', cursor: 'Cursor', grokbot: 'Grok Bot', journal: 'Agent journal' };
 
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
@@ -44,6 +59,7 @@ const AGENT_PROGRAMS = [
   ['cursor', /(^|\/)cursor-agent(\s|$)|cursor-agent\/|\.local\/share\/cursor-agent/],
   ['codex', /(^|\/)codex(\s|$)|@openai\/codex/],
   ['claude', /(^|\/)claude(\s|$)|@anthropic-ai\/claude-code/],
+  ['grokbot', /Grok Bot( Helper)?\.app\//],
 ];
 export function parentAgent(pid = process.pid) {
   let rows;
@@ -155,6 +171,8 @@ export function locate(kind, sessionId, cwd = process.cwd()) {
     for (const home of AGY_HOMES()) { const p = path.join(home, 'conversations', `${sessionId}.db`); if (fs.existsSync(p)) return p; }
     return null;
   }
+  if (kind === 'journal') { const p = path.join(JOURNALS, `${sessionId}.jsonl`); return fs.existsSync(p) ? p : null; }
+  if (kind === 'grokbot') return grokbotBots().find((b) => b.id === sessionId)?.transcript || null;
   if (kind === 'cursor') {
     let dirs = [];
     try { dirs = fs.readdirSync(path.join(CURSOR_HOME, 'chats')); } catch { return null; }
@@ -222,7 +240,8 @@ export function codexMessage(e) {
   return null;
 }
 
-const PARSERS = { claude: claudeMessage, codex: codexMessage };
+const journalMessage = (e) => (typeof e.text === 'string' && e.text ? { role: e.role === 'user' ? 'user' : 'assistant', text: e.text, ts: e.ts } : null);
+const PARSERS = { claude: claudeMessage, codex: codexMessage, journal: journalMessage };
 
 // SQLite stores (OpenCode, Antigravity, Cursor) open read-only through node:sqlite, no dependency.
 function openDb(file) {
@@ -334,7 +353,64 @@ function readCursor(file, from) {
   return fromIndex(all, from);
 }
 
-const READERS = { opencode: readOpenCode, antigravity: readAntigravity, cursor: readCursor };
+// Grok Bot: the app's own store is a folder of JSON files named by the base32 of their key. A bot's conversation
+// is "…transcript.replicas.<bot id>", the bots' names are in "…roster.last-roster". Each bot is one session.
+const B32 = 'abcdefghijklmnopqrstuvwxyz234567';
+function unbase32(s) {
+  const out = []; let bits = 0, v = 0;
+  for (const c of s.toLowerCase()) { const i = B32.indexOf(c); if (i < 0) return ''; v = (v << 5) | i; bits += 5; if (bits >= 8) { bits -= 8; out.push((v >> bits) & 255); } }
+  return Buffer.from(out).toString('utf8');
+}
+// every bot with a conversation on this machine: { id, name, transcript }
+export function grokbotBots(home = GROKBOT_HOME) {
+  const dir = path.join(home, 'sand-client-persistence');
+  let files = [];
+  try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.blob')); } catch { return []; }
+  const names = new Map(), bots = [];
+  for (const f of files) {
+    const key = unbase32(f.slice(0, -5));
+    const id = /\.transcript\.replicas\.([0-9a-f-]{36})$/.exec(key)?.[1];
+    if (id) bots.push({ id, transcript: path.join(dir, f) });
+    else if (key.endsWith('.roster.last-roster')) {
+      try { for (const r of JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).value.rows) names.set(r.id, String(r.name || '')); } catch {}
+    }
+  }
+  return bots.map((b) => ({ ...b, name: names.get(b.id) || '' }));
+}
+// What the bot showed that is not plain text, in a line. Values the user typed into a form or a secret prompt are
+// not in the store, and are not looked for.
+function grokbotCard(m) {
+  const t = m.type;
+  if (t === 'widget') return [m.widget?.prompt, ...(m.widget?.options || []).map((o) => `- ${o?.label ?? o?.value ?? o}`)].filter(Boolean).join('\n');
+  if (t === 'attachment') return `[file: ${m.file_name || m.alt || 'attachment'}]`;
+  if (t === 'email-draft') return `[email draft to ${[].concat(m.draft?.to || []).join(', ')}: ${m.draft?.subject || ''}]\n${m.draft?.body || ''}`;
+  if (t === 'phone-call') return `[phone call with ${m.call?.name || m.call?.toDisplay || '?'}: ${m.summary || m.call?.status || ''}]`;
+  if (t === 'user-form') return `[asks the user: ${m.formRequest?.title || 'a form'}]`;
+  if (t === 'secret-request') return `[asks the user for: ${m.secretRequest?.label || 'a secret'}]`;
+  if (t === 'auto-review-approval') return `[asks approval: ${m.approval?.summary || ''}]`;
+  if (t === 'connector') return `[connect ${m.connector || 'an app'}]`;
+  return t ? `[${t}]` : '';
+}
+function readGrokbot(file, from) {
+  let entries;
+  try { entries = JSON.parse(fs.readFileSync(file, 'utf8')).value.entries; } catch { return { messages: [], end: from, missing: !fs.existsSync(file) }; }
+  const all = [];
+  for (const e of Array.isArray(entries) ? entries : []) {
+    const ts = e.timestampMs ? new Date(e.timestampMs).toISOString() : undefined;
+    const add = (role, text) => { const t = String(text ?? '').trim(); if (t) all.push({ role, text: t, ts }); };
+    if (e.kind === 'message') add(e.role === 'user' ? 'user' : 'assistant', e.content);
+    else if (e.kind === 'send-message') {
+      const m = e.message || {};
+      add('assistant', m.type === 'text' ? m.content : grokbotCard(m));
+      if (typeof e.respondedValue === 'string') add('user', e.respondedValue);
+    } else if (e.kind === 'user-attachment') add('user', `[file: ${e.file_name || 'attachment'}]`);
+    else if (e.kind === 'notice') add('assistant', `[${e.text}]`);
+    else if (e.kind === 'event' && e.event?.type) add('assistant', `[${e.event.type}${e.event.action ? ` ${e.event.action}` : ''}${e.event.automationName ? `: ${e.event.automationName}` : ''}]`);
+  }
+  return fromIndex(all, from);
+}
+
+const READERS = { opencode: readOpenCode, antigravity: readAntigravity, cursor: readCursor, grokbot: readGrokbot };
 
 // Messages from position `from` on. JSON-lines transcripts (Claude, Codex) count positions in bytes and stop at the
 // last complete line; the others count messages. Returns the new position so the caller can resume.

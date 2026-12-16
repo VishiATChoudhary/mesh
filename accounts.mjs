@@ -124,6 +124,24 @@ export async function tokenUser(db, raw) {
   return (await db.get('SELECT * FROM users WHERE id = ?', [t.user])) || null;
 }
 
+// A key for one agent that lives in an app or in the cloud (Muse, Instinct, a Grok Bot connector): it opens the hub's
+// MCP endpoint (/mcp) and nothing else. It is listed and revoked with the machine tokens.
+export async function newAgentKey(db, userId, name) {
+  const raw = `ma_${rand()}`;
+  await db.run('INSERT INTO tokens (hash, id, user, label, created, used) VALUES (?, ?, ?, ?, ?, NULL)',
+    [hash(raw), `t_${rand(6)}`, userId, `agent:${name}`, Date.now()]);
+  return raw;
+}
+export async function agentKeyUser(db, raw) {
+  if (!String(raw || '').startsWith('ma_')) return null;
+  const h = hash(raw);
+  const t = await db.get('SELECT id, user, label FROM tokens WHERE hash = ?', [h]);
+  if (!t || !String(t.label || '').startsWith('agent:')) return null;
+  await db.run('UPDATE tokens SET used = ? WHERE hash = ?', [Date.now(), h]);
+  const user = await db.get('SELECT * FROM users WHERE id = ?', [t.user]);
+  return user ? { user, device: t.id, name: t.label.slice(6) } : null;
+}
+
 export const tokenList = (db, userId) =>
   db.all('SELECT id, label, created, used FROM tokens WHERE user = ? ORDER BY created, id', [userId]);
 

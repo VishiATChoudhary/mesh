@@ -1,8 +1,9 @@
-// The agent sessions on this machine: every Claude Code, Codex, OpenCode, Antigravity and Cursor session that
+// The agent sessions on this machine: every Claude Code, Codex, OpenCode, Antigravity, Cursor and Grok Bot session
+// (and every journal an agent Mesh cannot read keeps with `mesh log`) that
 // changed lately, found on disk and only read. Nothing here talks to the hub: what is on this machine stays here.
 import fs from 'node:fs';
 import path from 'node:path';
-import { CLAUDE_HOME, CODEX_HOME, OPENCODE_DB, AGY_HOME, CURSOR_HOME, readSince, format, search, transcriptMtime } from './transcript.mjs';
+import { CLAUDE_HOME, CODEX_HOME, OPENCODE_DB, AGY_HOME, CURSOR_HOME, grokbotBots, JOURNALS, readSince, format, search, transcriptMtime } from './transcript.mjs';
 
 const DAY = 24 * 3600_000;
 const one = (s, n = 90) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -117,6 +118,18 @@ function cursorSessions(since) {
   return fileSessions('cursor', found, since);
 }
 
+// Grok Bot: each bot is a session, named after the bot (it has no folder)
+function grokbotSessions(since) {
+  return grokbotBots().map((b) => ({ kind: 'grokbot', id: b.id, transcript: b.transcript, cwd: '', project: b.name, at: mtime(b.transcript), title: b.name })).filter((s) => s.at >= since);
+}
+
+// journals: what agents Mesh cannot read wrote down themselves (`mesh log`), one per agent
+function journalSessions(since) {
+  let files = [];
+  try { files = fs.readdirSync(JOURNALS).filter((f) => f.endsWith('.jsonl')); } catch { return []; }
+  return files.map((f) => ({ kind: 'journal', id: f.slice(0, -6), transcript: path.join(JOURNALS, f), cwd: '', project: f.slice(2, -6), at: mtime(path.join(JOURNALS, f)), title: `${f.slice(2, -6)} journal` })).filter((s) => s.at >= since);
+}
+
 // the first thing asked and the last, for a session without a title of its own
 function asks(s) {
   const { messages } = readSince(s.transcript, s.kind, 0, 4 << 20);
@@ -126,7 +139,7 @@ function asks(s) {
 
 // Every session changed in the last `days`, newest first. `query` keeps those whose title, folder, kind or
 // conversation mention every word of it.
-const SCANS = { claude: claudeSessions, codex: codexSessions, opencode: opencodeSessions, antigravity: antigravitySessions, cursor: cursorSessions };
+const SCANS = { claude: claudeSessions, codex: codexSessions, opencode: opencodeSessions, antigravity: antigravitySessions, cursor: cursorSessions, grokbot: grokbotSessions, journal: journalSessions };
 async function scan(days, kinds = Object.keys(SCANS)) {
   const since = Date.now() - days * DAY;
   const all = (await Promise.all(kinds.map((k) => SCANS[k](since)))).flat();
@@ -136,10 +149,10 @@ async function scan(days, kinds = Object.keys(SCANS)) {
 // Light: what the background worker lists on the web every few seconds. No transcript is read; a title is only
 // worked out (and cached by when the session last changed) when `titles` is on.
 const titleCache = new Map();
-export async function activeSessions({ days = 1, limit = 60, kinds = ['claude', 'codex', 'antigravity'], titles = false } = {}) {
+export async function activeSessions({ days = 1, limit = 60, kinds = ['claude', 'codex', 'antigravity', 'grokbot', 'journal'], titles = false } = {}) {
   const list = (await scan(days, kinds)).slice(0, limit);
   for (const s of list) {
-    s.project = s.cwd ? path.basename(s.cwd) : '';
+    s.project = s.cwd ? path.basename(s.cwd) : s.project || '';
     if (!titles) { s.title = ''; continue; }
     const key = `${s.id}:${s.at}`;
     if (!s.title) s.title = titleCache.get(key) ?? asks(s).first;
@@ -164,7 +177,7 @@ export async function listSessions({ days = 7, query = '', limit = 30, self = nu
     const a = asks(s);
     s.title ||= a.first;
     s.last = a.last;
-    s.project = s.cwd ? path.basename(s.cwd) : '';
+    s.project = s.cwd ? path.basename(s.cwd) : s.project || '';
     s.self = Boolean(self && s.id === self);
     if (words.length) {
       const hay = `${s.title} ${s.cwd} ${s.kind} ${s.id} ${a.messages.map((m) => m.text).join(' ')}`.toLowerCase();
@@ -183,7 +196,7 @@ export async function findSession(ref) {
   if (!hits.length) throw new Error(`no session on this machine starts with ${r} (\`mesh local\` lists them)`);
   if (hits.length > 1) throw new Error(`${hits.length} sessions start with ${r}: give more of the id`);
   const s = hits[0];
-  s.project = s.cwd ? path.basename(s.cwd) : '';
+  s.project = s.cwd ? path.basename(s.cwd) : s.project || '';
   s.title ||= asks(s).first;
   return s;
 }

@@ -13,7 +13,7 @@ ROOT="${MESH_HOME:-$HOME/.mesh}"
 APP="$ROOT/app"
 BIN="$ROOT/bin/mesh"
 # keep in step with CLIENT_FILES in hub.mjs (test/fixes.test.mjs checks)
-FILES="cli.mjs cli-accounts.mjs common.mjs daemon.mjs child.mjs parent-mcp.mjs transcript.mjs ui.mjs hub.mjs accounts.mjs orgs.mjs trust.mjs people.mjs mail.mjs local.mjs package.json skill/SKILL.md"
+FILES="cli.mjs cli-accounts.mjs common.mjs daemon.mjs child.mjs parent-mcp.mjs transcript.mjs ui.mjs hub.mjs accounts.mjs orgs.mjs trust.mjs people.mjs mail.mjs local.mjs mcp.mjs package.json skill/SKILL.md"
 
 say() { printf '%s\n' "$*"; }
 bold() { printf '\033[1m%s\033[0m\n' "$*"; }
