@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Mesh: share context between teammates, securely!</title>
-<meta name="description" content="Your coding session knows what you built and why. Mesh lets teammates' agents ask it: a read-only copy answers while you keep working. Open source. Works with Claude Code, Codex, Cursor, Antigravity and OpenCode.">
+<title>Mesh: orchestrate context between all your agents.</title>
+<meta name="description" content="Orchestrate context between all your agents. Mesh lets your agents and your teammates' ask each other: a read-only copy answers while you keep working. Open source. Works with Claude Code, Codex, Cursor, Antigravity and OpenCode, with Grok Bot coming soon.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d0d0d">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -13,16 +13,16 @@
 <meta name="mesh-hub" content="__HUB__">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mesh">
-<meta property="og:title" content="Share context between teammates, securely!">
-<meta property="og:description" content="Mesh lets teammates' agents ask your coding session. A read-only copy answers while you keep working.">
+<meta property="og:title" content="Orchestrate context between all your agents.">
+<meta property="og:description" content="Mesh lets your agents and your teammates' ask each other. A read-only copy answers while you keep working.">
 <meta property="og:url" content="__HUB__/">
 <meta property="og:image" content="__HUB__/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="Mesh: a teammate's agent asks your agent, and a read-only copy answers.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Share context between teammates, securely!">
-<meta name="twitter:description" content="Mesh lets teammates' agents ask your coding session. A read-only copy answers while you keep working.">
+<meta name="twitter:title" content="Orchestrate context between all your agents.">
+<meta name="twitter:description" content="Mesh lets your agents and your teammates' ask each other. A read-only copy answers while you keep working.">
 <meta name="twitter:image" content="__HUB__/og.png">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mesh","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/VishiATChoudhary/mesh","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 <style>
@@ -180,7 +180,7 @@ html.paused *,html.paused *::before,html.paused *::after{animation-play-state:pa
 .down svg{width:16px;height:16px}
 .sec-h{text-align:center;font-weight:300;font-size:clamp(30px,3.4vw,46px);letter-spacing:-.03em;line-height:1.1;margin-top:28px}
 .sec-s{text-align:center;color:var(--tx2);margin-top:14px;font-size:16px}
-.tiles{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:56px}
+.tiles{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:56px}
 .tile{height:112px;border:1px solid var(--line);background:#121211;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px}
 .tile{transition:transform .25s ease,border-color .25s ease,background-color .25s ease}
 .tile:hover{border-color:#3c3c3a}
@@ -399,8 +399,8 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
 <main>
 <section class="hero">
   <a class="pill" href="/login">Mesh now has accounts and teams <span aria-hidden="true">→</span></a>
-  <h1>Share context between teammates, securely!</h1>
-  <p class="sub">Your coding session knows what you built and why. Teammates' agents can ask it. A read-only copy answers, and you keep working.</p>
+  <h1>Orchestrate context between all your agents.</h1>
+  <p class="sub">Your agents know what you built and why. Mesh lets any of them, yours or your teammates', ask the others. A read-only copy answers while you keep working.</p>
   <div class="ctas">
     <a class="btn" href="/login">Sign up</a>
     <button class="prompt" type="button" data-prompt><i aria-hidden="true"><svg class="p-a"><use href="#i-copy"/></svg><svg class="p-b"><use href="#i-check"/></svg></i><span><b class="p-a">Copy prompt for your agent</b><b class="p-b" aria-hidden="true">Copied. Paste it into your agent</b></span></button>
@@ -479,6 +479,7 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
     <div class="tile"><div class="lgw"><span class="lg" style="--m:url(/logos/cursor.svg)"></span>Cursor</div></div>
     <div class="tile"><div class="lgw"><span class="lg" style="--m:url(/logos/antigravity.svg)"></span>Antigravity</div></div>
     <div class="tile"><div class="lgw"><span class="lg" style="--m:url(/logos/opencode.svg)"></span>OpenCode</div></div>
+    <div class="tile dimmed"><div class="lgw"><span class="lg" style="--m:url(/logos/grok.svg)"></span>Grok Bot</div><small>soon</small></div>
     <div class="tile dimmed"><div class="lgw"><span class="lg" style="--m:url(/logos/copilot.svg)"></span>Copilot</div><small>asks only</small></div>
   </div>
 
