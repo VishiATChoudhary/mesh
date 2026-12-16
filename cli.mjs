@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
 import { accountCommands } from './cli-accounts.mjs';
-import { detectSession, parentAgent, locate, journalAdd, journalId, KINDS, KIND_NAMES } from './transcript.mjs';
+import { detectSession, parentAgent, locate, journalAdd, journalId, grokbotBots, KINDS, KIND_NAMES } from './transcript.mjs';
 import { listSessions, findSession, readLocal, nameFor, ago, shortId } from './local.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +68,8 @@ Team
   mesh leave                               leave the team
 
 Machine
+  mesh setup                               every agent on this machine: what is ready, and what each still needs
+  mesh connect <app>                       put an agent app on the Mesh (grokbot, muse, any name): one paste into its chat
   mesh ui [--port 4790]                    the console in your browser
   mesh status | mesh stop | mesh logs
   mesh install-skill                       add the skill to Claude Code and Codex
@@ -78,7 +80,7 @@ Machine
 
 <agent> is name@owner, or a name that is unique on the team.`;
 
-const BOOLEAN = new Set(['user', 'needs-approval', 'all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this']);
+const BOOLEAN = new Set(['user', 'needs-approval', 'new', 'print', 'no-open', 'all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this']);
 export function flags(argv) {
   const pos = [], f = {};
   for (let i = 0; i < argv.length; i++) {
@@ -319,6 +321,8 @@ const COMMANDS = {
       const dir = path.join(home, d, 'mesh');
       if (fs.existsSync(path.join(dir, 'SKILL.md'))) put(dir);
     }
+    // agents that read only their own skills folder: added when that folder is there (the agent is installed)
+    for (const d of OWN_SKILLS) if (fs.existsSync(path.join(home, d))) put(path.join(home, d, 'mesh'));
     // Codex (CLI, app, T3) runs commands with the network off; this rule lets the asking side of mesh through.
     // Owner decisions (grant, open, accept, approve, remove, revoke) still ask for approval in Codex.
     const notes = [];
@@ -573,6 +577,85 @@ COMMANDS.local = async ({ pos, f }) => {
     return `${live} ${shortId(s.id)}  ${NAMES[s.kind].padEnd(11)} ${(s.project || '-').slice(0, 18).padEnd(18)} ${ago(s.at).padEnd(8)} ${s.title || '(no prompt yet)'}${marks.length ? `  [${marks.join(', ')}]` : ''}${s.last && s.last !== s.title ? `\n    last asked: ${s.last}` : ''}`;
   });
   return `${query ? `Sessions mentioning "${query}"` : 'Agent sessions on this machine'} (● changed in the last 2 minutes):\n\n${lines.join('\n')}\n\nRead one: mesh local read <id> [--query "<words>"]   Ask one: mesh local ask <id> "<question>"   Share one: mesh local share <id>`;
+};
+
+// ---------------------------------------------------------------- setup: every agent on this machine
+const OWN_SKILLS = ['.grok/skills', '.pi/agent/skills', '.hermes/skills', '.openclaw/skills', '.vibe/skills', '.config/devin/skills'];
+const has = (...parts) => fs.existsSync(path.join(os.homedir(), ...parts));
+const onPath = (bin) => (process.env.PATH || '').split(path.delimiter).some((d) => { try { fs.accessSync(path.join(d, bin), fs.constants.X_OK); return true; } catch { return false; } });
+const macApp = (name) => process.platform === 'darwin' && (fs.existsSync(`/Applications/${name}.app`) || has('Applications', `${name}.app`));
+// Agents that run commands use the skill. `share`: Mesh can read their sessions, so they can be shared too.
+const SHELL_AGENTS = [
+  ['Claude Code', () => onPath('claude') || has('.claude', 'projects'), true],
+  ['Codex', () => onPath('codex') || has('.codex', 'sessions'), true],
+  ['OpenCode', () => onPath('opencode'), true],
+  ['Antigravity', () => onPath('agy') || has('.gemini', 'antigravity-cli') || has('.gemini', 'antigravity'), true],
+  ['Cursor agent', () => onPath('cursor-agent') || has('.cursor', 'chats'), true],
+  ['Grok Build', () => onPath('grok') || has('.grok'), false],
+  ['Copilot CLI', () => has('.copilot'), false],
+  ['Factory Droid', () => onPath('droid') || has('.factory'), false],
+  ['Pi', () => has('.pi', 'agent'), false],
+  ['Hermes', () => onPath('hermes') || has('.hermes'), false],
+  ['Muse Code', () => onPath('muse'), false],
+];
+// Agents that live in an app: no shell, no skill. They reach Mesh through a connector, added in the app's own chat.
+const APPS = [
+  { id: 'grokbot', name: 'Grok Bot', found: () => macApp('Grok Bot') || grokbotBots().length > 0 },
+  { id: 'muse', name: 'Muse', found: () => macApp('Muse') || has('Library', 'Application Support', 'com.meta.endo') },
+];
+const agentKeys = async () => { try { return (await call('tokens')).tokens.filter((t) => String(t.label || '').startsWith('agent:')).map((t) => ({ ...t, name: t.label.slice(6) })); } catch { return []; } };
+
+// What is on this machine and what each agent still needs. Run by the installer and by an agent setting Mesh up.
+COMMANDS.setup = async ({ f }) => {
+  try { await COMMANDS['install-skill'](); } catch {}
+  const c = config();
+  const keys = c?.user && c.token ? await agentKeys() : [];
+  const shell = SHELL_AGENTS.filter(([, found]) => found()).map(([name, , share]) => ({ name, share }));
+  const bots = grokbotBots();
+  const apps = APPS.filter((a) => a.found()).map((a) => { const k = keys.find((x) => x.name === a.id); return { id: a.id, name: a.name, connected: Boolean(k?.used), keyMade: Boolean(k) }; });
+  const others = keys.filter((k) => !APPS.some((a) => a.id === k.name)).map((k) => ({ id: k.name, name: k.name, connected: Boolean(k.used), keyMade: true }));
+  if (f.json) return JSON.stringify({ connected: Boolean(c?.token), shell, apps: [...apps, ...others], grokbots: bots.length }, null, 2);
+  const out = [c?.user && c.token ? `Signed in as @${c.user.handle}.` : c?.token ? `On team "${c.team.name}".` : 'Not signed in yet: run `mesh login` first, then `mesh setup` again.', ''];
+  out.push('Ready (they use the mesh skill; nothing to do):');
+  for (const a of shell) out.push(`  ✓ ${a.name}${a.share ? '' : '  (can ask; its own sessions cannot be shared yet)'}`);
+  if (!shell.length) out.push('  none found');
+  if (bots.length) out.push('', `Grok Bot: ${bots.length} bots on this machine can be read and asked now (\`mesh local grok\`). Share one only when the user says which: \`mesh local share <id>\`.`);
+  const todo = [...apps, ...others].filter((a) => !a.connected);
+  const done = [...apps, ...others].filter((a) => a.connected);
+  if (done.length) out.push('', 'Connected apps:', ...done.map((a) => `  ✓ ${a.name}`));
+  if (todo.length) {
+    out.push('', 'Apps that need one paste from the user (they have no shell, so they join through a connector):');
+    for (const a of todo) out.push(`  • ${a.name}: run \`mesh connect ${a.id}\`, then ask the user to paste what is on their clipboard into ${a.name}'s chat.${a.keyMade ? ' (a key was made before but never used)' : ''}`);
+    out.push('  Do them one at a time: each `mesh connect` replaces the clipboard. `mesh setup` again shows which are connected.');
+  }
+  out.push('', 'Any other agent app (Instinct, ...): `mesh connect <name>` gives the same paste for it, if the app takes a custom MCP server or connector.');
+  return out.join('\n');
+};
+
+// One agent app onto the Mesh: a key of its own, and the sentence to paste into the app's chat, put on the
+// clipboard so the key is never printed where an agent's transcript would keep it.
+COMMANDS.connect = async ({ pos, f }) => {
+  const id = slug(pos[0]);
+  if (!id) throw new Error('usage: mesh connect <app>   (grokbot, muse, or any name for another agent app)');
+  const app = APPS.find((a) => a.id === id) || { id, name: pos[0] };
+  const c = need();
+  const shim = path.join(HOME, 'bin', 'mesh');
+  if (!c.user) return `This hub has no accounts, so ${app.name} can only connect on this machine, if it takes a local MCP server:\n\n  { "mcpServers": { "mesh": { "command": "${shim}", "args": ["mcp", "--as", "${id}"] } } }`;
+  const old = (await agentKeys()).filter((k) => k.name === id);
+  if (old.some((k) => k.used) && !f.new) return `${app.name} is already connected (its key was last used ${ago(old.find((k) => k.used).used)}). \`mesh connect ${id} --new\` replaces the key.`;
+  for (const k of old) await call('tokens/revoke', { id: k.id });
+  const r = await call('tokens/agent', { name: id });
+  const line = `Add a custom MCP server called "mesh" at ${r.url} with the header "Authorization: Bearer ${r.key}". It lets you read and ask my other agents. When it is added, list the agents on mesh.`;
+  let copied = false;
+  if (!f.print && !process.env.MESH_NO_CLIPBOARD) {
+    for (const [bin, args] of process.platform === 'darwin' ? [['pbcopy', []]] : [['wl-copy', []], ['xclip', ['-selection', 'clipboard']]]) {
+      try { const { spawnSync } = await import('node:child_process'); if (spawnSync(bin, args, { input: line, timeout: 3000 }).status === 0) { copied = true; break; } } catch {}
+    }
+  }
+  if (copied && macApp(app.name) && !f['no-open']) { try { spawn('open', ['-a', app.name], { stdio: 'ignore', detached: true }).unref(); } catch {} }
+  return copied
+    ? `A key for ${app.name} is made and the sentence to paste is on the clipboard (the key is not shown here on purpose).\nTell the user: paste it into ${app.name}'s chat and send it. ${app.name} then has mesh_agents, mesh_read, mesh_ask and mesh_log.\nCheck with \`mesh setup\`: ${app.name} shows as connected once it has used the key. If the app only takes a URL, run \`mesh connect ${id} --new --print\` yourself in a terminal.`
+    : `Paste this into ${app.name}'s chat (it holds a key: keep it out of shared notes):\n\n${line}\n\nWhere an app only takes a URL: ${r.url}?key=${r.key}`;
 };
 
 // An agent Mesh cannot read (its sessions live in an app or in the cloud) keeps its own journal: what it is doing,

@@ -156,3 +156,49 @@ test('hub /mcp: an agent key lists, reads, asks and keeps a journal; it opens no
     assert.equal((await post('/mcp', { jsonrpc: '2.0', id: 1, method: 'ping' }, made.key)).status, 401);
   } finally { hub.server.closeAllConnections(); await new Promise((r) => hub.server.close(r)); }
 });
+
+test('mesh setup lists what is on the machine; mesh connect makes an app\'s key and the sentence to paste', async () => {
+  const { createHub } = await import('../hub.mjs');
+  const { upsertUser, newToken } = await import('../accounts.mjs');
+  const hub = createHub({ secret: 's'.repeat(32), providers: { github: { id: 'x', secret: 'y' } } });
+  await new Promise((r) => hub.server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${hub.server.address().port}`;
+  await hub.ready();
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-setup-'));
+  fs.mkdirSync(path.join(home, '.grok', 'skills'), { recursive: true });
+  fs.mkdirSync(path.join(home, 'mesh'), { recursive: true });
+  const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs');
+  const mesh = (...args) => new Promise((resolve) => {
+    const p = spawn(process.execPath, [CLI, ...args], { env: { ...process.env, HOME: home, PATH: path.dirname(process.execPath), MESH_HOME: path.join(home, 'mesh'), MESH_NO_CLIPBOARD: '1' } });
+    let out = ''; p.stdout.on('data', (d) => { out += d; }); p.stderr.on('data', (d) => { out += d; }); p.on('close', () => resolve(out));
+  });
+  try {
+    const ana = await upsertUser(hub.db, { provider: 'github', pid: 9201, email: 'ana@s.test', verified: true, name: 'ana', login: 'anasetup' });
+    fs.writeFileSync(path.join(home, 'mesh', 'config.json'), JSON.stringify({ hub: base, token: await newToken(hub.db, ana.id, 'laptop'), user: { handle: 'anasetup' } }));
+    let s = await mesh('setup');
+    assert.match(s, /Signed in as @anasetup/);
+    assert.match(s, /✓ Grok Build/);
+    assert.match(s, /Grok Bot: 2 bots on this machine/);
+    assert.match(s, /• Grok Bot: run `mesh connect grokbot`/);
+    assert.ok(fs.existsSync(path.join(home, '.grok', 'skills', 'mesh', 'SKILL.md')), 'the skill reaches an agent with its own skills folder');
+    assert.ok(!fs.existsSync(path.join(home, '.hermes')), 'and makes no folder for one that is not installed');
+
+    const c = await mesh('connect', 'grokbot');
+    const key = /Bearer (ma_[\w-]+)"/.exec(c)?.[1];
+    assert.ok(key && c.includes(`${base}/mcp`), 'without a clipboard the sentence is printed');
+    assert.equal(T.redact(c).includes(key), false, 'a key never survives into a shared digest');
+    assert.match(await mesh('setup'), /• Grok Bot: .*\(a key was made before but never used\)/);
+    // the app uses the key: it is connected, and connect does not replace a working key by accident
+    await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping' }) });
+    s = await mesh('setup');
+    assert.match(s, /Connected apps:\n {2}✓ Grok Bot/);
+    assert.doesNotMatch(s, /mesh connect grokbot/);
+    assert.match(await mesh('connect', 'grokbot'), /already connected/);
+    const again = /Bearer (ma_[\w-]+)"/.exec(await mesh('connect', 'grokbot', '--new'))[1];
+    assert.notEqual(again, key);
+    assert.equal((await fetch(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: '{"jsonrpc":"2.0","id":1,"method":"ping"}' })).status, 401, 'the replaced key is dead');
+    // any other app by name
+    assert.match(await mesh('connect', 'Instinct'), /Paste this into Instinct's chat/);
+    assert.match(await mesh('setup'), /• instinct: run `mesh connect instinct`/);
+  } finally { hub.server.closeAllConnections(); await new Promise((r) => hub.server.close(r)); }
+});

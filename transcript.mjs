@@ -443,6 +443,7 @@ export function readSince(file, kind, from = 0, maxBytes = 8 << 20) {
 
 // Lines that look like credentials never leave the machine, whether in a digest, a delta or an answer.
 const SECRET_PATTERNS = [
+  /\bm[at]_[A-Za-z0-9_-]{20,}/g, // Mesh's own machine tokens and agent keys
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
   /\b(sk|rk|pk)-(live|test|proj|ant)?[-_]?[A-Za-z0-9_-]{16,}/g,
   /\b(ghp|gho|ghu|ghs|ghr|github_pat)_[A-Za-z0-9_]{20,}/g,

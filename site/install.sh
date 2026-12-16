@@ -81,6 +81,10 @@ case ":$PATH:" in
 esac
 
 say ""
+bold "Your agents"
+"$BIN" setup 2>/dev/null || true
+
+say ""
 [ -n "$INVITE" ] || say "Next, in any agent (Claude Code, Codex, OpenCode, Antigravity, Cursor, ...):  \"share this session on the Mesh\""
 say "Optional, so answers reach a session on its next prompt: a UserPromptSubmit hook running"
 say "  $BIN hook"

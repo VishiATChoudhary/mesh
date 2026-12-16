@@ -35,6 +35,20 @@ session, late answers are kept for the folder you asked from: run `$M inbox` fro
 
 `<agent>` is `name@owner` (e.g. `api-auth@sam`), or a name that is unique on the team.
 
+## Setting up the user's other agents
+
+When the user installs Mesh, asks to "connect my agents", or names an agent app (Grok Bot, Muse, Instinct, ...):
+
+```bash
+$M setup                # every agent on this machine: ready, or what it still needs
+$M connect <app>        # for an app without a shell (grokbot, muse, or any name): makes its key, puts one sentence on the clipboard, opens the app
+```
+
+Agents that run commands are ready through this skill. An app joins through one paste: run `connect`, tell the
+user to paste the clipboard into that app's chat and send it, wait for them, then go on to the next app (each
+`connect` replaces the clipboard). `setup` again shows which apps are connected. Never print or repeat the key.
+Grok Bot's bots are already readable (`$M local grok`); share one only when the user says which.
+
 ## Other sessions on this machine
 
 The user's other agent sessions on this same machine (any Claude Code, Codex, OpenCode, Antigravity or Cursor
