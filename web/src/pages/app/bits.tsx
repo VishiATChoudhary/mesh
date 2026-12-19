@@ -40,12 +40,11 @@ export function Head({ title, note, children }: { title: string; note?: ReactNod
   );
 }
 
-export function PageHead({ title, lede, children }: { title: string; lede: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="page-head">
       <div>
         <h1 className="t-display">{title}</h1>
-        <p className="t-lede page-lede">{lede}</p>
       </div>
       {children}
     </header>
@@ -155,7 +154,8 @@ export function ExpiryRing({ until, size = 34, tone = "var(--accent)" }: { until
 
 /* ── the person and agent chips used in rows ── */
 export function Kind({ kind }: { kind: string }) {
-  const known = ["claude", "codex", "cursor", "opencode", "antigravity", "copilot"];
-  const mono = ["codex", "cursor", "opencode", "copilot"].includes(kind); // drawn in currentColor, which an <img> makes black
-  return known.includes(kind) ? <img className="kind" data-mono={mono || undefined} src={`/logos/${kind}.svg`} alt={kind} width={14} height={14} /> : <span className="kind kind-x" aria-label={kind}>{kind.slice(0, 1).toUpperCase()}</span>;
+  const logo = kind === "grokbot" ? "grok" : kind;
+  const known = ["claude", "codex", "cursor", "opencode", "antigravity", "copilot", "grok"];
+  const mono = ["codex", "cursor", "opencode", "copilot", "grok"].includes(logo); // drawn in currentColor, which an <img> makes black
+  return known.includes(logo) ? <img className="kind" data-mono={mono || undefined} src={`/logos/${logo}.svg`} alt={kind} width={14} height={14} /> : <span className="kind kind-x" aria-label={kind}>{kind.slice(0, 1).toUpperCase()}</span>;
 }

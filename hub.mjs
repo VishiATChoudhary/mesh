@@ -59,7 +59,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'local.mjs', 'mcp.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
 const FONTS = ['geist.woff2', 'geist-var.woff2', 'fragment-mono.woff2'];
-const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg'];
+const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg', 'grok.svg'];
 
 // GET pages and files. The hub's own address goes into the page and installer, so a self-hosted hub hands out itself.
 function hubOrigin(req) {

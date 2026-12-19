@@ -196,12 +196,12 @@ test('landing: sign in and sign up lead to /login, no "no accounts" copy, no em 
   }
   for (const a of [...idx.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g)].map((m) => m[1])) assert.ok(fs.existsSync(path.join(SITE, a)), `${a} exists`);
   // static HTML: the copy is in the page, so it reads without JavaScript
-  assert.match(idx, /<h1[^>]*>Share context between teammates, securely!<\/h1>/);
+  assert.match(idx, /<h1[^>]*>Orchestrate context between all your agents\.<\/h1>/);
   for (const t of ['Is Kaan already working on this?', 'You have access', 'Works with the agents you already use', 'Access that expires', 'Per person, per agent', 'Secrets stay out', 'Ask the session, not the person.']) assert.ok(idx.includes(t), t);
   assert.doesNotMatch(idx, /\bTEE\b|enclave|encrypt/i, 'claims only what Mesh does');
   assert.doesNotMatch(idx, /Gemini/);
-  assert.match(idx, /<title>Mesh: share context between teammates, securely!<\/title>/);
-  assert.match(idx, /<meta property="og:title" content="Share context between teammates, securely!">/);
+  assert.match(idx, /<title>Mesh: orchestrate context between all your agents\.<\/title>/);
+  assert.match(idx, /<meta property="og:title" content="Orchestrate context between all your agents\.">/);
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign in<\/a>/, 'nav Sign in');
   assert.match(idx, /<a [^>]*href="\/login"[^>]*>Sign up<\/a>/, 'hero Sign up');
   assert.match(idx, /mesh login/, 'get started has mesh login');

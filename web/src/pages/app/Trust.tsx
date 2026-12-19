@@ -39,7 +39,7 @@ export function Trust() {
 
   return (
     <>
-      <PageHead title="Trusted people" lede="For people outside your organizations: a friend, a contractor, someone at another company. Trust shares nothing by itself. They see only what you grant them, and you only what they grant you." />
+      <PageHead title="Trusted people" />
 
       <form className="trust-ask" onSubmit={(e) => { e.preventDefault(); ask(); }}>
         <Pair me={me} them={to || "?"} state="waiting" ghost={!to.trim()} />
@@ -69,7 +69,7 @@ export function Trust() {
       )}
 
       <section className="block">
-        <Head title="You trust" note={T.trusted.length ? "Removing someone ends the grants between you." : undefined} />
+        <Head title="You trust" />
         {T.trusted.length ? (
           <ul className="bonds">
             {T.trusted.map((t) => (

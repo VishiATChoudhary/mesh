@@ -25,7 +25,7 @@ export function Teams() {
   if (!S.orgs.length) {
     return (
       <>
-        <PageHead title="Teams" lede="Smaller groups inside an organization." />
+        <PageHead title="Teams" />
         <Empty icon={<UsersRound size={20} />}>Teams live in an organization. Create or join one under Organizations first.</Empty>
       </>
     );
@@ -43,7 +43,7 @@ export function Teams() {
 
   return (
     <>
-      <PageHead title="Teams" lede="Who is on which team. Your shared agents show by name on your teams; what each team can do with them is set under Shared by you." />
+      <PageHead title="Teams" />
       {(S.orgs.filter((o) => S.teams.some((t) => t.org === o.id)).length ? S.orgs.filter((o) => S.teams.some((t) => t.org === o.id)) : S.orgs.slice(0, 1)).map((o) => {
         const list = S.teams.filter((t) => t.org === o.id).sort((a, b) => Number(b.everyone) - Number(a.everyone) || a.name.localeCompare(b.name));
         return (

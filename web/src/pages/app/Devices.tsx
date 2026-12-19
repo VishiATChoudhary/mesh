@@ -14,7 +14,7 @@ export function Devices() {
   const { S } = useApp();
   return (
     <>
-      <PageHead title="Account" lede={<>Signed in as @{S.user.handle}. Each terminal below signed in with <code>mesh login</code>; sign out one you no longer use, or have lost, and it stops at once.</>} />
+      <PageHead title="Account" />
       <section className="block">
         {S.tokens.length ? (
           <div className="machines">
@@ -23,7 +23,7 @@ export function Devices() {
         ) : <Empty icon={<SquareTerminal size={20} />}>No terminal is signed in.</Empty>}
       </section>
       <section className="block">
-        <Head title="Add a terminal" note="It shows a code; confirm it on the page it opens." />
+        <Head title="Add a terminal" />
         <div className="add-term"><CopyField value="mesh login" label="the command" /></div>
       </section>
       <DeleteAccount />

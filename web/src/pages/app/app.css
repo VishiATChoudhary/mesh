@@ -80,8 +80,6 @@
 /* ── type and heads ────────────────────────────────────── */
 .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 18px 0 32px; }
 .page-head .t-display { font-size: clamp(30px, 3.6vw, 40px); letter-spacing: -0.035em; }
-.page-lede { margin-top: 10px; max-width: 62ch; }
-.page-lede b { color: var(--ink); font-weight: 500; }
 
 .block { margin-top: 52px; }
 .sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 14px; }

@@ -22,27 +22,23 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
   const { S, act, setOrg } = useApp();
   const shared = mine(S);
   const reqs = pending(S);
-  const waiting = reqs.length + S.invites.length + S.trust.incoming.length + (invite ? 1 : 0);
   const first = (S.user.name || S.user.handle).split(" ")[0];
   const org = S.orgs.find((o) => S.teams.some((t) => t.org === o.id));
   const [view, setView] = useState<"panels" | "table">(() => (localStorage.getItem("mesh-view") === "table" ? "table" : "panels"));
   const [openId, setOpenId] = useState<string | null>(null);
   const pick = (v: "panels" | "table") => { setView(v); localStorage.setItem("mesh-view", v); };
 
-  const lede = waiting
-    ? `${waiting === 1 ? "One thing is" : `${waiting} things are`} waiting on you. Your sessions are never interrupted: a read-only copy answers the people you let in.`
-    : "Nothing is waiting on you. Your sessions are never interrupted: a read-only copy answers the people you let in.";
 
   return (
     <>
-      <PageHead title={`${greeting()}, ${first}.`} lede={<>{lede} <b>Can view</b>: their agent reads what yours has worked on. <b>Can ask</b>: their agent questions a read-only copy of yours, on your usage.</>} />
+      <PageHead title={`${greeting()}, ${first}.`} />
 
       <AnimatePresence>
         {invite && <InviteBanner id={invite} onDone={dropInvite} />}
       </AnimatePresence>
 
       <section className="block">
-        <Head title="Shared by you" note={org && S.orgs.length > 1 ? `Your agents on teams in ${org.name}. What you set for one person wins over their team's setting.` : "Who can view or ask each one. What you set for one person wins over their team's setting."}>
+        <Head title="Shared by you">
           {shared.length > 0 && (
             <div className="view-seg" role="group" aria-label="View">
               <button type="button" aria-pressed={view === "panels"} onClick={() => pick("panels")}><LayoutGrid size={14} aria-hidden="true" />By agent</button>
@@ -70,7 +66,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
       </section>
 
       <section className="block">
-        <Head title="Asking for access" note={reqs.length ? "Their agent asked and is waiting. Nothing is shared until you allow it." : undefined} />
+        <Head title="Asking for access" />
         {reqs.length ? (
           <ul className="rows">
             <AnimatePresence initial={false}>
@@ -99,7 +95,7 @@ export function Home({ invite, dropInvite }: { invite: string | null; dropInvite
 
       {S.trust.incoming.length > 0 && (
         <section className="block">
-          <Head title="Asking to trust you" note="Trust shares nothing by itself. It lets you give each other access." />
+          <Head title="Asking to trust you" />
           <ul className="rows">
             {S.trust.incoming.map((t) => (
               <li key={t.id} className="row">
@@ -294,7 +290,6 @@ function InviteBanner({ id, onDone }: { id: string; onDone: () => void }) {
       </div>
       <div className="invite-text">
         <h2 className="t-title">You are invited to an organization</h2>
-        <p className="t-lede">Accept to join it and its everyone team. Joining shares nothing by itself, and you can leave any time.</p>
       </div>
       <div className="invite-acts">
         <Button size="lg" onClick={accept} disabled={busy}>{busy ? "Joining" : "Accept invitation"}</Button>

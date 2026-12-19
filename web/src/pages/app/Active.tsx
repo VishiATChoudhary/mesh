@@ -82,11 +82,11 @@ export function ActiveAgents() {
     load().catch(() => {});
   };
 
-  if (list === null) return <PageHead title="Active agents" lede="The agent sessions on your machines." />;
+  if (list === null) return <PageHead title="Active agents" />;
 
   return (
     <>
-      <PageHead title="Active agents" lede="The Claude Code, Codex and Antigravity sessions on your machines. Find one and share it with a click. Only you see this list." />
+      <PageHead title="Active agents" />
 
       {list.length === 0 ? (
         <Empty icon={<LaptopMinimal size={18} />}>
