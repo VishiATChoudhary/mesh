@@ -1,0 +1,98 @@
+/* ══ Slide to confirm ══════════════════════════════════════
+   From Bencho's free "Slide to confirm" block (MIT), adapted for Mesh.
+   The track is the slab and the handle is the ink; on commit the handle
+   fills the track, so the confirmed state is a solid pill in both themes.
+   Mesh changes: the handle and the ground it covers are the accent, the
+   track has a hairline, and the confirmed pill turns the "ok" green. */
+.sld {
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  font-family: var(--font-ui);
+  color: var(--ink);}
+
+.sld-track {
+  position: relative;
+  height: 100%;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--pane-edge);
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;}
+
+/* the ground already covered: the handle's own body, so it wipes the words */
+.sld-wash {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  bottom: 4px;
+  background: var(--accent);
+  z-index: 1;
+  pointer-events: none;
+  transition: background-color 260ms ease;}
+
+.sld-say {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-left: 40px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  pointer-events: none;
+  white-space: nowrap;}
+
+.sld-grip {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: var(--accent);
+  color: var(--on-accent);
+  cursor: grab;
+  pointer-events: auto;
+  transform-origin: 0% 50%;
+  transition: background-color 260ms ease;
+  z-index: 2;}
+
+.sld-grip:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+.sld-track[data-held] .sld-grip { cursor: grabbing; }
+
+.sld-track[data-state="busy"] .sld-grip { cursor: progress; }
+
+.sld-track[data-state="done"] .sld-grip,
+.sld-track[data-state="done"] .sld-wash { background: var(--ok); cursor: default; }
+
+.sld[data-disabled] { opacity: 0.5; }
+
+.sld[data-disabled] .sld-grip { cursor: not-allowed; }
+
+.sld-arrow,
+.sld-done {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  pointer-events: none;}
+
+.sld-spin { animation: sld-spin 900ms linear infinite; }
+
+@keyframes sld-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .sld-spin { animation-duration: 2400ms; }
+}

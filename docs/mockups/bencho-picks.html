@@ -1,0 +1,1246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bencho blocks for The Mesh</title>
+<style>
+@font-face { font-family: "Geist"; src: url("fonts/geist-var.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Fragment Mono"; src: url("fonts/fragment-mono.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+
+:root {
+  --bg: #0d0d0d;
+  --stage: #131312;
+  --slab: #1f1e1c;
+  --slab-2: #2a2926;
+  --slab-3: #353430;
+  --line: #242321;
+  --line-2: #302f2c;
+  --ink: #f2f1ee;
+  --ink-2: #c9c7c1;
+  --mute: #8b8983;
+  --faint: #5c5a55;
+  --ui: "Geist", ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --mono: "Fragment Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --out: cubic-bezier(0.22, 1, 0.36, 1);
+  --pop: cubic-bezier(0.24, 1.34, 0.38, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { font-family: var(--ui); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+.mono { font-family: var(--mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; }
+
+.page { max-width: 1240px; margin: 0 auto; padding: 72px 40px 56px; }
+.top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--line); color: var(--mute); }
+.top b { color: var(--ink); font-weight: 400; }
+.head { padding: 72px 0 56px; display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 24px; }
+h1 { margin: 0; font-weight: 300; font-size: 64px; line-height: 1.02; letter-spacing: -0.035em; }
+.lede { margin: 18px 0 0; color: var(--mute); font-size: 17px; font-weight: 300; max-width: 560px; }
+.legend { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.tile { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); display: flex; flex-direction: column; }
+.tile.wide { grid-column: 1 / -1; }
+.stage { position: relative; height: 380px; background: var(--stage); display: grid; place-items: center; overflow: hidden; border-bottom: 1px solid var(--line); }
+.stage > div:not(.hero) { max-width: calc(100% - 32px); }
+.stage .num { position: absolute; left: 16px; top: 14px; color: var(--faint); }
+.stage .hint { position: absolute; right: 16px; top: 14px; color: var(--faint); }
+.cap { padding: 18px 20px 20px; display: grid; grid-template-columns: 1fr auto; gap: 6px 16px; align-items: start; }
+.cap .name { color: var(--ink); }
+.cap p { margin: 0; grid-column: 1 / 2; color: var(--mute); font-size: 14px; font-weight: 300; }
+.tags { display: flex; gap: 6px; grid-row: 1 / 3; grid-column: 2; }
+.tag { font-family: var(--mono); font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+
+.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; color: var(--faint); }
+
+/* shared component bits */
+.card { background: var(--slab); border-radius: 20px; padding: 16px; color: var(--ink); }
+.label { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
+code, .code { font-family: var(--mono); font-size: 12.5px; }
+
+/* 01 toast stack */
+.tst { position: relative; width: 320px; height: 212px; }
+.tst-toast { position: absolute; left: 0; top: 0; width: 100%; height: 64px; display: flex; align-items: center; gap: 12px; padding: 0 10px 0 16px; border-radius: 18px; background: var(--slab-2); transform-origin: 50% 0; transition: background-color 220ms ease, box-shadow 220ms ease; will-change: transform; }
+.tst:not([data-open]) .tst-toast:not([data-front]) { background: #1c1b19; box-shadow: 0 0 0 1px var(--line-2); }
+.tst-toast > * { transition: opacity 220ms ease; }
+.tst:not([data-open]) .tst-toast:not([data-front]) > * { opacity: 0; }
+.tst-icon { flex: none; display: grid; place-items: center; color: var(--ink); }
+.tst-icon[data-k="ask"] { color: var(--mute); }
+.tst-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tst-text b { font-size: 14px; font-weight: 500; line-height: 18px; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tst-text span { font-size: 12.5px; line-height: 17px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tst-act { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--slab-3); font-size: 13px; font-weight: 500; cursor: pointer; transition: scale 160ms var(--out); }
+.tst-act:active { scale: 0.96; }
+.tst-x { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: var(--mute); cursor: pointer; transition: background-color 160ms ease, color 160ms ease; }
+.tst-x:hover { background: var(--slab-3); color: var(--ink); }
+
+/* 02 step player */
+.spw { display: flex; flex-direction: column; align-items: center; gap: 26px; width: 360px; max-width: 100%; }
+.spw-scene { width: 100%; }
+.spw-map { display: grid; grid-template-columns: auto 1fr auto 1fr auto; align-items: center; gap: 10px; margin-bottom: 26px; }
+.spw-node { font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; padding: 7px 10px; border-radius: 999px; border: 1px solid var(--line-2); color: var(--faint); transition: color 300ms ease, border-color 300ms ease, background-color 300ms ease; white-space: nowrap; }
+.spw-node[data-on] { color: var(--ink); border-color: var(--mute); }
+.spw-node[data-hot] { color: var(--bg); background: var(--ink); border-color: var(--ink); }
+.spw-wire { position: relative; height: 1px; background: var(--line-2); overflow: hidden; }
+.spw-wire i { position: absolute; inset: 0; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); transition: transform 600ms var(--out); }
+.spw-wire[data-back] i { transform-origin: 100% 50%; }
+.spw-wire[data-on] i { transform: scaleX(1); }
+.spw-text { position: relative; height: 96px; }
+.spw-step { position: absolute; inset: 0; opacity: 0; transform: translateY(6px); transition: opacity 260ms ease, transform 360ms var(--out); }
+.spw-step[data-on] { opacity: 1; transform: none; }
+.spw-step h3 { margin: 6px 0 6px; font-weight: 300; font-size: 24px; letter-spacing: -0.02em; line-height: 1.15; }
+.spw-step p { margin: 0; color: var(--mute); font-size: 14px; font-weight: 300; }
+.spl-row { display: flex; align-items: center; gap: 8px; }
+.spl-slab { display: flex; align-items: center; justify-content: center; background: var(--slab); }
+.spl-track { position: relative; flex: none; }
+.spl-dot { position: absolute; left: 0; top: 0; height: 100%; padding: 0; border: 0; border-radius: 999px; background: var(--slab-3); cursor: pointer; }
+.spl-dot::after { content: ""; position: absolute; inset: -12px -4px; }
+.spl-ink { position: absolute; left: 0; top: 0; height: 100%; border-radius: 999px; background: var(--ink); }
+.spl-tool { flex: none; transition: scale 160ms var(--out); }
+.spl-tool:has(.spl-go:active) { scale: 0.96; }
+.spl-go { width: 100%; height: 100%; display: grid; place-items: center; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--ink); cursor: pointer; transition: color 160ms ease; }
+.spl-go:hover { color: var(--mute); }
+
+/* 03 one-time code */
+.dev { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+.term { width: 330px; max-width: 100%; border: 1px solid var(--line-2); border-radius: 10px; padding: 12px 14px; font-family: var(--mono); font-size: 12px; line-height: 1.7; color: var(--mute); }
+.term b { color: var(--ink); font-weight: 400; }
+.term .k { color: var(--ink); letter-spacing: 0.08em; }
+.otp { position: relative; display: grid; place-items: center; }
+.otp-row { position: relative; }
+.otp-goo { position: absolute; inset: 0; }
+.otp-cell { position: absolute; left: 0; top: 0; height: 100%; background: var(--slab-2); }
+.otp-slot { position: absolute; left: 0; top: 0; height: 100%; display: grid; place-items: center; pointer-events: none; }
+.otp-digit { font-family: var(--mono); font-size: 19px; line-height: 1; color: var(--ink); animation: otp-in 300ms var(--out) both; transition: color 160ms ease; }
+.otp[data-phase="no"] .otp-digit { color: var(--mute); }
+.otp-dash { position: absolute; top: 50%; width: 6px; height: 1.5px; margin-top: -0.75px; background: var(--faint); border-radius: 2px; pointer-events: none; }
+.otp-caret { position: absolute; left: 0; top: 50%; width: 2px; height: 18px; margin-top: -9px; border-radius: 2px; background: var(--ink); opacity: 0; pointer-events: none; transition: opacity 160ms ease; }
+.otp-caret[data-on] { opacity: 1; animation: otp-breathe 1.1s ease-in-out infinite alternate; }
+.otp-ok { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; color: var(--ink); pointer-events: none; white-space: nowrap; }
+.otp-field { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; caret-color: transparent; cursor: text; }
+.otp[data-phase="ok"] .otp-field { cursor: pointer; }
+.otp-say { font-size: 13px; color: var(--mute); font-weight: 300; height: 20px; text-align: center; }
+@keyframes otp-in { from { transform: translateY(45%) scale(0.86); opacity: 0; filter: blur(3px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes otp-breathe { from { opacity: 1; } to { opacity: 0.25; } }
+.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+/* 04 slide confirm */
+.req { width: 360px; max-width: 100%; display: flex; flex-direction: column; gap: 14px; }
+.req-card { display: flex; gap: 12px; align-items: center; padding: 14px 16px; border-radius: 18px; background: var(--slab); }
+.req-card .who { flex: none; }
+.req-card b { display: block; font-weight: 500; font-size: 14px; letter-spacing: -0.01em; }
+.req-card div span { display: block; font-size: 12.5px; color: var(--mute); }
+.sld { color: var(--ink); }
+.sld-track { position: relative; width: 100%; height: 100%; background: var(--slab); touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 28px; }
+.sld-track[data-beat] { animation: sld-beat 420ms 100ms cubic-bezier(0.33, 0.55, 0.2, 1) both; }
+.sld-wash { position: absolute; left: 4px; top: 4px; bottom: 4px; background: var(--ink); border-radius: 24px; pointer-events: none; z-index: 1; opacity: 0.08; }
+.sld-say { position: absolute; inset: 0 0 0 52px; display: grid; place-items: center; font-size: 13.5px; font-weight: 500; letter-spacing: -0.01em; color: var(--mute); pointer-events: none; white-space: nowrap; }
+.sld-grip { position: absolute; left: 4px; top: 4px; height: 48px; padding: 0; border: 0; border-radius: 24px; background: var(--ink); color: var(--bg); cursor: grab; transform-origin: 0% 50%; z-index: 2; }
+.sld-track[data-held] .sld-grip { cursor: grabbing; }
+.sld-arrow, .sld-done { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 14px; font-weight: 500; letter-spacing: -0.01em; white-space: nowrap; pointer-events: none; }
+.sld-done { opacity: 0; scale: 0.7; transition: opacity 160ms cubic-bezier(0.33, 0.55, 0.2, 1), scale 160ms cubic-bezier(0.33, 0.55, 0.2, 1); }
+.sld-track[data-done] .sld-done { opacity: 1; scale: 1; }
+.req-foot { display: flex; justify-content: space-between; color: var(--faint); }
+@keyframes sld-beat { 0%, 100% { scale: 1; } 62% { scale: 0.974; } }
+
+/* 05 magnet select */
+.acc { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 340px; max-width: 100%; }
+.acc-head { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+.acc-head b { font-weight: 500; font-size: 14px; }
+.mag { position: relative; }
+.mag-chip { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; will-change: transform; }
+.mag-skin { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--slab-2); color: var(--mute); font-size: 13px; font-weight: 500; letter-spacing: -0.01em; transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform 220ms var(--out), background-color 220ms ease, color 220ms ease; }
+.mag-chip:hover .mag-skin { background: var(--slab-3); color: var(--ink); }
+.mag-chip[data-on] .mag-skin, .mag-chip[data-on]:hover .mag-skin { background: var(--ink); color: var(--bg); }
+.acc-say { position: relative; width: 100%; height: 44px; text-align: center; }
+.acc-say span { position: absolute; inset: 0; font-size: 13.5px; color: var(--mute); font-weight: 300; opacity: 0; transform: translateY(4px); transition: opacity 220ms ease, transform 320ms var(--out); }
+.acc-say span[data-on] { opacity: 1; transform: none; }
+.acc-say span b { color: var(--ink); font-weight: 400; }
+
+/* 06 context meter */
+.ctx { width: 330px; max-width: 100%; padding: 16px; border-radius: 20px; background: var(--slab); user-select: none; -webkit-user-select: none;
+  --k-src: #f2f1ee; --k-notes: #a9a7a1; --k-tests: #6f6d68; --k-red: repeating-linear-gradient(135deg, #8b8983 0 2px, transparent 2px 5px); --ctx-empty: #2a2926; }
+.ctx-head { display: flex; justify-content: space-between; align-items: center; }
+.ctx-title { font-size: 15px; line-height: 20px; font-weight: 500; letter-spacing: -0.01em; }
+.ctx-figure { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 16px; }
+.ctx-num { font-size: 32px; line-height: 1; font-weight: 400; letter-spacing: -0.02em; display: flex; }
+.ctx-wheel { position: relative; display: inline-block; height: 1.15em; overflow: hidden; }
+.ctx-digit { display: block; line-height: 1.15em; }
+.ctx-digit.in { animation: ctx-in 500ms cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+.ctx-digit.in.dn { animation-name: ctx-in-dn; }
+.ctx-digit.out { position: absolute; left: 0; top: 0; animation: ctx-out 160ms ease both; }
+.ctx-sym { line-height: 1.15em; }
+.ctx-of { font-size: 13px; color: var(--mute); }
+.ctx-bar { display: flex; gap: 3px; height: 40px; }
+.ctx-seg { display: block; min-width: 3px; flex-basis: 0; border-radius: 2px; transition: flex-grow 820ms cubic-bezier(0.65, 0, 0.2, 1), opacity 220ms ease; }
+.ctx-seg:first-child { border-radius: 6px 2px 2px 6px; }
+.ctx-seg:last-child { border-radius: 2px 6px 6px 2px; }
+.ctx-seg[data-k="src"] { background: var(--k-src); }
+.ctx-seg[data-k="notes"] { background: var(--k-notes); }
+.ctx-seg[data-k="tests"] { background: var(--k-tests); }
+.ctx-seg[data-k="red"] { background: var(--k-red); box-shadow: inset 0 0 0 1px #8b8983; }
+.ctx-seg[data-k="room"] { background: var(--ctx-empty); }
+.ctx-seg[data-dim] { opacity: 0.22; }
+.ctx-bar[data-wave="a"] .ctx-seg:not([data-k="room"]) { animation: ctx-give-a 760ms var(--w, 0ms) cubic-bezier(0.33, 0, 0.2, 1) both; }
+.ctx-bar[data-wave="b"] .ctx-seg:not([data-k="room"]) { animation: ctx-give-b 760ms var(--w, 0ms) cubic-bezier(0.33, 0, 0.2, 1) both; }
+.ctx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.ctx-chip { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 11px; border: 0; border-radius: 999px; background: var(--slab-2); font-family: var(--mono); font-size: 11px; cursor: default; transition: background-color 160ms ease, scale 260ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+.ctx-chip[data-on] { background: var(--slab-3); scale: 0.975; }
+.ctx-sw { display: block; width: 8px; height: 8px; border-radius: 2px; }
+.ctx-sw[data-k="src"] { background: var(--k-src); }
+.ctx-sw[data-k="notes"] { background: var(--k-notes); }
+.ctx-sw[data-k="tests"] { background: var(--k-tests); }
+.ctx-sw[data-k="red"] { background: var(--k-red); box-shadow: inset 0 0 0 1px #8b8983; }
+.ctx-act { height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 12.5px; font-weight: 500; cursor: pointer; transition: scale 240ms var(--out), background-color 220ms ease, color 220ms ease; }
+.ctx-act[data-quiet] { background: var(--slab-3); color: var(--ink); }
+.ctx-act:active { scale: 0.96; }
+@keyframes ctx-in { from { transform: translateY(0.18em); opacity: 0; filter: blur(2px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes ctx-in-dn { from { transform: translateY(-0.18em); opacity: 0; filter: blur(2px); } to { transform: none; opacity: 1; filter: none; } }
+@keyframes ctx-out { to { opacity: 0; filter: blur(2px); } }
+@keyframes ctx-give-a { 0%, 100% { scale: 1 1; } 38% { scale: 1 0.9; } 72% { scale: 1 1.03; } }
+@keyframes ctx-give-b { 0%, 100% { scale: 1 1; } 38% { scale: 1 0.9; } 72% { scale: 1 1.03; } }
+
+/* 07 rolling counter */
+.cnt { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.rct { display: flex; align-items: center; padding: 6px; border-radius: 20px; background: var(--slab); }
+.rct-num { display: flex; justify-content: center; padding: 0 22px; height: 72px; font-size: 52px; font-weight: 300; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; line-height: 72px; cursor: ns-resize; touch-action: none; user-select: none; -webkit-user-select: none; mask-image: linear-gradient(transparent, #000 20%, #000 80%, transparent); -webkit-mask-image: linear-gradient(transparent, #000 20%, #000 80%, transparent); }
+.rct-pair { display: flex; }
+.rct-col { width: 0; opacity: 0; overflow: hidden; height: 72px; transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms ease; }
+.rct-col[data-on] { width: 0.6em; opacity: 1; }
+.rct-strip { display: flex; flex-direction: column; align-items: center; will-change: transform; }
+.rct-strip > span { height: 72px; }
+.rct-sep { width: 0; opacity: 0; overflow: hidden; transition: width 320ms cubic-bezier(0.3, 1.2, 0.4, 1), opacity 220ms ease; }
+.rct-sep[data-on] { width: 0.24em; opacity: 1; }
+.cnt-row { display: flex; gap: 22px; color: var(--mute); font-size: 13px; font-weight: 300; }
+.cnt-row b { color: var(--ink); font-weight: 400; font-variant-numeric: tabular-nums; }
+.live { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); margin-right: 8px; vertical-align: 1px; animation: live 2.4s ease-in-out infinite; }
+@keyframes live { 50% { opacity: 0.25; } }
+
+/* 08 huddle */
+.hdl { width: 360px; max-width: 100%; padding: 16px; border-radius: 20px; background: var(--slab); user-select: none; -webkit-user-select: none; }
+.hdl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hdl-title { font-size: 15px; line-height: 22px; font-weight: 500; letter-spacing: -0.01em; }
+.hdl-meta { height: 24px; padding: 0 10px; border-radius: 999px; background: var(--slab-2); font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.06em; text-transform: uppercase; line-height: 24px; color: var(--ink-2); white-space: nowrap; }
+.hdl-room { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
+.hdl-person { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 44px; }
+.hdl-person.enter { animation: hdl-in 420ms var(--pop) both; }
+.hdl-person.leave { animation: hdl-out 160ms ease both; }
+.hdl-orb { position: relative; width: 44px; height: 44px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--slab-3); color: var(--ink); font-size: 14px; font-weight: 500; letter-spacing: -0.01em; transition: opacity 200ms ease, box-shadow 200ms ease; }
+.hdl-person[data-you] .hdl-orb { background: var(--ink); color: var(--bg); }
+.hdl-wave { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 2.5px; border-radius: 50%; background: rgba(13, 13, 13, 0.62); opacity: 0; transform: scale(0.6); transition: opacity 200ms ease, transform 260ms var(--pop); pointer-events: none; }
+.hdl-person[data-talking] .hdl-wave { opacity: 1; transform: none; }
+.hdl-wave i { width: 2.5px; height: 7px; border-radius: 999px; background: #fff; }
+.hdl-wave i:nth-child(2), .hdl-wave i:nth-child(3) { height: 12px; }
+.hdl-person[data-talking] .hdl-wave i { animation: hdl-wave 1300ms cubic-bezier(0.45, 0, 0.55, 1) infinite alternate; }
+.hdl-person[data-talking] .hdl-wave i:nth-child(2), .hdl-person[data-talking] .hdl-wave i:nth-child(3) { animation-delay: -650ms; }
+.hdl-name { font-size: 11.5px; line-height: 16px; color: var(--mute); transition: color 160ms ease; }
+.hdl-person[data-talking] .hdl-name { color: var(--ink); font-weight: 500; }
+.hdl-person[data-paused] .hdl-orb { opacity: 0.4; }
+.hdl-now { margin-top: 14px; height: 18px; text-align: center; font-size: 12.5px; color: var(--mute); font-weight: 300; }
+.hdl-now b { color: var(--ink); font-weight: 400; }
+.hdl-keys { display: flex; gap: 8px; margin-top: 14px; }
+.hdl-go { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1 1 0; min-width: 0; height: 40px; padding: 0; border: 0; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 14px; font-weight: 500; letter-spacing: -0.01em; cursor: pointer; transition: background-color 220ms ease, color 220ms ease, scale 160ms var(--out); }
+.hdl-go:active { scale: 0.96; }
+.hdl-go[data-in] { background: var(--slab-3); color: var(--ink); font-family: var(--mono); font-size: 12.5px; font-weight: 400; }
+.hdl-go span { animation: hdl-meta 220ms var(--out) both; display: inline-flex; align-items: center; gap: 8px; }
+.hdl-mute { flex: none; width: 40px; background: var(--slab-2); color: var(--ink); animation: hdl-meta 220ms var(--out) both; }
+.hdl-mute[data-on] { background: var(--ink); color: var(--bg); }
+@keyframes hdl-in { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+@keyframes hdl-out { to { opacity: 0; transform: scale(0.4); } }
+@keyframes hdl-meta { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+@keyframes hdl-wave { from { transform: scaleY(0.62); } to { transform: scaleY(1); } }
+
+/* 09 ascii wake hero */
+.hero { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.hero canvas { display: block; position: absolute; inset: 0; color: var(--ink); }
+.hero-copy { position: absolute; left: 48px; bottom: 44px; pointer-events: none; max-width: 520px; }
+.hero-copy h2 { margin: 12px 0 10px; font-weight: 300; font-size: 52px; line-height: 1.02; letter-spacing: -0.035em; }
+.hero-copy p { margin: 0; color: var(--mute); font-weight: 300; font-size: 15px; max-width: 420px; }
+.hero-copy .cmd { display: inline-block; margin-top: 18px; padding: 8px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: rgba(13, 13, 13, 0.7); font-family: var(--mono); font-size: 12.5px; color: var(--ink); }
+.hero-fade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(19, 19, 18, 0.94) 0%, rgba(19, 19, 18, 0.7) 34%, rgba(19, 19, 18, 0) 62%); }
+
+@media (max-width: 860px) {
+  .page { padding: 40px 16px 40px; }
+  .head { grid-template-columns: 1fr; padding: 48px 0 36px; }
+  .legend { justify-content: flex-start; }
+  h1 { font-size: 42px; }
+  .lede { font-size: 16px; }
+  .grid { grid-template-columns: 1fr; gap: 12px; }
+  .stage { height: 360px; }
+  .cap { grid-template-columns: 1fr; }
+  .tags { grid-row: auto; grid-column: 1; order: 3; margin-top: 6px; }
+  .tile.wide .stage { height: 420px; }
+  .hero-copy { left: 20px; right: 20px; bottom: 24px; }
+  .hero-copy h2 { font-size: 36px; }
+  .hero-fade { background: linear-gradient(0deg, rgba(19, 19, 18, 0.96) 0%, rgba(19, 19, 18, 0.75) 40%, rgba(19, 19, 18, 0) 70%); }
+  .foot { flex-direction: column; gap: 6px; }
+  .rct-num { font-size: 44px; }
+}
+@media (max-width: 400px) {
+  .hdl-room { gap: 8px; }
+  .hdl-person { width: 40px; }
+  .hdl-orb { width: 40px; height: 40px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top mono"><span><b>The Mesh</b> / design picks</span><span>Dec 2026</span></div>
+
+  <header class="head">
+    <div>
+      <h1>Bencho blocks for The Mesh</h1>
+      <p class="lede">Free MIT blocks from bencho.dev, rebuilt with Mesh content. Pick the ones you like.</p>
+    </div>
+    <div class="legend"><span class="tag">Landing</span><span class="tag">Sign in</span><span class="tag">Device</span><span class="tag">Dashboard</span></div>
+  </header>
+
+  <main class="grid">
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">01</span><span class="hint mono">Hover the stack</span><div id="toast"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Toast stack</span><div class="tags"><span class="tag">Landing</span></div>
+        <p>Landing feature row: answers landing from teammates' sessions, fanning out on hover.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">02</span><span class="hint mono">Play, pause, pick a dot</span><div id="steps"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Step player</span><div class="tags"><span class="tag">Landing</span></div>
+        <p>Landing "how it works": the Kaan story told in four steps you can scrub.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">03</span><span class="hint mono">Type the code</span><div id="otp"></div></div>
+      <div class="cap"><span class="name mono">Bencho · One-time code</span><div class="tags"><span class="tag">Device</span><span class="tag">Sign in</span></div>
+        <p>Device page: where <code>mesh login</code> sends you to enter the code from your terminal.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">04</span><span class="hint mono">Drag the handle</span><div id="slide"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Slide to confirm</span><div class="tags"><span class="tag">Dashboard</span></div>
+        <p>Dashboard requests: letting a teammate's agent in takes a deliberate slide, not a stray click.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">05</span><span class="hint mono">Pick a level</span><div id="mag"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Magnet select</span><div class="tags"><span class="tag">Dashboard</span></div>
+        <p>Dashboard access: one picker per person and agent, from None to Ask.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">06</span><span class="hint mono">Hover a part</span><div id="ctx"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Context meter</span><div class="tags"><span class="tag">Dashboard</span><span class="tag">Landing</span></div>
+        <p>Dashboard log entry (or a Landing proof point): what the copy read before it answered.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">07</span><span class="hint mono">Drag the number</span><div id="cnt"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Rolling counter</span><div class="tags"><span class="tag">Dashboard</span></div>
+        <p>Dashboard home: the week's answer count, rolling forward as new answers are logged.</p></div>
+    </section>
+
+    <section class="tile">
+      <div class="stage"><span class="num mono">08</span><span class="hint mono">Share your session</span><div id="hdl"></div></div>
+      <div class="cap"><span class="name mono">Bencho · Huddle</span><div class="tags"><span class="tag">Dashboard</span></div>
+        <p>Dashboard people: who is on your mesh and whose session is answering right now.</p></div>
+    </section>
+
+    <section class="tile wide">
+      <div class="stage"><span class="num mono" style="z-index:3">09 · optional</span><span class="hint mono" style="z-index:3">Move, then click</span><div id="hero" class="hero"></div></div>
+      <div class="cap"><span class="name mono">Bencho · ASCII wake</span><div class="tags"><span class="tag">Landing</span></div>
+        <p>Landing hero background: a dot field of the mesh that wakes into glyphs where the cursor passes.</p></div>
+    </section>
+
+  </main>
+
+  <footer class="foot mono"><span>Blocks adapted from bencho.dev (MIT)</span><span>The Mesh</span></footer>
+</div>
+
+<svg class="defs" aria-hidden="true"><defs>
+  <filter id="goo" x="-50%" y="-50%" width="200%" height="200%" color-interpolation-filters="sRGB">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="3" result="smear"/>
+    <feColorMatrix in="smear" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -12"/>
+  </filter>
+</defs></svg>
+
+<script>
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const h = (tag, attrs = {}, kids = []) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") el.className = v;
+    else if (k === "html") el.innerHTML = v;
+    else if (k === "style") Object.assign(el.style, v);
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v);
+  }
+  for (const c of [].concat(kids)) if (c != null) el.append(c);
+  return el;
+};
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const mix = (a, b, t) => a + (b - a) * t;
+const smooth = (a, b, v) => { const u = clamp((v - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
+const STILL = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const flag = (el, k, on) => on ? el.setAttribute("data-" + k, "") : el.removeAttribute("data-" + k);
+
+const ICON = {
+  check: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m8.5 12.5 2.4 2.4 4.6-5.3"/></svg>',
+  ask: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8.5 8.5 0 0 1-12.4 7.6L3 21l1.4-5.4A8.5 8.5 0 1 1 21 12Z"/></svg>',
+  lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>',
+  x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+  arrow: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+  pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></svg>',
+};
+
+/* ── a small spring engine, seconds-based like framer's ── */
+const Springs = (() => {
+  const live = new Set();
+  let raf = 0, prev = 0;
+  const frame = (now) => {
+    const dt = Math.min(0.04, (now - prev) / 1000 || 0.016);
+    prev = now;
+    for (const s of live) {
+      if (s.wait > now) continue;
+      const n = 4, d = dt / n;
+      for (let i = 0; i < n; i++) {
+        const a = (-s.k * (s.v - s.t) - s.c * s.vel) / s.m;
+        s.vel += a * d;
+        s.v += s.vel * d;
+      }
+      if (Math.abs(s.v - s.t) < s.eps && Math.abs(s.vel) < s.eps * 10) { s.v = s.t; s.vel = 0; live.delete(s); }
+      s.on && s.on(s.v);
+    }
+    raf = live.size ? requestAnimationFrame(frame) : 0;
+  };
+  const kick = () => { if (!raf) { prev = performance.now(); raf = requestAnimationFrame(frame); } };
+  class S {
+    constructor(v, opt = {}, on) { this.v = v; this.t = v; this.vel = 0; this.k = 380; this.c = 34; this.m = 1; this.eps = 0.001; this.wait = 0; Object.assign(this, opt); this.on = on; }
+    to(t, opt) { if (opt) Object.assign(this, opt); this.t = t; if (STILL) { this.set(t); return; } live.add(this); kick(); }
+    delay(ms) { this.wait = performance.now() + ms; return this; }
+    set(v) { this.v = this.t = v; this.vel = 0; live.delete(this); this.on && this.on(v); }
+  }
+  return { S };
+})();
+
+/* ══ 01 TOAST STACK ═══════════════════════════════════ */
+(() => {
+  const W = 320, H = 64, SHOWN = 3, peek = 14, gap = 10;
+  const POOL = [
+    { k: "ok", title: "Kaan's session answered · 0.8s", body: "How the CSV export batches rows" },
+    { k: "ok", title: "Priya's session answered", body: "2 secrets redacted · logged" },
+    { k: "ask", title: "Grace asked infra", body: "Where is the deploy key rotated?", action: "View" },
+    { k: "lock", title: "Nicole wants to ask payments", body: "Waiting for your OK", action: "Allow" },
+    { k: "ok", title: "Sam's session answered · 1.4s", body: "Read src/billing, tests" },
+  ];
+  const listH = SHOWN * H + (SHOWN - 1) * gap, stackH = H + (SHOWN - 1) * peek, FH = listH;
+  const root = $("#toast");
+  root.className = "tst";
+  root.style.width = Math.min(W, root.parentElement.clientWidth - 32) + "px";
+  let open = false, next = 0, stack = [];
+  const place = (k) => {
+    if (open) return { y: (FH - listH) / 2 + (SHOWN - 1 - k) * (H + gap), s: 1 };
+    const d = Math.min(k, SHOWN - 1);
+    return { y: (FH - stackH) / 2 + (SHOWN - 1 - d) * peek, s: 1 - d * 0.05 };
+  };
+  const SP = { k: 380, c: 34, m: 1 };
+  const make = (t) => {
+    const el = h("div", { class: "tst-toast" });
+    el.innerHTML = `<span class="tst-icon" data-k="${t.k}">${ICON[t.k === "ok" ? "check" : t.k]}</span>
+      <span class="tst-text"><b></b><span></span></span>`;
+    el.querySelector("b").textContent = t.title;
+    el.querySelector(".tst-text span").textContent = t.body;
+    if (t.action) el.append(h("button", { type: "button", class: "tst-act", onclick: (e) => { e.stopPropagation(); settle(item); } }, t.action));
+    const x = h("button", { type: "button", class: "tst-x", "aria-label": "Dismiss", html: ICON.x, onclick: () => dismiss(item) });
+    el.append(x);
+    const st = { y: 0, s: 1, o: 0, x: 0 };
+    const paint = () => { el.style.transform = `translate(${st.x}px, ${st.y}px) scale(${st.s})`; el.style.opacity = st.o; };
+    const item = { el, t, st, paint,
+      y: new Springs.S(0, SP, (v) => { st.y = v; paint(); }),
+      s: new Springs.S(1, SP, (v) => { st.s = v; paint(); }),
+      o: new Springs.S(0, { ...SP, eps: 0.002 }, (v) => { st.o = v; paint(); }) };
+    return item;
+  };
+  const settle = (item) => {
+    if (item.t.k === "lock") {
+      item.el.querySelector("b").textContent = "Nicole can ask payments";
+      item.el.querySelector(".tst-text span").textContent = "Read-only copy · answers logged";
+      item.el.querySelector(".tst-icon").innerHTML = ICON.check; item.el.querySelector(".tst-icon").dataset.k = "ok";
+    } else {
+      item.el.querySelector(".tst-text span").textContent = "Opened in the log";
+    }
+    item.el.querySelector(".tst-act")?.remove();
+  };
+  const layout = () => {
+    stack.forEach((it, k) => {
+      const p = place(k);
+      it.el.style.zIndex = SHOWN + 1 - k;
+      flag(it.el, "front", k === 0);
+      it.el.setAttribute("aria-hidden", !open && k ? "true" : "false");
+      it.y.to(p.y); it.s.to(p.s); it.o.to(k < SHOWN ? 1 : 0);
+    });
+    flag(root, "open", open);
+  };
+  const arrive = () => {
+    const it = make(POOL[next++ % POOL.length]);
+    root.append(it.el);
+    it.y.set(place(0).y + 24); it.s.set(1); it.o.set(0);
+    stack.unshift(it);
+    if (stack.length > SHOWN) {
+      const old = stack.pop();
+      const p = place(SHOWN - 1);
+      old.y.to(p.y - 6); old.s.to(p.s - 0.05);
+      old.o.to(0);
+      setTimeout(() => old.el.remove(), 500);
+    }
+    layout();
+  };
+  let leaving = false;
+  const dismiss = (it) => {
+    if (leaving) return;
+    leaving = true;
+    it.el.style.transition = "opacity 220ms cubic-bezier(.4,0,1,1), transform 220ms cubic-bezier(.4,0,1,1)";
+    it.st.x = 60; it.st.o = 0; it.paint();
+    setTimeout(() => {
+      it.el.remove();
+      stack = stack.filter((s) => s !== it);
+      leaving = false;
+      arrive();
+    }, 220);
+  };
+  for (let i = 0; i < SHOWN; i++) { const it = make(POOL[next++]); root.append(it.el); stack.push(it); }
+  stack.forEach((it, k) => { const p = place(k); it.y.set(p.y); it.s.set(p.s); it.o.set(1); });
+  layout();
+  root.addEventListener("pointerover", () => { if (!open) { open = true; layout(); } });
+  root.addEventListener("pointerout", (e) => { if (!e.relatedTarget || !root.contains(e.relatedTarget)) { open = false; layout(); } });
+  /* a gentle loop: the next answer lands every few seconds while the stack is closed */
+  setInterval(() => { if (!open && !document.hidden && !leaving) arrive(); }, 4200);
+})();
+
+/* ══ 02 STEP PLAYER ═══════════════════════════════════ */
+(() => {
+  const STEPS = [
+    { t: "You ask Kaan's Mesh", p: "Your agent sends one question: how did Kaan build the CSV export?", on: ["you", "kaan"], hot: "you", wires: [1] },
+    { t: "Kaan's agent spawns a copy", p: "A read-only, tool-less copy of his session wakes up. Kaan keeps working.", on: ["kaan", "copy"], hot: "kaan", wires: [2] },
+    { t: "The copy reads up", p: "It reads the session and the repo. Secrets are redacted on the way out.", on: ["copy"], hot: "copy", wires: [] },
+    { t: "The answer comes back", p: "Your agent has the answer in 0.8s. It is logged on both sides.", on: ["you", "kaan", "copy"], hot: "you", wires: [1, 2], back: true },
+  ];
+  const n = STEPS.length, DOT = 8, BAR = 36, GAP = 8, PAD = 14, HH = DOT + PAD * 2, MOVE = 520, LEAD = 60, RISE = 300, PACE = 3200;
+  const root = $("#steps");
+  root.className = "spw";
+  const node = (id, txt) => h("span", { class: "spw-node", "data-id": id }, txt);
+  const wire = (i) => h("span", { class: "spw-wire", "data-i": i }, h("i"));
+  const map = h("div", { class: "spw-map" }, [node("you", "You"), wire(1), node("kaan", "Kaan's mesh"), wire(2), node("copy", "Copy")]);
+  const text = h("div", { class: "spw-text" }, STEPS.map((s, i) => h("div", { class: "spw-step" }, [
+    h("span", { class: "label" }, `Step 0${i + 1} / 0${n}`), h("h3", {}, s.t), h("p", {}, s.p)])));
+  const scene = h("div", { class: "spw-scene" }, [map, text]);
+  const track = h("div", { class: "spl-track" });
+  const slab = h("div", { class: "spl-slab", style: { padding: PAD + "px", borderRadius: HH / 2 + "px" } }, track);
+  const go = h("button", { class: "spl-go", "aria-label": "Play" });
+  const tool = h("div", { class: "spl-slab spl-tool", style: { width: HH + "px", height: HH + "px", borderRadius: HH / 2 + "px" } }, go);
+  root.append(scene, h("div", { class: "spl-row" }, [slab, tool]));
+
+  const layout = (at) => { const out = []; let x = 0; for (let i = 0; i < n; i++) { const w = i === at ? BAR : DOT; out.push([x, x + w]); x += w + GAP; } return out; };
+  track.style.width = layout(0).at(-1)[1] + "px"; track.style.height = DOT + "px";
+  let at = 0, playing = false, prog = 0, raf = 0, wave = null;
+  const slots0 = layout(0);
+  const dots = slots0.map(([l, r], i) => {
+    const b = h("button", { class: "spl-dot", "aria-label": `Step ${i + 1}`, onclick: () => pick(i) }, h("i", { class: "spl-ink" }));
+    track.append(b);
+    return { el: b, ink: b.firstChild, l: { x: l }, r: { x: r }, k: 0 };
+  });
+  const wk = { amp: 0.34, reach: 8, self: 0.3, stagger: 55 };
+
+  /* play/pause mark that morphs, the reference's four-point quads */
+  const PAUSE_L = [6, 4, 10, 4, 10, 20, 6, 20], PLAY_L = [6.5, 4, 13.25, 8, 13.25, 16, 6.5, 20];
+  const PAUSE_R = [14, 4, 18, 4, 18, 20, 14, 20], PLAY_R = [13.25, 8, 20, 12, 20, 12, 13.25, 16];
+  const quad = (a, b, t) => { let d = ""; for (let i = 0; i < 8; i += 2) d += `${i ? "L" : "M"}${mix(a[i], b[i], t).toFixed(2)} ${mix(a[i + 1], b[i + 1], t).toFixed(2)}`; return d + "Z"; };
+  go.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" style="transform-origin:50% 50%"><path/><path/></svg>`;
+  const svg = go.firstChild, [pl, pr] = svg.querySelectorAll("path");
+  let mt = 1, mtw = null;
+  const SWING = (t) => t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2;
+  const drawMark = () => {
+    const goo = Math.sin(clamp(mt, 0, 1) * Math.PI), pull = 1.6 * goo, tip = (playing ? -9 : 9) * goo;
+    svg.style.transform = `rotate(${tip}deg) scale(${1 - 0.13 * goo}, ${1 + 0.11 * goo})`;
+    pl.setAttribute("d", quad(PAUSE_L, PLAY_L, mt)); pl.setAttribute("transform", `translate(${pull} 0)`);
+    pr.setAttribute("d", quad(PAUSE_R, PLAY_R, mt)); pr.setAttribute("transform", `translate(${-pull} 0)`);
+  };
+  drawMark();
+
+  const scenePaint = () => {
+    const s = STEPS[at];
+    map.querySelectorAll(".spw-node").forEach((el) => { flag(el, "on", s.on.includes(el.dataset.id)); flag(el, "hot", s.hot === el.dataset.id); });
+    map.querySelectorAll(".spw-wire").forEach((el) => { flag(el, "on", s.wires.includes(+el.dataset.i)); flag(el, "back", !!s.back); });
+    text.querySelectorAll(".spw-step").forEach((el, i) => flag(el, "on", i === at));
+    root.setAttribute("aria-label", `Step ${at + 1} of ${n}`);
+  };
+  const easeOut = (u) => 1 - Math.pow(1 - u, 3);
+  const tick = (t) => {
+    let busy = false;
+    if (mtw) { const u = clamp((t - mtw.t0) / 300, 0, 1); mt = mix(mtw.from, mtw.to, SWING(u)); drawMark(); if (u >= 1) mtw = null; else busy = true; }
+    if (playing) {
+      busy = true;
+      prog += 16.67 / PACE;
+      if (prog >= 1) { if (at < n - 1) { prog = 0; move(at + 1, false); } else { prog = 1; setPlaying(false); } }
+    }
+    const slots = layout(at);
+    dots.forEach((d, i) => {
+      for (const [e, target] of [[d.l, slots[i][0]], [d.r, slots[i][1]]]) {
+        if (e.tw) { const u = clamp((t - e.tw.t0) / MOVE, 0, 1); e.x = mix(e.tw.from, e.tw.to, easeOut(u)); if (u >= 1) e.tw = null; busy = true; }
+        else e.x = target;
+      }
+      const want = i < at ? 1 : i === at ? prog : 0;
+      const nx = d.k + (want - d.k) * 0.22;
+      d.k = Math.abs(want - nx) < 0.002 ? want : nx;
+      if (d.k !== want) busy = true;
+      let sy = 1;
+      if (wave) {
+        const span = Math.abs(wave.origin - wave.from), lo = Math.min(wave.from, wave.origin), hi = Math.max(wave.from, wave.origin);
+        let delay = -1, share = 1;
+        if (i === wave.origin) { delay = Math.min(span, wk.reach) * wk.stagger; share = wk.self; }
+        else if (i >= lo && i <= hi) delay = Math.abs(i - wave.from) * wk.stagger;
+        if (delay >= 0) { const u = (t - wave.t0 - LEAD - delay) / RISE; if (u > 0 && u < 1) sy = 1 + Math.sin(Math.PI * u) * wk.amp * share; }
+      }
+      const w = Math.max(0, d.r.x - d.l.x);
+      d.el.style.width = w + "px";
+      d.el.style.transform = `translateX(${d.l.x.toFixed(2)}px) scaleY(${sy.toFixed(3)})`;
+      d.ink.style.width = (d.k > 0.001 ? Math.max(Math.min(DOT, w), w * d.k) : 0) + "px";
+      d.ink.style.opacity = i === at ? Math.min(1, d.k * 14) : 1;
+      flag(d.el, "current", i === at);
+    });
+    if (wave && t - wave.t0 < LEAD + 9 * wk.stagger + RISE) busy = true; else wave = null;
+    raf = busy ? requestAnimationFrame(tick) : 0;
+  };
+  const run = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  function move(to, hand) {
+    if (to === at) return;
+    const will = layout(to), now = performance.now();
+    dots.forEach((d, i) => { d.l.tw = { from: d.l.x, to: will[i][0], t0: now }; d.r.tw = { from: d.r.x, to: will[i][1], t0: now }; });
+    wave = { t0: now, origin: to, from: at };
+    at = to;
+    if (hand) prog = 0;
+    scenePaint(); run();
+  }
+  function setPlaying(v) {
+    playing = v;
+    go.setAttribute("aria-label", v ? "Pause" : "Play");
+    mtw = { from: mt, to: v ? 0 : 1, t0: performance.now() };
+    run();
+  }
+  const pick = (i) => move(i, true);
+  go.addEventListener("click", () => {
+    if (playing) return setPlaying(false);
+    if (at === n - 1 && prog >= 1) { prog = 0; move(0, true); }
+    setPlaying(true);
+  });
+  scenePaint(); run();
+  setTimeout(() => setPlaying(true), 700);
+})();
+
+/* ══ 03 ONE-TIME CODE ═════════════════════════════════ */
+(() => {
+  const CODE = "KQ7M4TXP";
+  const n = 8, W = 32, H = 44, G = 5, DASH = 14, r = 10, CAP = 196, POP_MS = 260, SHAKE_MS = 620;
+  const MERGE = { k: 0.075, d: 1 - 2 * 0.42 * Math.sqrt(0.075) };
+  const home = (i) => i * (W + G) + (i >= 4 ? DASH : 0);
+  const rowW = home(n - 1) + W;
+  const root = $("#otp");
+  root.className = "dev";
+  root.innerHTML = `<div class="term"><div>$ <b>mesh login</b></div><div>Open mesh.team/device and enter</div><div class="k">KQ7M-4TXP</div></div>`;
+  const otp = h("div", { class: "otp", "data-phase": "type" });
+  const row = h("div", { class: "otp-row", style: { width: rowW + "px", height: H + "px" } });
+  const goo = h("div", { class: "otp-goo", style: { filter: STILL ? "" : "url(#goo)" } });
+  const cells = Array.from({ length: n }, () => goo.appendChild(h("span", { class: "otp-cell", style: { width: W + "px" } })));
+  const cap = goo.appendChild(h("span", { class: "otp-cell", style: { width: "0px", borderRadius: H / 2 + "px" } }));
+  const slots = Array.from({ length: n }, () => h("span", { class: "otp-slot", style: { width: W + "px" } }));
+  const dash = h("i", { class: "otp-dash", style: { left: (home(3) + W + (DASH + G) / 2 - 3) + "px" } });
+  const caretEl = h("i", { class: "otp-caret" });
+  const ok = h("span", { class: "otp-ok", html: ICON.ok + "Terminal connected", style: { opacity: 0 } });
+  const input = h("input", { class: "otp-field", inputmode: "text", autocomplete: "one-time-code", maxlength: String(n + 1), spellcheck: "false", autocapitalize: "characters", "aria-label": "8-character device code", "data-1p-ignore": "", "data-lpignore": "true" });
+  row.append(goo, ...slots, dash, caretEl, ok, input);
+  otp.append(row);
+  const say = h("div", { class: "otp-say" }, "Codes expire after 10 minutes.");
+  root.append(otp, say);
+
+  let code = "", phase = "type", focus = false, raf = 0, shook = 0;
+  const caret = { x: W / 2, v: 0 }, popAt = [], merge = { m: 0, v: 0, to: 0 };
+  const setPhase = (p) => { phase = p; otp.dataset.phase = p; };
+  const renderDigits = () => slots.forEach((s, i) => {
+    const d = code[i];
+    if (!d) { s.innerHTML = ""; s.dataset.d = ""; return; }
+    if (s.dataset.d !== d) { s.innerHTML = ""; s.append(h("span", { class: "otp-digit" }, d)); s.dataset.d = d; }
+  });
+  const wake = () => { if (!raf) raf = requestAnimationFrame(tick); };
+  function tick(t) {
+    let busy = false;
+    const target = home(Math.min(code.length, n - 1)) + W / 2;
+    if (STILL) { caret.x = target; caret.v = 0; }
+    else {
+      caret.v += (target - caret.x) * 0.2; caret.v *= 0.62; caret.x += caret.v;
+      if (Math.abs(target - caret.x) < 0.05 && Math.abs(caret.v) < 0.05) { caret.x = target; caret.v = 0; } else busy = true;
+    }
+    if (merge.m !== merge.to || merge.v !== 0) {
+      if (STILL) { merge.m = merge.to; merge.v = 0; }
+      else {
+        merge.v += (merge.to - merge.m) * MERGE.k; merge.v *= MERGE.d; merge.m += merge.v;
+        if (Math.abs(merge.to - merge.m) < 0.0008 && Math.abs(merge.v) < 0.0008) { merge.m = merge.to; merge.v = 0; } else busy = true;
+      }
+    }
+    if (t - shook < SHAKE_MS + 200) busy = true;
+    if (popAt.some((a) => t - a < POP_MS)) busy = true;
+    if (phase === "check") busy = true;
+    paint(t);
+    raf = busy ? requestAnimationFrame(tick) : 0;
+  }
+  function paint(now) {
+    const raw = merge.m, m = clamp(raw, 0, 1);
+    const mid = (rowW - W) / 2, since = now - shook;
+    const shaking = phase === "no" && since < SHAKE_MS && !STILL;
+    const cellX = (i) => mix(home(i), mid, m) + (shaking ? 5 * Math.exp(-since / 190) * Math.sin((since / 1000) * Math.PI * 20 + i * 0.55) : 0);
+    const pop = (i) => { const a = popAt[i]; if (a === undefined) return 1; const u = (now - a) / POP_MS; return u > 0 && u < 1 ? 1 + 0.04 * Math.sin(Math.PI * u) : 1; };
+    const breath = (i) => { if (phase !== "check" || STILL) return pop(i); const u = ((now % 900) / 900) * (n + 2) - i; return 1 - 0.07 * (u > 0 && u < 2 ? Math.sin((u / 2) * Math.PI) : 0); };
+    const over = raw - 1;
+    const capW = CAP * smooth(0.3, 1, m) * (1 + Math.max(-0.12, over) * 0.9);
+    const capSy = 1 - Math.max(-0.12, over) * 0.55;
+    const cellR = mix(r, H / 2, smooth(0.15, 0.7, m));
+    cells.forEach((c, i) => { c.style.borderRadius = cellR + "px"; c.style.transform = `translateX(${cellX(i).toFixed(2)}px) scale(${breath(i).toFixed(3)})`; });
+    cap.style.display = capW > 0.5 ? "" : "none";
+    cap.style.width = capW + "px";
+    cap.style.transform = `translateX(${((rowW - capW) / 2).toFixed(2)}px) scaleY(${capSy.toFixed(3)})`;
+    slots.forEach((s, i) => {
+      s.style.transform = `translateX(${cellX(i).toFixed(2)}px)`;
+      s.style.opacity = 1 - smooth(0, 0.45, m);
+      const dg = s.firstChild;
+      if (dg) { const out = phase === "no" && !STILL ? smooth(0, 1, (since - 300 - (n - 1 - i) * 45) / 220) : 0; dg.style.translate = `0 ${(out * 8).toFixed(2)}px`; dg.style.opacity = 1 - out; }
+    });
+    dash.style.opacity = 1 - smooth(0, 0.3, m);
+    flag(caretEl, "on", phase === "type" && focus && code.length < n && m < 0.08);
+    caretEl.style.transform = `translateX(${(caret.x - 1).toFixed(2)}px) scaleX(${(1 + Math.min(5, Math.abs(caret.v) * 0.9)).toFixed(3)})`;
+    const f = smooth(0.72, 1, m);
+    ok.style.opacity = f; ok.style.scale = mix(0.92, 1, f);
+  }
+  input.addEventListener("input", () => {
+    if (phase !== "type") { input.value = code; return; }
+    const next = input.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, n);
+    input.value = next;
+    if (!STILL && next.length > code.length) { const t0 = performance.now(); for (let i = code.length; i < next.length; i++) popAt[i] = t0 + (i - code.length) * 45; }
+    code = next; renderDigits(); wake();
+    if (code.length < n) return;
+    setPhase("check"); say.textContent = "Checking with mesh.team"; wake();
+    setTimeout(() => {
+      if (code === CODE) {
+        setPhase("ok"); merge.to = 1; input.blur(); say.textContent = "You can close this tab. Your terminal is signed in."; wake();
+      } else {
+        setPhase("no"); shook = performance.now(); say.textContent = "That code does not match. Try KQ7M-4TXP."; wake();
+        setTimeout(() => { code = ""; input.value = ""; renderDigits(); setPhase("type"); wake(); }, SHAKE_MS + n * 45 + 160);
+      }
+    }, STILL ? 0 : 420);
+  });
+  input.addEventListener("focus", () => { focus = true; wake(); });
+  input.addEventListener("blur", () => { focus = false; wake(); });
+  input.addEventListener("pointerdown", (e) => {
+    if (phase !== "ok") return;
+    e.preventDefault(); code = ""; input.value = ""; renderDigits(); setPhase("type"); merge.to = 0;
+    say.textContent = "Codes expire after 10 minutes."; input.focus(); wake();
+  });
+  paint(performance.now());
+})();
+
+/* ══ 04 SLIDE TO CONFIRM ══════════════════════════════ */
+(() => {
+  const root = $("#slide");
+  root.className = "req";
+  const span = Math.min(360, root.parentElement.clientWidth - 32);
+  root.style.width = span + "px";
+  const H = 56, PAD = 4, GRIP = H - PAD * 2, TRAVEL = span - PAD * 2 - GRIP, HOLD = 1800, SWELL = 1.03;
+  const card = h("div", { class: "req-card", html: `<span class="hdl-orb who" style="width:36px;height:36px;font-size:12.5px">NR</span><div><b>Nicole wants her agent to ask payments</b><span>Read-only copy · secrets redacted · every answer logged</span></div>` });
+  const sld = h("div", { class: "sld", style: { width: "100%", height: H + "px" } });
+  const track = h("div", { class: "sld-track" });
+  const wash = h("i", { class: "sld-wash" });
+  const say = h("span", { class: "sld-say" }, "Slide to allow Nicole to ask payments");
+  const grip = h("button", { type: "button", class: "sld-grip", "aria-label": "Slide to allow", style: { width: GRIP + "px" } });
+  const arrow = h("span", { class: "sld-arrow", html: ICON.arrow });
+  const done = h("span", { class: "sld-done", html: ICON.ok + "Nicole can ask payments" });
+  grip.append(arrow, done); track.append(wash, say, grip); sld.append(track);
+  const foot = h("div", { class: "req-foot mono" }, [h("span", {}, "Requested 2 min ago"), h("span", {}, "Undo in log")]);
+  root.append(card, sld, foot);
+
+  const stiff = 260 + 0.5 * 640;
+  const spring = { k: stiff, c: 2 * Math.sqrt(stiff * 0.9), m: 0.9, eps: 0.05 };
+  const homeS = { ...spring, c: spring.c * 0.62 };
+  let held = false, hot = false, isDone = false, shown = 1, grab = null, pid = null;
+  const xs = new Springs.S(0, spring, () => paint());
+  const anchor = new Springs.S(0, { k: 380, c: 34, m: 0.9, eps: 0.05 }, () => paint());
+  const shownS = new Springs.S(1, { k: 600, c: 50, m: 1, eps: 0.002 }, (v) => { shown = v; paint(); });
+  function paint() {
+    const x = xs.v, seen = clamp(x, 0, TRAVEL);
+    const wide = GRIP + clamp(anchor.v - seen, 0, TRAVEL);
+    const squash = 1 - Math.min(0.08, Math.max(0, -x) / 110);
+    const sw = hot && !held && !isDone ? SWELL : 1;
+    grip.style.width = wide + "px";
+    grip.style.transform = `translateX(${seen}px) scale(${squash * sw}, ${(1 / squash) * sw})`;
+    wash.style.width = seen + GRIP + "px";
+    say.style.opacity = clamp(1 - seen / (TRAVEL * 0.55), 0, 1);
+    arrow.style.opacity = shown * clamp(1 - (seen - TRAVEL * 0.55) / (TRAVEL * 0.4), 0, 1);
+  }
+  const local = (cx) => track.getBoundingClientRect().left !== undefined ? cx - track.getBoundingClientRect().left : 0;
+  const onMove = (e) => {
+    if (!held || e.pointerId !== pid) return;
+    const at = local(e.clientX);
+    if (grab === null) { grab = at - xs.v; return; }
+    xs.set(clamp(at - grab, 0, TRAVEL));
+  };
+  const onUp = (e) => {
+    if (!held) return;
+    held = false; flag(track, "held", false);
+    removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onUp);
+    if (xs.v >= TRAVEL - 0.5) finish(); else xs.to(0, homeS);
+  };
+  const finish = () => {
+    isDone = true; flag(track, "done", true);
+    anchor.set(xs.v); shownS.to(0); xs.to(0, spring);
+    track.removeAttribute("data-beat"); void track.offsetWidth; flag(track, "beat", true);
+    grip.setAttribute("aria-label", "Allowed");
+    setTimeout(() => {
+      isDone = false; flag(track, "done", false); flag(track, "beat", false);
+      shownS.delay(120).to(1); anchor.to(0);
+      grip.setAttribute("aria-label", "Slide to allow");
+    }, HOLD);
+  };
+  track.addEventListener("pointerdown", (e) => {
+    if (isDone) return;
+    e.preventDefault();
+    held = true; pid = e.pointerId; grab = null; flag(track, "held", true);
+    onMove(e);
+    addEventListener("pointermove", onMove); addEventListener("pointerup", onUp); addEventListener("pointercancel", onUp);
+  });
+  grip.addEventListener("pointerenter", () => { hot = true; paint(); });
+  grip.addEventListener("pointerleave", () => { hot = false; paint(); });
+  grip.addEventListener("keydown", (e) => { if ((e.key === "Enter" || e.key === " ") && !isDone) { e.preventDefault(); xs.to(TRAVEL, spring); setTimeout(finish, 320); } });
+  paint();
+})();
+
+/* ══ 05 MAGNET SELECT ═════════════════════════════════ */
+(() => {
+  const LEVELS = [
+    { n: "None", d: "Nicole's agents cannot see <b>payments</b> at all." },
+    { n: "See", d: "They can see <b>payments</b> is running, not what is in it." },
+    { n: "Read", d: "They can read the <b>payments</b> summary and its log." },
+    { n: "Ask", d: "They can ask a read-only copy of <b>payments</b> questions." },
+  ];
+  const root = $("#mag");
+  root.className = "acc";
+  const CHIP = 58, PITCH = 70, H_PAD = 24, p = 0.55, FADE = 44, SPREAD = 2.8;
+  const pts = LEVELS.map((_, i) => [(i - 1.5) * PITCH, 0]);
+  const grow = 1.16 + 0.22 * p, room = (CHIP * (grow - 1)) / 2, aura = 3 + 9 * p, tilt = 5 * p, cower = 0.04 + 0.09 * p;
+  const minX = pts[0][0];
+  const W = pts[3][0] - minX + CHIP + H_PAD * 2, H = CHIP + H_PAD * 2;
+  const zeta = 0.9 - 0.48 * 0.55;
+  const swing = (k, m) => ({ k, c: 2 * Math.sqrt(k * m) * zeta, m, eps: 0.002 });
+  const head = h("div", { class: "acc-head" }, [h("span", { html: `<b>Nicole Reyes</b>` }), h("span", { class: "label" }, "Access to payments")]);
+  const mag = h("div", { class: "mag", role: "radiogroup", "aria-label": "Access level", style: { width: W + "px", height: H + "px" } });
+  const sayBox = h("div", { class: "acc-say" }, LEVELS.map((l) => h("span", { html: l.d })));
+  root.append(head, mag, sayBox);
+  let sel = 3;
+  const chips = pts.map(([px, py], i) => {
+    const skin = h("span", { class: "mag-skin" }, LEVELS[i].n);
+    const el = h("button", { class: "mag-chip", role: "radio", "aria-label": LEVELS[i].n, style: { left: px - minX + H_PAD + "px", top: py + H_PAD + "px", width: CHIP + "px", height: CHIP + "px" }, onclick: () => choose(i) }, skin);
+    mag.append(el);
+    const st = { x: 0, s: 1, sx: 1, sy: 1, r: 0 };
+    const paint = () => { el.style.transform = `translate(${st.x}px, 0) rotate(${st.r}deg) scale(${st.sx}, ${st.sy})`; };
+    return { el, skin, st, paint, x: null, sx: null, sy: null, r: null };
+  });
+  chips.forEach((c) => {
+    c.x = new Springs.S(0, swing(500, 0.9), (v) => { c.st.x = v; c.paint(); });
+    c.sx = new Springs.S(1, swing(620, 0.8), (v) => { c.st.sx = v; c.paint(); });
+    c.sy = new Springs.S(1, swing(430, 0.95), (v) => { c.st.sy = v; c.paint(); });
+    c.r = new Springs.S(0, swing(400, 1), (v) => { c.st.r = v; c.paint(); });
+  });
+  const field = (first) => {
+    const [ax] = pts[sel];
+    chips.forEach((c, i) => {
+      const on = i === sel, dx = pts[i][0] - ax, gap = Math.abs(dx), far = gap / PITCH;
+      const fall = on ? 0 : Math.exp(-(far - 1) / SPREAD), push = on ? 0 : room + aura, ux = gap ? dx / gap : 0;
+      const k = 300 + 280 * (1 - Math.min(far, 3) / 4), wait = far * 22;
+      const sc = on ? grow : 1 - cower * fall;
+      c.x.k = k; c.sx.k = k * 1.24; c.sy.k = k * 0.86; c.r.k = k * 0.8;
+      for (const s of [c.x, c.sx, c.sy, c.r]) s.c = 2 * Math.sqrt(s.k * s.m) * zeta;
+      if (first) { c.x.set(ux * push); c.sx.set(sc); c.sy.set(sc); c.r.set(ux * tilt * fall); }
+      else { c.x.delay(wait).to(ux * push); c.sx.delay(wait).to(sc); c.sy.delay(wait).to(sc); c.r.delay(wait).to(ux * tilt * fall); }
+      flag(c.el, "on", on); c.el.setAttribute("aria-checked", on);
+    });
+    sayBox.querySelectorAll("span").forEach((s, i) => flag(s, "on", i === sel));
+  };
+  const choose = (i) => { if (i !== sel) { sel = i; field(false); } };
+  field(true);
+  /* the skins lean toward the pointer near the cluster */
+  let lraf = 0, next = { x: 0, y: 0 };
+  document.addEventListener("pointermove", (e) => {
+    if (STILL) return;
+    const b = mag.getBoundingClientRect();
+    const dx = e.clientX - b.left - W / 2, dy = e.clientY - b.top - H / 2, d = Math.hypot(dx, dy);
+    const rr = W / 2;
+    const rise = Math.min(1, d / rr), away = d <= rr ? 1 : Math.max(0, 1 - (d - rr) / FADE);
+    const drawn = rise * away * (2 + 0.5 * 5);
+    next = drawn > 0 ? { x: (dx / (d || 1)) * drawn, y: (dy / (d || 1)) * drawn } : { x: 0, y: 0 };
+    if (!lraf) lraf = requestAnimationFrame(() => { lraf = 0; chips.forEach((c) => { c.skin.style.setProperty("--lx", next.x.toFixed(2) + "px"); c.skin.style.setProperty("--ly", next.y.toFixed(2) + "px"); }); });
+  }, { passive: true });
+})();
+
+/* ══ 06 CONTEXT METER ═════════════════════════════════ */
+(() => {
+  const KINDS = [
+    { id: "src", name: "src/exports", v: 41, strict: 35 },
+    { id: "notes", name: "session notes", v: 22, strict: 22 },
+    { id: "tests", name: "tests", v: 12, strict: 12 },
+    { id: "red", name: "redacted", v: 3, strict: 9 },
+  ];
+  const root = $("#ctx");
+  root.className = "ctx";
+  let strict = false, hot = null, moved = false, lastVal = null;
+  const act = h("button", { type: "button", class: "ctx-act" }, "Strict");
+  const num = h("span", { class: "ctx-num", "aria-live": "polite" });
+  const of = h("span", { class: "ctx-of" });
+  const bar = h("div", { class: "ctx-bar", "aria-hidden": "true" });
+  const segs = KINDS.map((k, n) => { const s = h("i", { class: "ctx-seg", "data-k": k.id, style: { "--w": n * 55 + "ms" } }); s.addEventListener("pointerenter", () => setHot(k.id)); return s; });
+  const roomSeg = h("i", { class: "ctx-seg", "data-k": "room" });
+  roomSeg.addEventListener("pointerenter", () => setHot(null));
+  bar.append(...segs, roomSeg);
+  const chips = h("div", { class: "ctx-chips" }, KINDS.map((k) => {
+    const c = h("button", { type: "button", class: "ctx-chip", "data-id": k.id }, [h("i", { class: "ctx-sw", "data-k": k.id }), k.name]);
+    c.addEventListener("pointerenter", () => setHot(k.id)); c.addEventListener("focus", () => setHot(k.id)); c.addEventListener("blur", () => setHot(null));
+    return c;
+  }));
+  root.append(
+    h("div", { class: "ctx-head" }, [h("span", { class: "ctx-title" }, "What Kaan's copy read"), act]),
+    h("div", { class: "ctx-figure" }, [num, of]), bar, chips);
+  root.addEventListener("pointerleave", () => setHot(null));
+  const val = (k) => strict ? k.strict : k.v;
+  const roll = (text, up) => {
+    const old = num.querySelectorAll(".ctx-wheel, .ctx-sym");
+    const chars = text.split("");
+    const prev = num.dataset.text || "";
+    num.dataset.text = text;
+    num.innerHTML = "";
+    chars.forEach((c, i) => {
+      if (!/[0-9]/.test(c)) { num.append(h("span", { class: "ctx-sym" }, c)); return; }
+      const place = chars.length - 1 - i;
+      const was = prev[prev.length - 1 - place];
+      const wheel = h("span", { class: "ctx-wheel" });
+      if (was !== undefined && was !== c && /[0-9]/.test(was)) wheel.append(h("span", { class: "ctx-digit out" }, was));
+      const d = h("span", { class: "ctx-digit" + (prev && was !== c ? " in" + (up ? "" : " dn") : "") }, c);
+      d.style.animationDelay = i * 70 + "ms";
+      wheel.append(d);
+      num.append(wheel);
+      setTimeout(() => wheel.querySelector(".out")?.remove(), 200);
+    });
+  };
+  function paint() {
+    const used = KINDS.reduce((a, k) => a + val(k), 0);
+    segs.forEach((s, i) => { s.style.flexGrow = val(KINDS[i]); flag(s, "dim", hot !== null && KINDS[i].id !== hot); });
+    roomSeg.style.flexGrow = 100 - used; flag(roomSeg, "dim", hot !== null);
+    chips.querySelectorAll(".ctx-chip").forEach((c) => flag(c, "on", c.dataset.id === hot));
+    const hk = KINDS.find((k) => k.id === hot);
+    const target = hk ? val(hk) : used;
+    if (target !== lastVal) { roll(target + "%", lastVal === null || target > lastVal); lastVal = target; }
+    of.textContent = hk ? hk.name : "of the session, in 0.8s";
+    act.textContent = strict ? "Undo" : "Strict";
+    flag(act, "quiet", strict);
+  }
+  function setHot(id) { if (hot !== id) { hot = id; paint(); } }
+  act.addEventListener("click", () => {
+    strict = !strict; moved = true;
+    bar.dataset.wave = ""; void bar.offsetWidth; bar.dataset.wave = strict ? "a" : "b";
+    paint();
+  });
+  paint();
+})();
+
+/* ══ 07 ROLLING COUNTER ═══════════════════════════════ */
+(() => {
+  const root = $("#cnt");
+  root.className = "cnt";
+  const PLACES = 5, CELL = 72, PX = 12, START = 1284, MAX = 99999;
+  const k = 0.08 + 0.45 * 0.16, d = 0.62 + 0.45 * 0.2, STAG = 45;
+  const numEl = h("div", { class: "rct-num", role: "spinbutton", tabindex: "0", "aria-label": "Answers this week. Drag up or down." });
+  const strips = [], colsEl = [];
+  let sepEl;
+  for (let i = 0; i < PLACES; i++) {
+    const p = PLACES - 1 - i;
+    const strip = h("span", { class: "rct-strip" }, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map((x) => h("span", {}, String(x))));
+    const col = h("span", { class: "rct-col" }, strip);
+    const pair = h("span", { class: "rct-pair" }, col);
+    if (p === 3) { sepEl = h("span", { class: "rct-sep" }, ","); pair.append(sepEl); }
+    numEl.append(pair);
+    strips[p] = strip; colsEl[p] = col;
+  }
+  const label = h("span", { class: "label" }, [h("i", { class: "live" }), "Answers this week"]);
+  const todayEl = h("b", {}, "38");
+  const row = h("div", { class: "cnt-row" }, [h("span", {}, [todayEl, " today"]), h("span", {}, [h("b", {}, "112"), " secrets redacted"]), h("span", {}, [h("b", {}, "0"), " leaked"])]);
+  root.append(label, h("div", { class: "rct" }, numEl), row);
+  let value = START, today = 38, raf = 0;
+  const cols = Array.from({ length: PLACES }, (_, p) => { const n = Math.floor(START / 10 ** p); return { pos: n, vel: 0, target: n, due: [], next: [] }; });
+  const paint = () => cols.forEach((c, p) => {
+    const m = ((c.pos % 10) + 10) % 10;
+    const smear = Math.min(3, Math.abs(c.vel) * 2.4);
+    strips[p].style.transform = `translateY(${-m * CELL}px)`;
+    strips[p].style.filter = smear > 0.15 ? `blur(${smear.toFixed(2)}px)` : "";
+  });
+  const shownPlaces = () => { const s = String(value).length; colsEl.forEach((c, p) => flag(c, "on", p < s)); flag(sepEl, "on", s > 3); };
+  const run = () => {
+    if (raf) return;
+    let prev = 0;
+    const tick = (t) => {
+      const dt = prev ? clamp((t - prev) / 16.67, 0, 2.5) : 1; prev = t;
+      const now = performance.now(); let busy = false;
+      for (const c of cols) {
+        while (c.due.length && c.due[0] <= now) { c.due.shift(); c.target = c.next.shift(); }
+        if (c.due.length) busy = true;
+        const gap = c.target - c.pos;
+        if (Math.abs(gap) > 24) c.pos += Math.round((gap - Math.sign(gap) * 24) / 10) * 10;
+        c.vel += (c.target - c.pos) * k * dt; c.vel *= Math.pow(d, dt); c.pos += c.vel * dt;
+        if (Math.abs(c.target - c.pos) < 0.004 && Math.abs(c.vel) < 0.004) { c.pos = c.target; c.vel = 0; } else busy = true;
+      }
+      paint();
+      raf = busy ? requestAnimationFrame(tick) : 0;
+    };
+    raf = requestAnimationFrame(tick);
+  };
+  const bump = (n) => {
+    const v = clamp(value + n, 0, MAX);
+    if (v === value) return;
+    value = v; numEl.setAttribute("aria-valuenow", v); shownPlaces();
+    const now = performance.now();
+    cols.forEach((c, p) => {
+      const to = Math.floor(v / 10 ** p);
+      if (STILL) { c.pos = c.target = to; c.vel = 0; c.due = []; c.next = []; return; }
+      c.due.push(now + p * STAG); c.next.push(to);
+    });
+    STILL ? paint() : run();
+  };
+  shownPlaces(); paint();
+  /* drag up or down, with a fling, like the reference */
+  let drag = null, fling = 0;
+  const steps = (acc) => { const n = acc > 0 ? Math.floor(acc / PX) : Math.ceil(acc / PX); if (n) bump(n); return acc - n * PX; };
+  numEl.addEventListener("pointerdown", (e) => { cancelAnimationFrame(fling); try { numEl.setPointerCapture(e.pointerId); } catch {} drag = { y: e.clientY, acc: 0, v: 0, t: performance.now() }; });
+  numEl.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const now = performance.now(), dy = drag.y - e.clientY; drag.y = e.clientY;
+    const dt = Math.max(1, now - drag.t); drag.t = now;
+    drag.v = drag.v * 0.6 + (dy / dt) * 0.4; drag.acc = steps(drag.acc + dy);
+  });
+  const up = () => {
+    const g = drag; drag = null; if (!g || STILL) return;
+    let v = performance.now() - g.t > 90 ? 0 : g.v * 16.67; if (Math.abs(v) < 2) return;
+    let acc = g.acc;
+    const coast = () => { acc = steps(acc + v); v *= 0.94; if (Math.abs(v) > 0.4) fling = requestAnimationFrame(coast); };
+    fling = requestAnimationFrame(coast);
+  };
+  numEl.addEventListener("pointerup", up); numEl.addEventListener("pointercancel", up);
+  numEl.addEventListener("keydown", (e) => { if (e.key === "ArrowUp") { e.preventDefault(); bump(1); } if (e.key === "ArrowDown") { e.preventDefault(); bump(-1); } });
+  /* gentle loop: answers keep getting logged */
+  const loop = () => {
+    if (!drag && !document.hidden) { const n = Math.random() < 0.25 ? 2 : 1; bump(n); today += n; todayEl.textContent = today; }
+    setTimeout(loop, 1800 + Math.random() * 1800);
+  };
+  setTimeout(loop, 3600);
+})();
+
+/* ══ 08 HUDDLE (your mesh) ════════════════════════════ */
+(() => {
+  const ROOM = [
+    { name: "Nicole", i: "NR", s: "payments" }, { name: "Kaan", i: "KA", s: "exports" }, { name: "Grace", i: "GH", s: "infra" },
+    { name: "Priya", i: "PS", s: "auth" }, { name: "Sam", i: "SO", s: "billing" },
+  ];
+  const YOU = { name: "You", i: "VC", s: "web", you: true };
+  const root = $("#hdl");
+  root.className = "hdl";
+  const meta = h("span", { class: "hdl-meta" });
+  const room = h("div", { class: "hdl-room" });
+  const now = h("div", { class: "hdl-now" });
+  const keys = h("div", { class: "hdl-keys" });
+  root.append(h("div", { class: "hdl-head" }, [h("span", { class: "hdl-title" }, "Your mesh"), meta]), room, now, keys);
+  let joined = false, paused = false, talking = 1;
+  const els = new Map();
+  const person = (p) => {
+    const el = h("div", { class: "hdl-person" }, [
+      h("span", { class: "hdl-orb" }, [p.i, h("span", { class: "hdl-wave", "aria-hidden": "true" }, [h("i"), h("i"), h("i"), h("i")])]),
+      h("span", { class: "hdl-name" }, p.name)]);
+    if (p.you) flag(el, "you", true);
+    return el;
+  };
+  ROOM.forEach((p) => { const el = person(p); els.set(p.name, el); room.append(el); });
+  const people = () => joined ? [...ROOM, YOU] : ROOM;
+  /* FLIP so the row makes room for you rather than jumping */
+  const flip = (change) => {
+    const before = new Map([...els].map(([k, el]) => [k, el.getBoundingClientRect().left]));
+    change();
+    els.forEach((el, k) => {
+      if (!before.has(k) || el.classList.contains("enter")) return;
+      const dx = before.get(k) - el.getBoundingClientRect().left;
+      if (Math.abs(dx) > 0.5 && !STILL) el.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(0.24, 1.2, 0.38, 1)" });
+    });
+  };
+  const paint = () => {
+    const list = people();
+    list.forEach((p, i) => { const el = els.get(p.name); flag(el, "talking", i === talking); flag(el, "paused", p.you && paused); });
+    const sharing = list.length - (joined && paused ? 1 : 0);
+    meta.textContent = `${sharing} sharing`;
+    const t = list[talking];
+    now.innerHTML = t ? `<b>${t.you ? "Your" : t.name + "'s"} ${t.s}</b> session is answering` : "";
+    keys.innerHTML = "";
+    if (joined) keys.append(h("button", { type: "button", class: "hdl-go hdl-mute", "aria-label": paused ? "Resume sharing" : "Pause sharing", "aria-pressed": String(paused), html: `<span>${ICON.pause}</span>`, onclick: () => { paused = !paused; if (paused && people()[talking]?.you) talking = 0; paint(); } }));
+    keys.append(h("button", { type: "button", class: "hdl-go", ...(joined ? { "data-in": "" } : {}), onclick: toggle }, h("span", {}, joined ? "mesh off" : "Share my session")));
+  };
+  const toggle = () => {
+    if (!joined) {
+      const el = person(YOU); el.classList.add("enter"); els.set(YOU.name, el);
+      flip(() => { joined = true; room.append(el); });
+      setTimeout(() => el.classList.remove("enter"), 450);
+    } else {
+      const el = els.get(YOU.name); el.classList.add("leave");
+      joined = false; paused = false;
+      if (talking >= ROOM.length) talking = 0;
+      setTimeout(() => flip(() => { el.remove(); els.delete(YOU.name); }), 160);
+    }
+    paint();
+  };
+  paint();
+  setInterval(() => {
+    if (document.hidden) return;
+    const n = people().length;
+    let t = (talking + 1 + Math.floor(Math.random() * 2)) % n;
+    if (people()[t]?.you && paused) t = 0;
+    talking = t; paint();
+  }, 1900);
+})();
+
+/* ══ 09 ASCII WAKE (hero texture) ═════════════════════ */
+(() => {
+  const host = $("#hero");
+  const cv = h("canvas", { "aria-hidden": "true" });
+  host.append(cv, h("div", { class: "hero-fade" }), h("div", { class: "hero-copy", html:
+    `<span class="label">The Mesh</span><h2>Ask a teammate's session.</h2><p>Your agent asks theirs. A read-only copy answers, secrets redacted, every answer logged.</p><span class="cmd">$ mesh login</span>` }));
+  const RAMP = [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"];
+  const COLD = 0.04, RING_S = 2.2, SIZE = 11, REACH = 50, TRAIL = 1.2, PULL = 40;
+  const MONO = `"Fragment Mono", ui-monospace, Menlo, monospace`;
+  const s = { cols: 0, rows: 0, cw: 0, ch: 0, ox: 0, oy: 0, W: 0, H: 0, heat: null, mask: null, hx: -999, hy: -999, lx: NaN, ly: NaN, near: 0, inside: false, rings: [], deal: 0, tick: 0, raf: 0, ratio: 1 };
+  /* the mask: a sparse mesh of nodes and the wires between them, on a faint floor */
+  const rand = (() => { let x = 7; return () => ((x = (x * 16807) % 2147483647) / 2147483647); })();
+  const NODES = Array.from({ length: 14 }, () => [0.32 + rand() * 0.66, 0.08 + rand() * 0.84]);
+  const EDGES = [];
+  NODES.forEach((a, i) => NODES.forEach((b, j) => { if (j > i && Math.hypot(a[0] - b[0], (a[1] - b[1]) * 0.5) < 0.2) EDGES.push([a, b]); }));
+  const segDist = (px, py, a, b) => { const vx = b[0] - a[0], vy = b[1] - a[1]; const t = clamp(((px - a[0]) * vx + (py - a[1]) * vy) / (vx * vx + vy * vy), 0, 1); return Math.hypot(px - a[0] - vx * t, py - a[1] - vy * t); };
+  const build = () => {
+    const r = Math.min(2, devicePixelRatio || 1);
+    s.ratio = r; s.W = host.clientWidth; s.H = host.clientHeight;
+    cv.width = Math.round(s.W * r); cv.height = Math.round(s.H * r);
+    cv.style.width = s.W + "px"; cv.style.height = s.H + "px";
+    s.ch = SIZE * 0.82 * 1.25; s.cw = SIZE * 0.62 * 1.25;
+    s.cols = Math.floor(s.W / s.cw - 0.5); s.rows = Math.floor(s.H / s.ch);
+    s.heat = new Float32Array(s.cols * s.rows); s.mask = new Float32Array(s.cols * s.rows);
+    s.ox = (s.W - s.cols * s.cw) / 2; s.oy = (s.H - s.rows * s.ch) / 2;
+    const narrow = s.W < 600;
+    for (let j = 0; j < s.rows; j++) for (let i = 0; i < s.cols; i++) {
+      const x = s.ox + (i + 0.5 + (j & 1) * 0.5) * s.cw, y = s.oy + (j + 0.5) * s.ch;
+      let m = 0.16;
+      for (const [nx0, ny0] of NODES) {
+        const nx = (narrow ? (nx0 - 0.32) / 0.66 : nx0) * s.W, ny = (narrow ? 0.1 + ny0 * 0.5 : ny0) * s.H;
+        const d = Math.hypot(x - nx, y - ny);
+        if (d < 26) m = Math.max(m, 1 - (d / 26) * 0.35);
+      }
+      for (const [a0, b0] of EDGES) {
+        const a = [(narrow ? (a0[0] - 0.32) / 0.66 : a0[0]) * s.W, (narrow ? 0.1 + a0[1] * 0.5 : a0[1]) * s.H];
+        const b = [(narrow ? (b0[0] - 0.32) / 0.66 : b0[0]) * s.W, (narrow ? 0.1 + b0[1] * 0.5 : b0[1]) * s.H];
+        if (segDist(x, y, a, b) < 4.5) m = Math.max(m, 0.55);
+      }
+      s.mask[j * s.cols + i] = m;
+    }
+  };
+  const hash = (k, n) => { let x = (k * 374761393 + n * 668265263) | 0; x = Math.imul(x ^ (x >>> 13), 1274126177); return ((x ^ (x >>> 16)) >>> 0) / 4294967296; };
+  const radius = () => 12 + (REACH / 100) * 58;
+  const stamp = (x, y, rad, amt) => {
+    x -= s.ox; y -= s.oy;
+    const c0 = Math.max(0, Math.floor((x - rad) / s.cw)), c1 = Math.min(s.cols - 1, Math.ceil((x + rad) / s.cw));
+    const r0 = Math.max(0, Math.floor((y - rad) / s.ch)), r1 = Math.min(s.rows - 1, Math.ceil((y + rad) / s.ch));
+    const R2 = rad * rad;
+    for (let j = r0; j <= r1; j++) { const dy = (j + 0.5) * s.ch - y; for (let i = c0; i <= c1; i++) {
+      const dx = (i + 0.5) * s.cw - x, q = (dx * dx + dy * dy) / R2; if (q >= 1) continue;
+      const t = 1 - q, k = j * s.cols + i; s.heat[k] = Math.min(1, s.heat[k] + amt * t * t); } }
+  };
+  const paint = () => {
+    const g = cv.getContext("2d");
+    g.setTransform(s.ratio, 0, 0, s.ratio, 0, 0);
+    g.clearRect(0, 0, s.W, s.H);
+    g.fillStyle = "#f2f1ee";
+    const dot = Math.min(s.cw, s.ch) * 0.3;
+    g.font = `400 ${SIZE}px ${MONO}`; g.textAlign = "center"; g.textBaseline = "middle";
+    const top = RAMP.length - 1, lean = (PULL / 100) * s.near, rad = radius(), far2 = (rad * 2) ** 2, R2 = rad * rad;
+    const rings = s.rings.map((r) => { const p = r.t / RING_S, e = 1 - Math.pow(1 - p, 3); return { x: r.x, y: r.y, R: 8 + e * 320, amp: 0.6 * (1 - p) * (1 - p) * Math.min(1, p * 6) }; });
+    for (let j = 0; j < s.rows; j++) {
+      const y = s.oy + (j + 0.5) * s.ch;
+      for (let i = 0; i < s.cols; i++) {
+        const k = j * s.cols + i, m = s.mask[k];
+        const cx = s.ox + (i + 0.5 + (j & 1) * 0.5) * s.cw;
+        let hh = s.heat[k];
+        if (s.near > 0.002) { const q = ((cx - s.hx) ** 2 + (y - s.hy) ** 2) / R2; if (q < 1) hh = Math.max(hh, 0.95 * s.near * (1 - q) * (1 - q)); }
+        for (const r of rings) { const d = (Math.hypot(cx - r.x, y - r.y) - r.R) / 24; if (d > -2.5 && d < 2.5) hh += r.amp * Math.exp(-d * d); }
+        hh *= 0.55 + 0.45 * m;
+        const v = Math.min(1, hh);
+        let u = v * top + 0.5;
+        if (hh > COLD) u += (hash(k, s.deal) - 0.5) * 1.6 * Math.min(1, hh * 2);
+        const idx = clamp(Math.floor(u), 1, top);
+        let x = cx, yy = y;
+        if (lean > 0.002) { const dx = s.hx - x, dy = s.hy - yy, d2 = dx * dx + dy * dy; if (d2 < far2) { const f = 1 - d2 / far2, d = Math.sqrt(d2) || 1, mm = Math.min(d * 0.6, 14 * lean * f * f); x += (dx / d) * mm; yy += (dy / d) * mm; } }
+        if (hh <= COLD || idx === 1) {
+          g.globalAlpha = 0.18 + 0.6 * m;
+          g.beginPath(); g.arc(x, yy, Math.max(0.5, dot * Math.sqrt(m)), 0, Math.PI * 2); g.fill();
+          continue;
+        }
+        g.globalAlpha = 0.55 + 0.45 * v;
+        g.fillText(RAMP[idx], x, yy);
+      }
+    }
+    g.globalAlpha = 1;
+  };
+  const run = () => {
+    if (s.raf) return;
+    let prev = performance.now();
+    const step = (t) => {
+      const dt = Math.min(0.05, (t - prev) / 1000); prev = t;
+      const keep = Math.exp((-dt * 3) / TRAIL);
+      let warm = 0;
+      for (let k = 0; k < s.heat.length; k++) { const v = s.heat[k] * keep; s.heat[k] = v < 0.003 ? 0 : v; if (v > warm) warm = v; }
+      s.rings = s.rings.filter((r) => (r.t += dt) < RING_S);
+      s.near += ((s.inside ? 1 : 0) - s.near) * (1 - Math.pow(0.004, dt));
+      s.tick += dt; if (s.tick > 0.07) { s.tick = 0; s.deal++; }
+      paint();
+      const still = warm === 0 && !s.rings.length && Math.abs((s.inside ? 1 : 0) - s.near) < 0.004;
+      s.raf = still ? 0 : requestAnimationFrame(step);
+    };
+    s.raf = requestAnimationFrame(step);
+  };
+  const where = (e) => { const r = host.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+  const move = (e) => {
+    const { x, y } = where(e), rad = radius();
+    if (Number.isNaN(s.lx)) { s.lx = x; s.ly = y; }
+    const d = Math.hypot(x - s.lx, y - s.ly), n = Math.max(1, Math.ceil(d / (rad / 3)));
+    for (let k = 1; k <= n; k++) { const f = k / n; stamp(s.lx + (x - s.lx) * f, s.ly + (y - s.ly) * f, rad, 0.5); }
+    s.lx = x; s.ly = y; s.hx = x; s.hy = y; s.inside = true; run();
+  };
+  host.addEventListener("pointerenter", (e) => { s.lx = NaN; move(e); });
+  host.addEventListener("pointermove", move);
+  host.addEventListener("pointerleave", () => { s.inside = false; s.lx = NaN; run(); });
+  host.addEventListener("pointerdown", (e) => { const { x, y } = where(e); s.rings.push({ x, y, t: 0 }); run(); });
+  const init = () => { build(); paint(); };
+  document.fonts ? document.fonts.ready.then(init) : init();
+  let rt = 0; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(init, 120); });
+})();
+</script>
+</body>
+</html>
