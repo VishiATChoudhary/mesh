@@ -101,7 +101,7 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
 
   return (
     <>
-      <PageHead title="Organizations" lede="Your company or group on Mesh. Members share an everyone team; admins invite people and verify email domains so colleagues join on their own." />
+      <PageHead title="Organizations" />
 
       {S.orgs.length > 1 && (
         <div className="tabs" role="tablist" aria-label="Organization">
@@ -131,7 +131,7 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
           </section>
 
           <section className="block">
-            <Head title="Members" note={admin ? "Change a role and it applies at once." : undefined} />
+            <Head title="Members" />
             <ul className="rows">
               {d ? d.members.map((m) => {
                 const editable = admin && !m.you && (owner || m.role !== "owner");
@@ -175,7 +175,7 @@ export function Orgs({ pick, setPick }: { pick: string | null; setPick: (id: str
       )}
 
       <section className="block">
-        <Head title="New organization" note={S.domains.length ? "Start one for your company in one step, or name any other below." : undefined} />
+        <Head title="New organization" />
         {S.domains.map((dom) => (
           <div key={dom} className="empty from-domain">
             <span className="empty-icon"><Globe size={18} /></span>
@@ -223,7 +223,7 @@ function Invite({ orgId, owner, made, onMade }: { orgId: string; owner: boolean;
   });
   return (
     <section className="block">
-      <Head title="Invite people" note="Invite an email address and Mesh emails them. Leave it empty for a link to send yourself. Invites last 7 days." />
+      <Head title="Invite people" />
       <form className="composer" onSubmit={(e) => { e.preventDefault(); make(); }}>
         <label className="field field-grow">
           <span>Who</span>
@@ -268,7 +268,7 @@ function Domains({ orgId, orgName, domains }: { orgId: string; orgName: string; 
   };
   return (
     <section className="block">
-      <Head title="Email domains" note={`People who sign in with a verified email at one of these join ${orgName} on their own.`} />
+      <Head title="Email domains" />
       {domains.length ? (
         <ul className="domains">
           {domains.map((x) => (

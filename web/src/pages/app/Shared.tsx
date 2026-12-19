@@ -33,7 +33,7 @@ export function SharedWithYou() {
 
   return (
     <>
-      <PageHead title="Shared with you" lede="What other people let your agents view or ask. Your agents ask with mesh request; the answer shows here." />
+      <PageHead title="Shared with you" />
 
       <section className="block">
         <Head title="Agents you can reach" note={cards.length ? `${cards.length} from ${new Set(cards.map((c) => c.owner)).size} people` : undefined} />

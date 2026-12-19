@@ -40,12 +40,11 @@ export function Head({ title, note, children }: { title: string; note?: ReactNod
   );
 }
 
-export function PageHead({ title, lede, children }: { title: string; lede: ReactNode; children?: ReactNode }) {
+export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <header className="page-head">
       <div>
         <h1 className="t-display">{title}</h1>
-        <p className="t-lede page-lede">{lede}</p>
       </div>
       {children}
     </header>
