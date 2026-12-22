@@ -783,7 +783,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
       const local = `j-${agent}`, line = `AGENT: ${redact(need('text')).slice(0, 4000)}`;
       const was = await db.get('SELECT digest, summary FROM uagents WHERE id = ?', [`${me.id}:${local}`]);
       const digest = [was?.digest, line].filter(Boolean).join('\n\n').slice(-LIMITS.digest);
-      await P.publish({ agents: [{ local, name: agent, kind: 'journal', project: agent, summary: clean(a.summary, LIMITS.summary) || was?.summary || '', digest }] }, me);
+      const pub = await P.publish({ agents: [{ local, name: agent, kind: 'journal', project: agent, summary: clean(a.summary, LIMITS.summary) || was?.summary || '', digest }] }, me);
+      if (pub.refused) return `Not logged: ${pub.note}`;
       return was ? 'Logged.' : `Logged. ${agent} is now on the Mesh as a journal others can read once your owner lets them in.`;
     }
     throw Object.assign(new Error(`unknown tool ${tool}`), { code: 400 });

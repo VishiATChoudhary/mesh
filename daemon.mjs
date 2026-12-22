@@ -34,8 +34,12 @@ export async function publish({ force = false } = {}) {
     seen.set(s.local, mtime);
   }
   const gone = readJSON(FILES.state, {}).gone || [];
-  await call('publish', { agents, gone });
-  if (gone.length) update(FILES.state, {}, (st) => { st.gone = (st.gone || []).filter((g) => !gone.includes(g)); });
+  const r = await call('publish', { agents, gone });
+  // shares the hub turned away: the person is at their limit of agents on the Mesh
+  update(FILES.state, {}, (st) => {
+    if (gone.length) st.gone = (st.gone || []).filter((g) => !gone.includes(g));
+    if (r?.refused?.length) { st.refused = r.refused; st.limitNote = r.note; } else { delete st.refused; delete st.limitNote; }
+  });
   return agents.length;
 }
 
