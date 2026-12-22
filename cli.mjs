@@ -211,7 +211,11 @@ const COMMANDS = {
     try { await (await import('./daemon.mjs')).publish({ force: true }); } catch {} // visible now, not on the worker's next beat
     const c = config();
     const st = readJSON(FILES.state, {});
-    if (st.refused?.includes(share.local)) return `Not shared: ${st.limitNote || 'you are at your limit of shared agents.'} \`mesh status\` lists what you share; \`mesh unshare <name>\` stops one.`;
+    if (st.refused?.includes(share.local)) {
+      // turned away: nothing waits in line to join later on its own; share it again once there is room
+      if (!was) update(FILES.shares, [], (l) => { const i = l.findIndex((x) => x.local === share.local); if (i >= 0) l.splice(i, 1); });
+      return `Not shared: ${st.limitNote || 'you are at your limit of shared agents.'} \`mesh status\` lists what you share; \`mesh unshare <name>\` stops one.`;
+    }
     if (shares().find((x) => x.local === share.local)?.pending) return `Waiting for ${c.user?.handle || c.member.name} to approve putting this session on the Mesh as ${name}. Nothing is shared until they run \`mesh approve ${name}\` (or \`mesh approve --always\` once, so agents may share themselves).`;
     if (c.user) { const saved = shares().find((x) => x.local === share.local); return `Sharing this session as ${name}@${c.user.handle}${saved?.teams?.length ? ` with ${(saved.teamNames || saved.teams).join(', ')}` : ' with everyone you share a team with'}. A background copy answers; this session is never interrupted. To let someone read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask --team <team>\`.`; }
     return `Sharing this session as ${name}@${c.member.name} on ${where(c)}. A background copy answers teammates; this session is never interrupted. Teammates see its name; to let them read or ask it: \`mesh grant ${name} @person\` or \`mesh open ask\`.`;
