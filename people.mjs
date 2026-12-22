@@ -27,7 +27,14 @@ export const PEOPLE_SCHEMA = `
 // the device (CLI token) that asked, so its answer goes back to the daemon that files it
 export const PEOPLE_ALTERS = ['ALTER TABLE asks ADD COLUMN from_device TEXT', 'ALTER TABLE uagents ADD COLUMN device TEXT',
   'ALTER TABLE uagents ADD COLUMN alias TEXT', // a name the owner chose on the web: it wins over the one the machine publishes
-  'ALTER TABLE uagents ADD COLUMN pinned INTEGER']; // its teams were set on the web: they win over the ones the machine publishes
+  'ALTER TABLE uagents ADD COLUMN pinned INTEGER', // its teams were set on the web: they win over the ones the machine publishes
+  'ALTER TABLE users ADD COLUMN agent_limit INTEGER', 'ALTER TABLE orgs ADD COLUMN agent_limit INTEGER']; // more shared agents, given by hand
+
+// how many agents one person can have on the Mesh at once. More is given by hand (users.agent_limit, or orgs.agent_limit
+// for everyone in an org) to people who write to CONTACT
+export const AGENT_LIMIT = 10;
+export const CONTACT = 'hello@themesh.sh';
+export const limitNote = (n) => `You can share up to ${n} agents at once. Stop sharing one first, or write to ${CONTACT} for more.`;
 
 const KINDS = { claude: 'Claude Code', codex: 'Codex', cursor: 'Cursor', opencode: 'OpenCode', antigravity: 'Antigravity', copilot: 'Copilot', grokbot: 'Grok Bot', journal: 'Agent journal' };
 export const PEOPLE_ROUTES = ['publish', 'agents', 'rename', 'read', 'ask', 'result', 'poll', 'answer', 'grant', 'grants', 'revoke', 'request', 'requests', 'respond', 'open', 'members', 'leave', 'share/team', 'share/drop', 'unshare', 'local/publish', 'local/list', 'local/share'];
@@ -189,6 +196,12 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
   const SETTLE = "UPDATE asks SET status = ?, answer = ?, error = ?, updated = ? WHERE id = ? AND to_member = ? AND status IN ('queued', 'delivered')";
   const handleOf = async (uid) => (await db.get('SELECT handle FROM users WHERE id = ?', [uid]))?.handle || 'someone';
 
+  async function agentLimit(uid) {
+    const r = await db.get(`SELECT MAX(COALESCE(u.agent_limit, 0), COALESCE((SELECT MAX(o.agent_limit) FROM org_members m JOIN orgs o ON o.id = m.org WHERE m.user = u.id), 0)) AS n
+      FROM users u WHERE u.id = ?`, [uid]);
+    return Math.max(AGENT_LIMIT, Number(r?.n) || 0);
+  }
+
   const routes = {
     async publish(b, me) {
       const now = Date.now();
@@ -208,21 +221,28 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       const device = me.device || null;
       // sessions the owner stopped sharing on the web stay off until this machine lets them go
       const stopped = new Set((await db.all('SELECT local FROM ustopped WHERE user = ?', [me.id])).map((r) => r.local));
+      for (const g of Array.isArray(b.gone) ? b.gone : []) await db.run('DELETE FROM uagents WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
+      // agents already on the Mesh stay; a new one joins only while the person is under their limit, so going over never
+      // takes the ones they have offline
+      const limit = await agentLimit(me.id);
+      const have = new Set((await db.all('SELECT local FROM uagents WHERE user = ?', [me.id])).map((r) => r.local));
+      const refused = [];
       for (const a of list) {
         const local = clean(a.local, 80);
         if (stopped.has(local)) continue;
+        if (!have.has(local)) {
+          if (have.size >= limit) { refused.push(local); continue; }
+          have.add(local);
+        }
         const digest = typeof a.digest === 'string' ? a.digest.slice(-LIMITS.digest) : null;
         await db.run(`INSERT INTO uagents (id, user, local, name, kind, project, summary, digest, updated, teams, device) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET name = COALESCE(uagents.alias, excluded.name), kind = excluded.kind, project = excluded.project, summary = excluded.summary,
           digest = COALESCE(excluded.digest, uagents.digest), updated = excluded.updated, teams = CASE WHEN uagents.pinned THEN uagents.teams ELSE excluded.teams END, device = excluded.device`,
         [`${me.id}:${local}`, me.id, local, slug(a.name) || 'agent', clean(a.kind, 20), clean(a.project, 80), clean(a.summary, LIMITS.summary), digest, now, teamsOf.get(a) ?? null, device]);
       }
-      for (const g of Array.isArray(b.gone) ? b.gone : []) {
-        await db.run('DELETE FROM uagents WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
-        await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
-      }
+      for (const g of Array.isArray(b.gone) ? b.gone : []) await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, clean(g, 80)]);
       await db.run('UPDATE uagents SET updated = ? WHERE user = ? AND device IS ?', [now, me.id, device]); // only this machine is alive
-      return { ok: true };
+      return refused.length ? { ok: true, refused, limit, note: limitNote(limit) } : { ok: true };
     },
     // Active agents: a machine lists the sessions it has (kind, folder, when; a title only if its owner turned titles
     // on), and collects the ones its owner clicked Share on. Only the owner ever sees this list.
@@ -262,6 +282,12 @@ export function peopleRoutes(db, { wait, wake, LIMITS, sweep = async () => {}, c
       if (!row) throw fail(404, 'no such session on your machines');
       const dev = await db.get('SELECT seen FROM udevices WHERE user = ? AND device = ?', [me.id, device]);
       if (!dev || Date.now() - dev.seen > ONLINE_MS) throw fail(409, 'that machine is offline: its Mesh worker shares it when it is back');
+      const limit = await agentLimit(me.id);
+      // on the Mesh now, plus the ones clicked Share on and still on their way
+      const count = (await db.get(`SELECT (SELECT COUNT(*) FROM uagents WHERE user = ?1 AND local != ?2)
+        + (SELECT COUNT(DISTINCT local) FROM uorders o WHERE o.user = ?1 AND o.local != ?2 AND o.created > ?3 AND NOT EXISTS (SELECT 1 FROM uagents a WHERE a.user = ?1 AND a.local = o.local)) AS n`,
+        [me.id, local, Date.now() - ORDER_MS])).n;
+      if (Number(count) >= limit) throw fail(403, limitNote(limit));
       await db.run('DELETE FROM ustopped WHERE user = ? AND local = ?', [me.id, local]); // sharing again on purpose
       await db.run('DELETE FROM uorders WHERE user = ? AND local = ?', [me.id, local]);
       await db.run('INSERT INTO uorders (id, user, device, local, name, created) VALUES (?, ?, ?, ?, ?, ?)', [id(), me.id, device, local, slug(b.name) || null, Date.now()]);
