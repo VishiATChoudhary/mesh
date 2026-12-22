@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mesh: share context between teammates, securely</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Frag;src:url(fonts/fragment-mono.woff2) format("woff2");font-display:swap}
+:root{
+  --paper:#ecebe7;      /* newsprint, cool off-white */
+  --ink:#000;           /* full black ink */
+  --ink-2:#3a3a3a;      /* body grey */
+  --ink-3:#77766f;      /* captions */
+  --tint:#dad9d4;       /* screen tint */
+  --rule:#000;
+  --mono:Frag,ui-monospace,Menlo,monospace;
+  --sans:Geist,system-ui,sans-serif;
+  --gut:28px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.55;
+  background:var(--paper);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.sheet{max-width:1320px;margin:0 auto;padding:0 40px}
+.mono{font-family:var(--mono)}
+.cap{font-family:var(--mono);font-size:12.5px;line-height:1.45;color:var(--ink-3)}
+.cap b{color:var(--ink);font-weight:400}
+hr.r{border:0;border-top:1px solid var(--rule);margin:0}
+hr.r2{border:0;border-top:3px solid var(--rule);margin:0}
+hr.dbl{border:0;height:6px;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);margin:0}
+
+/* ---------- Ears + masthead ---------- */
+.ears{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:24px;padding:22px 0 10px;font-family:var(--mono);font-size:12.5px;color:var(--ink-2)}
+.ears .r{text-align:right}
+.ears .c{text-align:center}
+.mast{display:block;text-align:center;font-weight:900;letter-spacing:-.075em;line-height:.74;
+  font-size:clamp(120px,24.5vw,350px);margin:6px 0 0;padding:0 0 .07em;text-decoration:none}
+.mast span{display:inline-block;transform:translateX(-.03em)}
+.dateline{display:grid;grid-template-columns:1fr auto 1fr;gap:20px;align-items:center;padding:9px 0;font-family:var(--mono);font-size:12.5px}
+.dateline .r{text-align:right}
+nav.sections{font-family:var(--sans);display:flex;justify-content:center;gap:34px;padding:12px 0;font-size:15px;font-weight:500}
+nav.sections a{text-decoration:none}
+nav.sections a:hover{text-decoration:underline;text-underline-offset:4px}
+.acct{display:flex;gap:18px;justify-content:flex-end;align-items:center}
+.acct a{text-decoration:none;font-family:var(--sans);font-size:14px;font-weight:500}
+.btn{display:inline-block;background:var(--ink);color:var(--paper);text-decoration:none;font-weight:600;
+  padding:10px 18px;border:1px solid var(--ink);font-size:15px;line-height:1.2}
+.btn:hover{background:var(--paper);color:var(--ink)}
+.btn.sm{padding:7px 13px;font-size:14px}
+
+/* ---------- Front page ---------- */
+.front{display:grid;grid-template-columns:7fr 5fr;gap:0;border-bottom:1px solid var(--ink)}
+.front > *,.spread > *,.back > *{min-width:0}
+.lead{padding:38px var(--gut) 40px 0;border-right:1px solid var(--ink)}
+.kicker{font-family:var(--mono);font-size:13px;color:var(--ink-2);margin:0 0 14px}
+h1{font-weight:800;font-size:clamp(46px,6.1vw,86px);line-height:.95;letter-spacing:-.045em;margin:0 0 26px;text-wrap:balance}
+.deck{font-size:23px;line-height:1.38;letter-spacing:-.01em;max-width:30ch;margin:0 0 30px;color:var(--ink)}
+.cta{display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}
+.cmd{display:flex;align-items:center;border:1px solid var(--ink);background:var(--paper);min-width:0;flex:1 1 380px;max-width:560px}
+.cmd code{font-family:var(--mono);font-size:13.5px;padding:10px 14px;white-space:nowrap;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+.cmd code::before{content:"$ ";color:var(--ink-3)}
+.cmd button{all:unset;cursor:pointer;font-family:var(--mono);font-size:12.5px;padding:0 14px;align-self:stretch;display:flex;align-items:center;border-left:1px solid var(--ink)}
+.cmd button:hover{background:var(--ink);color:var(--paper)}
+.cmd button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.body3{columns:3;column-gap:var(--gut);column-rule:1px solid var(--ink);margin-top:38px;padding-top:18px;border-top:1px solid var(--ink);
+  font-size:15px;line-height:1.55;text-align:justify;hyphens:auto;color:var(--ink-2)}
+.body3 p{margin:0 0 .8em}
+.body3 p:first-child::first-letter{float:left;font-weight:900;font-size:58px;line-height:.8;margin:6px 8px 0 0;color:var(--ink);letter-spacing:-.04em}
+.fig{padding:38px 0 30px var(--gut);display:flex;flex-direction:column}
+.fig canvas{width:100%;display:block}
+#hero{flex:1;min-height:420px}
+.fig .cap{margin-top:14px;border-top:1px solid var(--ink);padding-top:10px}
+
+/* ---------- Strip ---------- */
+.section-head{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:22px 0 16px}
+.section-head h2{margin:0;font-weight:800;font-size:clamp(30px,3.4vw,46px);letter-spacing:-.035em;line-height:1}
+.section-head .cap{max-width:46ch;text-align:right}
+.strip{display:grid;grid-template-columns:repeat(4,1fr);border:3px solid var(--ink);background:var(--paper)}
+.panel{position:relative;border-right:1px solid var(--ink);display:flex;flex-direction:column;min-width:0}
+.panel:last-child{border-right:0}
+.panel .no{position:absolute;top:10px;left:12px;font-family:var(--mono);font-size:12px;background:var(--paper);padding:0 4px;z-index:2}
+.panel .art{position:relative;aspect-ratio:1/1.02;border-bottom:1px solid var(--ink);overflow:hidden}
+.panel canvas{position:absolute;inset:0;width:100%;height:100%}
+.panel h3{font-size:19px;letter-spacing:-.02em;line-height:1.15;margin:0;padding:14px 16px 4px;font-weight:700}
+.panel .cap{padding:0 16px 16px;color:var(--ink-2)}
+.bubble{position:absolute;z-index:3;background:var(--paper);border:1.5px solid var(--ink);padding:8px 11px;font-size:14px;line-height:1.3;font-weight:500;max-width:78%}
+.bubble::after{content:"";position:absolute;bottom:-9px;left:22px;width:14px;height:14px;background:var(--paper);border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink);transform:rotate(45deg) skew(8deg,8deg)}
+.bubble.ans{font-size:13px;max-width:88%}
+.bubble.ans::after{left:auto;right:24px}
+.card{position:absolute;z-index:3;background:var(--ink);color:var(--paper);padding:6px 9px;font-family:var(--mono);font-size:11px;line-height:1.35}
+.card b{display:block;font-family:var(--sans);font-weight:600;font-size:12.5px}
+.gate{position:absolute;z-index:3;border:1.5px dashed var(--ink);background:var(--paper);font-family:var(--mono);font-size:11.5px;padding:4px 8px}
+pre.ascii{position:absolute;inset:0;margin:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:7.6px;line-height:7.6px;letter-spacing:.6px;color:var(--ink)}
+.redact{position:absolute;z-index:3;left:14px;bottom:14px;font-family:var(--mono);font-size:11.5px;background:var(--paper);border:1px solid var(--ink);padding:4px 8px}
+.redact i{font-style:normal;background:var(--ink);color:var(--ink);padding:0 2px}
+
+/* ---------- Works with ---------- */
+.agents{display:grid;grid-template-columns:200px repeat(6,1fr);border-bottom:1px solid var(--ink);margin-top:44px;border-top:3px solid var(--ink)}
+.agents > *{padding:18px 14px;border-left:1px solid var(--ink);display:flex;align-items:center;gap:10px;font-weight:600;font-size:15px}
+.agents > :first-child{border-left:0;padding-left:0;font-weight:800;font-size:20px;letter-spacing:-.02em}
+.agents img{width:22px;height:22px;filter:grayscale(1) brightness(0)}
+.agents small{display:block;font-family:var(--mono);font-weight:400;font-size:11px;color:var(--ink-3)}
+
+/* ---------- Inside pages ---------- */
+.spread{display:grid;grid-template-columns:4fr 8fr;border-bottom:1px solid var(--ink)}
+.spread > aside{border-right:1px solid var(--ink);padding:34px var(--gut) 40px 0}
+.spread > div{padding:34px 0 40px var(--gut)}
+h2.big{font-weight:800;font-size:clamp(34px,4vw,56px);line-height:.98;letter-spacing:-.04em;margin:0 0 16px}
+.spread > div.classifieds{padding:0;margin:34px 0 40px var(--gut);align-self:start}
+.classifieds{display:grid;grid-template-columns:repeat(2,1fr);border:1px solid var(--ink)}
+.ad{padding:20px 22px 22px;border-right:1px solid var(--ink);border-bottom:1px solid var(--ink)}
+.ad:nth-child(2n){border-right:0}
+.ad:nth-last-child(-n+2){border-bottom:0}
+.ad h3{margin:0 0 8px;font-size:21px;letter-spacing:-.02em;line-height:1.15}
+.ad p{margin:0;font-size:15.5px;color:var(--ink-2);line-height:1.5}
+.ad .cap{margin-top:12px}
+
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:6px}
+.step{padding:0 var(--gut) 0 0;margin-right:var(--gut);border-right:1px solid var(--ink)}
+.step:last-child{border-right:0;margin-right:0;padding-right:0}
+.step .n{font-weight:900;font-size:64px;line-height:.9;letter-spacing:-.06em;display:block;margin-bottom:10px}
+.step h3{margin:0 0 6px;font-size:19px;letter-spacing:-.015em}
+.step p{margin:0;font-size:15px;color:var(--ink-2);line-height:1.5}
+.step code,.prose code{font-family:var(--mono);font-size:.86em;background:var(--tint);padding:1px 5px}
+.pull{margin:38px 0 0;padding:26px 0 24px;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);display:grid;grid-template-columns:auto 1fr;gap:26px;align-items:start}
+.pull q{font-size:clamp(28px,3.2vw,44px);font-weight:700;letter-spacing:-.035em;line-height:1.08;quotes:none;display:block;text-wrap:balance}
+.pull .mark{font-weight:900;font-size:120px;line-height:.7;letter-spacing:-.05em}
+
+/* ---------- Fine print ---------- */
+.fine{border-bottom:1px solid var(--ink);padding:40px 0 10px}
+.fine h2{font-weight:900;font-size:clamp(44px,6.5vw,94px);letter-spacing:-.055em;line-height:.9;margin:0 0 6px}
+.fine .cap{margin:0 0 30px}
+.terms{list-style:none;margin:0;padding:0;counter-reset:t}
+.terms li{display:grid;grid-template-columns:90px 1fr 1fr;gap:var(--gut);padding:20px 0 22px;border-top:1px solid var(--ink);align-items:baseline}
+.terms li::before{counter-increment:t;content:"\00A7 " counter(t);font-family:var(--mono);font-size:13px;color:var(--ink-3)}
+.terms strong{font-size:clamp(26px,2.9vw,40px);letter-spacing:-.035em;line-height:1.05;font-weight:700}
+.terms span{font-size:16px;color:var(--ink-2);max-width:48ch}
+.terms code{font-family:var(--mono);font-size:.9em;background:var(--ink);color:var(--paper);padding:1px 6px}
+
+/* ---------- Hub + letters ---------- */
+.back{display:grid;grid-template-columns:5fr 7fr;border-bottom:1px solid var(--ink)}
+.hub{padding:34px var(--gut) 40px 0;border-right:1px solid var(--ink)}
+.hubbox{border:3px solid var(--ink);padding:22px}
+.hubbox h2{margin:0 0 10px;font-size:32px;letter-spacing:-.035em;line-height:1}
+.hubbox p{margin:0 0 16px;color:var(--ink-2);font-size:15.5px}
+.hubbox pre{margin:0;background:var(--ink);color:var(--paper);font-family:var(--mono);font-size:14px;padding:14px 16px;overflow-x:auto}
+.hubbox pre span{color:#9a9a9a}
+.hubbox ul{margin:16px 0 0;padding:0;list-style:none;font-family:var(--mono);font-size:12.5px;color:var(--ink-2)}
+.hubbox li{padding:6px 0;border-top:1px dotted var(--ink-3)}
+.letters{padding:34px 0 40px var(--gut)}
+.letters h2{margin:0 0 6px;font-size:32px;letter-spacing:-.035em}
+.letters .cap{margin:0 0 18px}
+.qa{columns:2;column-gap:var(--gut);column-rule:1px solid var(--ink)}
+.qa div{break-inside:avoid;padding:0 0 18px}
+.qa h3{margin:0 0 6px;font-size:17px;line-height:1.25;letter-spacing:-.01em}
+.qa p{margin:0;font-size:15px;color:var(--ink-2);text-align:justify;hyphens:auto}
+.qa .sig{display:block;margin-top:4px;font-family:var(--mono);font-size:12px;color:var(--ink-3);text-align:right}
+
+/* ---------- Final ---------- */
+.final{display:grid;grid-template-columns:1fr auto;gap:30px;align-items:center;padding:40px 0 46px}
+.final h2{margin:0;font-weight:800;font-size:clamp(34px,4.2vw,58px);letter-spacing:-.04em;line-height:.98;max-width:18ch}
+.final .cta{justify-content:flex-end}
+.fade{position:relative;height:680px;margin-top:0}
+.fade canvas{position:absolute;inset:0;width:100%;height:100%}
+.fade p{position:absolute;left:0;right:0;bottom:70px;margin:0;text-align:center;color:#fff;
+  font-weight:900;font-size:clamp(44px,8vw,124px);letter-spacing:-.06em;line-height:.9;padding:0 20px;text-wrap:balance}
+footer{background:#000;color:#d6d6d6}
+footer .sheet{display:grid;grid-template-columns:auto 1fr auto;gap:30px;align-items:center;padding-top:22px;padding-bottom:30px;font-family:var(--mono);font-size:12.5px}
+footer .wm{font-family:var(--sans);font-weight:900;font-size:30px;letter-spacing:-.06em;color:#fff}
+footer nav{display:flex;gap:22px;justify-content:center;flex-wrap:wrap}
+footer a{text-decoration:none}
+footer a:hover{text-decoration:underline}
+
+/* ---------- Responsive ---------- */
+@media (max-width:1100px){
+  .agents{grid-template-columns:repeat(3,1fr)}
+  .agents > :first-child{grid-column:1/-1;border-bottom:1px solid var(--ink)}
+  .agents > :nth-child(5){border-left:0}
+  .agents > :nth-child(n+2):nth-child(-n+4){border-bottom:1px solid var(--ink)}
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .panel:nth-child(2){border-right:0}
+  .panel:nth-child(-n+2){border-bottom:3px solid var(--ink)}
+}
+@media (max-width:820px){
+  :root{--gut:20px}
+  body{font-size:16px}
+  .sheet{padding:0 18px}
+  .ears{grid-template-columns:1fr 1fr;font-size:11px}
+  .ears .c{display:none}
+  .mast{font-size:35vw;letter-spacing:-.08em}
+  #hero{min-height:300px}
+  .dateline{grid-template-columns:1fr auto;font-size:11px}
+  .dateline .c{display:none}
+  nav.sections{justify-content:flex-start;gap:18px;overflow-x:auto;white-space:nowrap;font-size:14px;scrollbar-width:none}
+  .front,.spread,.back{grid-template-columns:1fr}
+  .lead,.spread > aside,.hub{border-right:0;padding-right:0;border-bottom:1px solid var(--ink)}
+  .fig,.spread > div,.letters{padding-left:0}
+  .spread > div.classifieds{margin-left:0}
+  .lead{padding-top:26px}
+  h1{font-size:44px}
+  .deck{font-size:19px}
+  .cmd{flex-basis:100%}
+  .body3{columns:1}
+  .section-head{flex-direction:column;align-items:flex-start;gap:8px}
+  .section-head .cap{text-align:left}
+  .strip{grid-template-columns:1fr}
+  .panel{border-right:0;border-bottom:3px solid var(--ink)}
+  .panel:last-child{border-bottom:0}
+  .agents{grid-template-columns:repeat(2,1fr)}
+  .agents > *{border-left:0;border-bottom:1px solid var(--ink)}
+  .agents > :nth-child(2n+1):not(:first-child){border-left:1px solid var(--ink)}
+  .classifieds{grid-template-columns:1fr}
+  .ad{border-right:0;border-bottom:1px solid var(--ink)!important}
+  .ad:last-child{border-bottom:0!important}
+  .steps{grid-template-columns:1fr 1fr;row-gap:28px}
+  .step:nth-child(2n){border-right:0;margin-right:0;padding-right:0}
+  .step .n{font-size:48px}
+  .pull{grid-template-columns:1fr;gap:0}
+  .pull .mark{font-size:80px;height:44px}
+  .terms li{grid-template-columns:1fr;gap:6px}
+  .qa{columns:1}
+  .final{grid-template-columns:1fr}
+  .final .cta{justify-content:flex-start}
+  .final > *{min-width:0}
+  .final .cmd{flex-basis:100%!important;max-width:100%}
+  .fade{height:520px}
+  .fade p{bottom:50px;font-size:50px}
+  footer .sheet{grid-template-columns:1fr;gap:14px}
+  footer nav{justify-content:flex-start}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="sheet">
+  <div class="ears">
+    <div>Read-only copies answer.<br>You keep working.</div>
+    <div class="c">The late edition</div>
+    <div class="r">Hub: MIT licensed<br>Runs as one Node process</div>
+  </div>
+  <hr class="r2">
+  <a class="mast" href="#" aria-label="Mesh, home"><span>Mesh</span></a>
+  <hr class="dbl">
+  <div class="dateline">
+    <div id="date">Tuesday edition</div>
+    <nav class="sections c" aria-label="Sections" style="padding:0">
+      <a href="#how">How it works</a><a href="#uses">Use cases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">GitHub</a>
+    </nav>
+    <div class="acct r"><a href="#">Sign in</a><a class="btn sm" href="#">Sign up</a></div>
+  </div>
+  <hr class="r">
+</header>
+
+<main class="sheet">
+  <nav class="sections mobnav" aria-label="Sections" hidden>
+    <a href="#how">How it works</a><a href="#uses">Use cases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">GitHub</a>
+  </nav>
+
+  <section class="front">
+    <div class="lead">
+      <p class="kicker">Front page. Team context.</p>
+      <h1>Share context between teammates, securely!</h1>
+      <p class="deck">Your coding session knows what you built and why. Mesh lets teammates' agents ask it. A read-only copy answers, and you keep working.</p>
+      <div class="cta">
+        <a class="btn" href="#" style="padding:12px 22px;font-size:16px">Sign up</a>
+        <div class="cmd"><code id="cmd">curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code><button type="button" data-copy="cmd" aria-label="Copy install command">Copy</button></div>
+      </div>
+      <div class="body3">
+        <p>Every session holds the reasons behind the code: what was tried, what was dropped, what is half done. Until now the only way to get at it was to interrupt the person who ran it.</p>
+        <p>With Mesh you share a session once. When a teammate's agent has a question, a forked, read-only copy of your session answers it. The copy has no tools and cannot touch your files.</p>
+        <p>Secrets are redacted before the copy reads anything, and every answer is logged. Your live session is untouched, so you never stop to reply.</p>
+      </div>
+    </div>
+    <figure class="fig" style="margin:0">
+      <canvas id="hero" role="img" aria-label="Two dithered orbs: a solid one for the live session and a lighter, outlined one for its read-only copy"></canvas>
+      <figcaption class="cap"><b>Fig. 1.</b> Left, Kaan's live session. Right, the read-only copy that answers for it. The copy has no tools; the session keeps going.</figcaption>
+    </figure>
+  </section>
+
+  <div class="section-head">
+    <h2>The Kaan story</h2>
+    <p class="cap">A strip in four panels. You want to know if Kaan has started on invoices. You ask his session instead of him.</p>
+  </div>
+  <div class="strip">
+    <article class="panel">
+      <span class="no">1</span>
+      <div class="art">
+        <canvas data-scene="ask" aria-hidden="true"></canvas>
+        <div class="bubble" style="left:14px;top:40px">Is Kaan already working on this?</div>
+        <div class="card" style="left:14px;bottom:14px"><b>Your agent</b>Codex · invoices</div>
+      </div>
+      <h3>You ask Kaan's Mesh</h3>
+      <p class="cap">The question travels to Kaan's shared session. Kaan isn't pinged.</p>
+    </article>
+    <article class="panel">
+      <span class="no">2</span>
+      <div class="art">
+        <canvas data-scene="spawn" aria-hidden="true"></canvas>
+        <div class="gate" style="right:14px;top:12px">You have access</div>
+        <div class="card" style="right:14px;bottom:14px"><b>Kaan's agent</b>Claude Code · billing</div>
+      </div>
+      <h3>Kaan's agent spawns a copy</h3>
+      <p class="cap">Access checks out. A forked copy splits off; the live session keeps working.</p>
+    </article>
+    <article class="panel">
+      <span class="no">3</span>
+      <div class="art">
+        <pre class="ascii" id="ascii" aria-hidden="true"></pre>
+        <div class="redact">API_KEY=<i>xxxxxxxxxxxx</i> redacted</div>
+      </div>
+      <h3>The copy reads up</h3>
+      <p class="cap">No tools, secrets already redacted. It only reads what the session knows.</p>
+    </article>
+    <article class="panel">
+      <span class="no">4</span>
+      <div class="art">
+        <canvas data-scene="answer" aria-hidden="true"></canvas>
+        <div class="bubble ans" style="right:14px;top:34px">Yes. Kaan started PDF invoice exports this morning in <span class="mono" style="font-size:12px">src/exports</span>. CSV isn't started.</div>
+        <div class="card" style="left:14px;bottom:14px"><b>Your agent</b>Codex · invoices</div>
+      </div>
+      <h3>The answer comes back</h3>
+      <p class="cap">It returns to your agent and goes in the log. Kaan never broke focus.</p>
+    </article>
+  </div>
+
+  <div class="agents" aria-label="Works with">
+    <div>Works with</div>
+    <div><img src="logos/claude.svg" alt="">Claude Code</div>
+    <div><img src="logos/codex.svg" alt="">Codex</div>
+    <div><img src="logos/cursor.svg" alt="">Cursor</div>
+    <div><img src="logos/antigravity.svg" alt="">Antigravity</div>
+    <div><img src="logos/opencode.svg" alt="">OpenCode</div>
+    <div><img src="logos/copilot.svg" alt=""><span>Copilot<small>asks only</small></span></div>
+  </div>
+
+  <section class="spread" id="uses">
+    <aside>
+      <h2 class="big">Wanted: the context behind the code</h2>
+      <p class="cap">Four notices from teams using Mesh. The asker is Nicole; the answer comes from your session.</p>
+    </aside>
+    <div class="classifieds">
+      <div class="ad"><h3>A teammate picks up your code</h3><p>Nicole inherits your module on Monday. Her agent asks your session why it is shaped the way it is.</p></div>
+      <div class="ad"><h3>You hand work off</h3><p>Leave for a week without writing the handover doc. Whoever takes over asks the session that did the work.</p></div>
+      <div class="ad"><h3>Someone reviews your PR</h3><p>Nicole's agent asks why you chose this approach before she leaves a comment, not after.</p></div>
+      <div class="ad"><h3>Two agents, one feature</h3><p>You build the API, Nicole builds the screen. Your agents check each other's progress as they go.</p></div>
+    </div>
+  </section>
+
+  <section class="spread" id="how">
+    <aside>
+      <h2 class="big">How it works</h2>
+      <p class="cap">Four steps, done once. After that you just keep working.</p>
+    </aside>
+    <div>
+      <div class="steps">
+        <div class="step"><span class="n">1</span><h3>Sign up</h3><p>With GitHub or Google.</p></div>
+        <div class="step"><span class="n">2</span><h3>Install</h3><p>Run the install command in your terminal.</p></div>
+        <div class="step"><span class="n">3</span><h3>Log in</h3><p>Run <code>mesh login</code> to connect this machine.</p></div>
+        <div class="step"><span class="n">4</span><h3>Share</h3><p>Tell your agent to <code>share this session on the Mesh</code>.</p></div>
+      </div>
+      <div class="pull"><span class="mark" aria-hidden="true">&ldquo;</span><q>You share a session once. A copy answers. You keep working.</q></div>
+    </div>
+  </section>
+
+  <section class="fine" id="privacy">
+    <h2>The fine print, in large type</h2>
+    <p class="cap">Everything Mesh does with your session, with nothing hidden in small letters.</p>
+    <ol class="terms">
+      <li><strong>It only reads.</strong><span>A forked copy answers questions. Your live session is untouched.</span></li>
+      <li><strong>The copy has no tools.</strong><span>It cannot run commands, edit files or call anything. It can only read and reply.</span></li>
+      <li><strong>Secrets are redacted first.</strong><span>Keys and tokens are stripped before the copy reads the session.</span></li>
+      <li><strong>Every answer is logged.</strong><span>You can see who asked what, and what your session said back.</span></li>
+      <li><strong>Names only, by default.</strong><span>Teammates see that your session exists. You grant access per person and per agent.</span></li>
+      <li><strong>One switch.</strong><span>Run <code>mesh off</code> and nobody's agent can ask your sessions anything.</span></li>
+    </ol>
+  </section>
+
+  <section class="back" id="faq">
+    <div class="hub">
+      <div class="hubbox">
+        <h2>Run your own hub</h2>
+        <p>Prefer to keep it in-house? The hub is open source and small enough to read in an afternoon.</p>
+        <pre><span>$</span> node hub.mjs</pre>
+        <ul><li>MIT licensed</li><li>One Node process</li><li>Source on <a href="#">GitHub</a></li></ul>
+      </div>
+    </div>
+    <div class="letters">
+      <h2>Letters</h2>
+      <p class="cap">Questions readers sent in, answered by the desk.</p>
+      <div class="qa">
+        <div><h3>Can a teammate's agent change my code?</h3><p>No. Questions go to a forked, read-only copy with no tools. It can read the session and reply, nothing more.</p></div>
+        <div><h3>Do I have to stop and answer?</h3><p>No. The copy answers on your behalf while your live session carries on.</p></div>
+        <div><h3>Who can ask my session?</h3><p>By default teammates only see names. You grant access per person and per agent, and every answer is logged.</p></div>
+        <div><h3>Which agents work with it?</h3><p>Claude Code, Codex, Cursor, Antigravity and OpenCode. Copilot can ask, but not share.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="final">
+    <h2>Your session already knows. Let it answer.</h2>
+    <div class="cta">
+      <a class="btn" href="#" style="padding:12px 22px;font-size:16px">Sign up</a>
+      <div class="cmd" style="flex-basis:440px"><code id="cmd2">curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code><button type="button" data-copy="cmd2" aria-label="Copy install command">Copy</button></div>
+    </div>
+  </section>
+</main>
+
+<div class="fade">
+  <canvas id="fade" aria-hidden="true"></canvas>
+  <p>Ask the session, not the person.</p>
+</div>
+<footer>
+  <div class="sheet">
+    <span class="wm">Mesh</span>
+    <nav aria-label="Footer"><a href="#how">How it works</a><a href="#uses">Use cases</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">GitHub</a><a href="#">Sign in</a></nav>
+    <span>Printed in black ink only.</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  // Dateline
+  const d = new Date();
+  document.getElementById('date').textContent = d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+  // Copy buttons
+  document.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
+    const t = document.getElementById(b.dataset.copy).textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(()=>{});
+    b.textContent = 'Copied'; setTimeout(() => b.textContent = 'Copy', 1600);
+  }));
+
+  // Mobile nav visibility
+  const mq = matchMedia('(max-width:820px)');
+  const mob = document.querySelector('.mobnav'), desk = document.querySelector('.dateline .sections');
+  const sync = () => { mob.hidden = !mq.matches; };
+  sync(); mq.addEventListener('change', sync);
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const B = [0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+  const INK = '#000';
+
+  function setup(cv){
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+    return {c,w,h};
+  }
+
+  // Ordered (Bayer) dither of a darkness field
+  function bayer(c,w,h,f,cell){
+    c.fillStyle = INK;
+    const gw = Math.ceil(w/cell), gh = Math.ceil(h/cell);
+    for (let gy=0; gy<gh; gy++) for (let gx=0; gx<gw; gx++){
+      const v = f(gx*cell+cell/2, gy*cell+cell/2);
+      if (v <= 0) continue;
+      if (v > (B[(gy&7)*8+(gx&7)]+.5)/64) c.fillRect(gx*cell, gy*cell, cell, cell);
+    }
+  }
+  // Amplitude-modulated halftone dots
+  function halftone(c,w,h,f,s,ang){
+    c.fillStyle = INK;
+    const ca = Math.cos(ang||0), sa = Math.sin(ang||0);
+    const R = Math.hypot(w,h);
+    for (let v=-R; v<R; v+=s) for (let u=-R; u<R; u+=s){
+      const x = w/2 + u*ca - v*sa, y = h/2 + u*sa + v*ca;
+      if (x<-s||y<-s||x>w+s||y>h+s) continue;
+      const k = f(x,y); if (k <= .02) continue;
+      c.beginPath(); c.arc(x,y,Math.min(1,k)*s*.72,0,6.2832); c.fill();
+    }
+  }
+  // Lit sphere darkness
+  function orb(x,y,cx,cy,r,str,copy){
+    const dx=(x-cx)/r, dy=(y-cy)/r, d2=dx*dx+dy*dy;
+    if (d2 > 1){
+      // cast shadow
+      const sx=(x-cx-r*.25)/(r*1.05), sy=(y-cy-r*1.02)/(r*.16), s2=sx*sx+sy*sy;
+      return s2<1 ? (1-s2)*.55*str : 0;
+    }
+    const nz=Math.sqrt(1-d2);
+    let lum = -.5*dx - .62*dy + .6*nz; lum = Math.max(0,lum);
+    lum = Math.pow(lum,1.3) + Math.pow(lum,24)*.6;
+    let dark = (.1 + .9*Math.min(1, Math.max(0, 1.02 - lum))) * str;
+    if (copy){
+      const a = Math.atan2(dy,dx);
+      if (d2 > .9 && Math.floor((a+Math.PI)/(Math.PI/18))%2===0) dark = 1;
+      else dark *= .62;
+    }
+    return dark;
+  }
+  const gauss = (x,s) => Math.exp(-(x*x)/(s*s));
+
+  // Hero
+  function drawHero(){
+    const cv = document.getElementById('hero'); const {c,w,h} = setup(cv);
+    c.clearRect(0,0,w,h);
+    const r = Math.min(w*.29, h*.3);
+    const a = {x:w*.32, y:h*.5}, b = {x:w*.75, y:h*.57};
+    // tether: dotted line between
+    halftone(c,w,h,(x,y)=>{
+      if (x<a.x+r*.9||x>b.x-r*.7) return 0;
+      const t=(x-a.x)/(b.x-a.x), yl=a.y+(b.y-a.y)*t + Math.sin(t*Math.PI)*-r*.18;
+      return gauss(y-yl, 4.5)*.85;
+    }, 7);
+    bayer(c,w,h,(x,y)=>Math.max(orb(x,y,a.x,a.y,r,1,false), orb(x,y,b.x,b.y,r*.78,1,true)), Math.max(2.5,w/190));
+  }
+
+  // Strip scenes
+  function scene(cv,t){
+    const {c,w,h} = cv._s || (cv._s = setup(cv));
+    c.clearRect(0,0,w,h);
+    const name = cv.dataset.scene, cell = Math.max(2.4, w/120);
+    if (name==='ask' || name==='answer'){
+      const out = name==='ask';
+      const me = out ? {x:w*.2, y:h*.56} : {x:w*.2, y:h*.6};
+      const r = w*.13;
+      // travelling halftone wave packet
+      const phase = reduce ? .55 : ((t/3200)%1);
+      const xc = out ? (w*.25 + phase*w*.95) : (w*1.05 - phase*w*.85);
+      const yb = out ? h*.56 : h*.6;
+      halftone(c,w,h,(x,y)=>{
+        if (x < me.x+r*1.2) return 0;
+        const env = .25 + .75*gauss(x-xc, w*.28);
+        const yy = yb + Math.sin((x/w)*Math.PI*4 - (out?1:-1)*phase*Math.PI*6)*h*.09*env;
+        return gauss(y-yy, h*.045 + env*h*.03) * env;
+      }, Math.max(6, w/42), 0);
+      bayer(c,w,h,(x,y)=>orb(x,y,me.x,me.y,r,1,false), cell);
+    } else if (name==='spawn'){
+      const r = w*.2;
+      const k = {x:w*.36, y:h*.5}, cp = {x:w*.68, y:h*.58};
+      // split trail
+      halftone(c,w,h,(x,y)=>{
+        const t=(x-k.x)/(cp.x-k.x); if (t<.3||t>.75) return 0;
+        const yl = k.y+(cp.y-k.y)*t; return gauss(y-yl, 9)*(1-Math.abs(t-.52)*2.4);
+      }, 6);
+      bayer(c,w,h,(x,y)=>Math.max(orb(x,y,k.x,k.y,r,1,false), orb(x,y,cp.x,cp.y,r*.72,1,true)), cell);
+    }
+  }
+
+  // ASCII copy orb with code-ish texture
+  function drawAscii(){
+    const pre = document.getElementById('ascii');
+    const box = pre.parentElement.getBoundingClientRect();
+    const cw = 7.6*0.6+.6, ch = 7.6;
+    const cols = Math.floor(box.width/cw)-2, rows = Math.floor(box.height/ch)-6;
+    const ramp = " .,:;-=+*cox%#&@";
+    const txt = "src/exports/pdf invoice export started; csv not started; reading session; ";
+    let out = "", k = 0;
+    const cx = cols/2, cy = rows*.46, r = Math.min(cols*.42, rows*.42/ (ch/cw) * (ch/cw));
+    for (let y=0; y<rows; y++){
+      for (let x=0; x<cols; x++){
+        const px = x*cw, py = y*ch, ccx = cx*cw, ccy = cy*ch, rr = Math.min(box.width,box.height)*.36;
+        const d = orb(px,py,ccx,ccy,rr,1,false);
+        const dx=(px-ccx)/rr, dy=(py-ccy)/rr, d2=dx*dx+dy*dy;
+        if (d2<=1 && d2>.86){ out += ((Math.atan2(dy,dx)*9|0)%2 ? "·" : "o"); continue; }
+        if (d2<=1){
+          // inside: text the copy is reading, density follows shading
+          const ch2 = txt[k++ % txt.length];
+          out += (d > .55 && ch2 !== ' ') ? ch2 : ramp[Math.min(ramp.length-1, 2+Math.floor(d*.6*ramp.length))];
+        } else out += d>0 ? ramp[Math.min(ramp.length-1, Math.floor(d*ramp.length))] : (((x*7+y*13)%23===0) ? "." : " ");
+      }
+      out += "\n";
+    }
+    pre.textContent = out;
+  }
+
+  // Halftone fade to black
+  function drawFade(){
+    const cv = document.getElementById('fade'); const {c,w,h} = setup(cv);
+    c.clearRect(0,0,w,h);
+    const s = w < 600 ? 8 : 11;
+    halftone(c,w,h,(x,y)=>{ const t = y/h; return Math.pow(Math.min(1, t/.6), 1.5)*1.5; }, s, Math.PI/4);
+    c.fillStyle = INK; c.fillRect(0, h*.6, w, h*.4+1);
+  }
+
+  const scenes = [...document.querySelectorAll('canvas[data-scene]')];
+  function all(){ scenes.forEach(cv => { cv._s = null; scene(cv, 0); }); drawHero(); drawAscii(); drawFade(); }
+  all();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(all, 120); });
+  document.fonts && document.fonts.ready.then(all);
+
+  if (!reduce){
+    let visible = true, last = 0;
+    const io = new IntersectionObserver(es => { visible = es.some(e => e.isIntersecting); });
+    io.observe(document.querySelector('.strip'));
+    const loop = ts => { if (visible && ts-last > 40){ last = ts; scenes.forEach(cv => cv.dataset.scene!=='spawn' && scene(cv, ts)); } requestAnimationFrame(loop); };
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

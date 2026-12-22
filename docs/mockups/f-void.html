@@ -1,0 +1,441 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mesh</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Frag;src:url(fonts/fragment-mono.woff2) format("woff2");font-display:swap}
+:root{
+  --black:#000; --white:#fff; --grey-1:#c9c9c9; --grey-2:#8c8c8c; --grey-3:#4a4a4a; --grey-4:#1c1c1c;
+  --tilt:32deg; --persp:300px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#000;color:#fff;-webkit-font-smoothing:antialiased}
+body{font-family:Geist,system-ui,sans-serif;background:#000;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:1px solid #fff;outline-offset:4px;border-radius:4px}
+
+/* top bar */
+.bar{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+  padding:18px clamp(18px,3vw,36px);background:linear-gradient(#000c,#0000);}
+.mark{font-weight:600;letter-spacing:-.02em;font-size:17px;display:flex;align-items:center;gap:10px}
+.mark i{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff,0 0 22px #fff8}
+.bar nav{display:flex;gap:6px;align-items:center;font-size:14px}
+.bar nav a{padding:8px 14px;border-radius:999px;color:var(--grey-1)}
+.bar nav a:hover{color:#fff}
+.bar nav a.up{background:#ffffff14;border:1px solid #ffffff2a;color:#fff;backdrop-filter:blur(8px)}
+.bar nav a.up:hover{background:#ffffff26}
+
+/* scroll structure */
+.scroller{height:1100vh;position:relative}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+/* title card */
+.title{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:0 20px;will-change:transform,opacity;padding-bottom:6vh}
+.title h1{font-weight:250;font-size:clamp(64px,12vw,184px);letter-spacing:-.055em;line-height:.9;
+  text-shadow:0 0 60px #ffffff30}
+.title p{margin-top:28px;font-size:clamp(18px,1.9vw,24px);color:var(--grey-1);font-weight:380;letter-spacing:-.01em}
+.hint{position:absolute;bottom:5vh;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px;
+  font-size:13px;color:var(--grey-2);letter-spacing:.01em}
+.hint svg{animation:bob 2.4s ease-in-out infinite}
+@keyframes bob{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(6px);opacity:1}}
+
+/* crawl */
+.crawlwrap{position:absolute;inset:0;perspective:var(--persp);perspective-origin:50% 100%;pointer-events:none;
+  -webkit-mask-image:linear-gradient(to bottom,transparent 0,transparent 28%,#000 54%,#000 100%);
+          mask-image:linear-gradient(to bottom,transparent 0,transparent 28%,#000 54%,#000 100%)}
+.crawl{position:absolute;left:50%;bottom:0;height:100%;width:min(820px,92vw);margin-left:calc(min(820px,92vw) / -2);
+  transform-origin:50% 100%;transform:rotateX(var(--tilt));}
+.crawl-in{position:absolute;left:0;right:0;top:0;text-align:center;will-change:transform}
+.crawl section{padding:0 0 64vh}
+.crawl section:last-child{padding-bottom:0}
+.crawl .n{display:block;font-weight:200;font-size:72px;letter-spacing:-.04em;color:var(--grey-2);line-height:1;margin-bottom:18px}
+.crawl h2{font-weight:600;font-size:60px;line-height:1.04;letter-spacing:-.035em;text-wrap:balance}
+.crawl p{margin-top:26px;font-size:30px;line-height:1.35;color:var(--grey-1);font-weight:380;letter-spacing:-.01em;text-wrap:balance}
+.crawl ul{list-style:none;margin-top:30px;display:flex;flex-direction:column;gap:22px}
+.crawl li{font-size:32px;line-height:1.25;color:#fff;font-weight:450;letter-spacing:-.02em}
+.crawl li span{display:block;font-size:24px;color:var(--grey-2);font-weight:380;margin-top:6px}
+
+/* ending */
+.end{position:absolute;left:0;right:0;top:56%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 20px;
+  opacity:0;pointer-events:none}
+.end.on{pointer-events:auto}
+.end h2{font-weight:500;font-size:clamp(34px,4.6vw,64px);letter-spacing:-.04em;line-height:1.02}
+.end .row{margin-top:34px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center}
+.btn{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:999px;background:#fff;color:#000;font-weight:560;font-size:15px}
+.btn:hover{background:var(--grey-1)}
+.pill{display:inline-flex;align-items:center;height:46px;border-radius:999px;border:1px solid #ffffff30;background:#00000090;
+  font-family:Frag,ui-monospace,monospace;font-size:13px;color:var(--grey-1);padding:0 6px 0 20px;gap:10px;max-width:calc(100vw - 40px)}
+.pill code{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pill code b{color:var(--grey-3);font-weight:400}
+.copy{height:34px;padding:0 14px;border-radius:999px;background:#ffffff14;font-family:Geist,sans-serif;font-size:13px;color:#fff;flex:none}
+.copy:hover{background:#ffffff26}
+.end small{margin-top:26px;font-size:12px;color:var(--grey-2);display:flex;gap:8px}
+.end small a:hover{color:#fff}
+
+/* depth meter */
+.depth{position:fixed;right:clamp(14px,2.4vw,30px);top:50%;transform:translateY(-50%);z-index:15;display:flex;flex-direction:column;align-items:flex-end;gap:12px;
+  font-family:Frag,ui-monospace,monospace;font-size:11px;color:var(--grey-2);pointer-events:none}
+.depth .track{position:relative;width:1px;height:26vh;background:linear-gradient(#ffffff40,#ffffff10)}
+.depth .tick{position:absolute;right:-3px;width:7px;height:1px;background:#fff;box-shadow:0 0 6px #fff}
+.depth span{writing-mode:vertical-rl;transform:rotate(180deg);letter-spacing:.04em}
+
+@media (max-width:640px){
+  .crawl .n{font-size:44px;margin-bottom:10px}
+  .crawl h2{font-size:40px}
+  .crawl p{font-size:22px;margin-top:18px}
+  .crawl li{font-size:24px}
+  .crawl li span{font-size:18px}
+  .crawl section{padding-bottom:40vh}
+  .bar nav a{padding:7px 11px;font-size:13px}
+  .bar nav a.in{display:none}
+  .depth{display:none}
+  .pill{font-size:11px;padding-left:14px}
+  .end{top:54%}
+}
+
+/* reduced motion: a flat stacked page */
+html.flat .scroller{height:auto}
+html.flat .stage{position:relative;height:auto;overflow:visible}
+html.flat canvas{position:fixed;opacity:.45}
+html.flat .title{position:relative;min-height:88vh}
+html.flat .hint,html.flat .depth{display:none}
+html.flat .crawlwrap{position:relative;perspective:none;-webkit-mask-image:none;mask-image:none}
+html.flat .crawl{position:relative;left:auto;margin:0 auto;height:auto;transform:none}
+html.flat .crawl-in{position:relative;transform:none!important}
+html.flat .crawl section{padding:0 0 18vh}
+html.flat .end{position:relative;top:auto;opacity:1;pointer-events:auto;padding-bottom:18vh}
+html.flat .crawl h2{font-size:clamp(32px,5vw,56px)}
+html.flat .crawl p,html.flat .crawl li{font-size:clamp(18px,2vw,24px)}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="#" aria-label="The Mesh, home"><i></i>The Mesh</a>
+  <nav><a class="in" href="#">Sign in</a><a class="up" href="#">Sign up</a></nav>
+</header>
+
+<div class="depth" aria-hidden="true"><div class="track"><div class="tick" id="tick"></div></div><span id="depthv">depth 0.00</span></div>
+
+<main class="scroller" id="scroller">
+  <div class="stage" id="stage">
+    <canvas id="void" aria-hidden="true"></canvas>
+
+    <div class="title" id="title">
+      <h1>The Mesh</h1>
+      <p>Share context between teammates, securely.</p>
+      <div class="hint" id="hint">Scroll to go deeper
+        <svg width="14" height="9" viewBox="0 0 14 9" fill="none" aria-hidden="true"><path d="M1 1.5l6 6 6-6" stroke="currentColor" stroke-width="1.3"/></svg>
+      </div>
+    </div>
+
+    <div class="crawlwrap" id="crawlwrap">
+      <div class="crawl" id="crawl">
+        <div class="crawl-in" id="crawlin">
+          <section>
+            <span class="n">01</span>
+            <h2>Share your context with your teammates.</h2>
+            <p>Your teammates' agents ask your session what you built and why.</p>
+          </section>
+          <section>
+            <span class="n">02</span>
+            <h2>Don't have your current sessions interrupted.</h2>
+            <p>A read-only copy of your session answers. You keep working.</p>
+          </section>
+          <section>
+            <span class="n">03</span>
+            <h2>Secure.</h2>
+            <ul>
+              <li>TTL on every agent session.<span>Access runs out on its own.</span></li>
+              <li>Contextual authorization.<span>Per person, per agent, per context.</span></li>
+              <li>Encrypted in a TEE.<span>Context is only decrypted inside the enclave.</span></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="end" id="end">
+      <h2>Ask the session, not the person.</h2>
+      <div class="row">
+        <a class="btn" href="#">Sign up</a>
+        <div class="pill"><code id="cmd">curl -fsSL https://mesh-team.vercel.app/install.sh <b>|</b> sh</code><button class="copy" id="copy" type="button">Copy</button></div>
+      </div>
+      <small><span>MIT</span><span>·</span><a href="#">GitHub</a></small>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const fixedP = q.has('p') ? Math.min(1, Math.max(0, parseFloat(q.get('p')) || 0)) : null;
+  const flat = q.has('flat') || (fixedP === null && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const root = document.documentElement;
+  if (flat) root.classList.add('flat');
+
+  const $ = id => document.getElementById(id);
+  const cv = $('void'), ctx = cv.getContext('2d');
+  const title = $('title'), crawl = $('crawl'), crawlin = $('crawlin'), end = $('end');
+  const tick = $('tick'), depthv = $('depthv'), scroller = $('scroller');
+
+  /* copy */
+  $('copy').addEventListener('click', e => {
+    const t = $('cmd').textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
+    e.target.textContent = 'Copied';
+    clearTimeout(e.target._t); e.target._t = setTimeout(() => e.target.textContent = 'Copy', 1600);
+  });
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  /* world */
+  const FLOOR = 1.6, CEIL = -2.4, XW = 18, ROWS = 64, Z_END = 88, CAM_END = Z_END - 6.2;
+  const people = [
+    { name: 'Sam',      kind: 'p', x: -4, y: FLOOR, z: 9 },
+    { name: 'payments', kind: 'a', x: 3,  y: CEIL,  z: 15 },
+    { name: 'Grace',    kind: 'p', x: 5,  y: FLOOR, z: 21 },
+    { name: 'Priya',    kind: 'p', x: -5, y: FLOOR, z: 29 },
+    { name: 'infra',    kind: 'a', x: -3, y: CEIL,  z: 35 },
+    { name: 'Kaan',     kind: 'p', x: 3,  y: FLOOR, z: 43, ghost: true },
+    { name: 'Nicole',   kind: 'p', x: -4, y: FLOOR, z: 46 },
+  ];
+  const stars = Array.from({ length: 520 }, (_, i) => ({
+    x: (hash(i, 1) - .5) * 90, y: (hash(i, 2) - .5) * 50, z: hash(i, 3) * 140, s: .4 + hash(i, 4) * 1.1, ph: hash(i, 5) * 6.28
+  }));
+
+  /* glow sprite */
+  const glow = document.createElement('canvas'); glow.width = glow.height = 128;
+  { const g = glow.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.12, 'rgba(255,255,255,.85)');
+    r.addColorStop(.3, 'rgba(255,255,255,.22)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128); }
+
+  let W = 0, H = 0, dpr = 1, F = 1, cx = 0, cy = 0, mobile = false;
+  function resize() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mobile = W < 640;
+    F = Math.min(H * .9, W * (mobile ? 1.15 : .85));
+    cx = W / 2; cy = H * .36;
+    const tilt = mobile ? 20 : 27;
+    const persp = (H * .92) * Math.tan(tilt * Math.PI / 180);
+    root.style.setProperty('--tilt', tilt + 'deg');
+    root.style.setProperty('--persp', persp.toFixed(1) + 'px');
+  }
+
+  const proj = (x, y, d) => [cx + x / d * F, cy + y / d * F];
+
+  function drawPlane(Y, base, camZ, fade) {
+    const near = .35, k0 = Math.floor(camZ + near) + 1;
+    ctx.lineWidth = 1;
+    for (let k = k0; k < k0 + ROWS; k++) {
+      const d = k - camZ, dp = Math.max(near, d - 1);
+      const a = base * fade * Math.pow(clamp(1 - d / ROWS, 0, 1), 1.7) * ss(.4, 2.5, d);
+      if (a < .004) continue;
+      ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      ctx.beginPath();
+      const [lx, ly] = proj(-XW, Y, d), [rx] = proj(XW, Y, d);
+      ctx.moveTo(lx, ly); ctx.lineTo(rx, ly);
+      for (let x = -XW; x <= XW; x++) {
+        const [x1, y1] = proj(x, Y, dp), [x2, y2] = proj(x, Y, d);
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+    }
+    // scattered nodes at crossings
+    for (let k = k0; k < k0 + ROWS; k++) {
+      const d = k - camZ;
+      const fog = Math.pow(clamp(1 - d / ROWS, 0, 1), 1.4) * ss(.6, 3, d) * fade;
+      for (let x = -XW; x <= XW; x++) {
+        const h = hash(x + (Y > 0 ? 0 : 91), k);
+        if (h > .045 || Math.abs(x) < 2) continue;
+        const pulse = .55 + .45 * Math.sin(t * 1.3 + h * 300);
+        const [px, py] = proj(x, Y, d), s = clamp(26 / d, 2, 40);
+        ctx.globalAlpha = fog * pulse * (Y > 0 ? .9 : .6);
+        ctx.drawImage(glow, px - s, py - s, s * 2, s * 2);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function label(px, py, d, name, sub, a) {
+    const fs = clamp(150 / d, 11, 17);
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.font = `500 ${fs}px Geist, sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText(name, px, py - clamp(60 / d, 10, 26));
+    if (sub) {
+      ctx.font = `400 ${fs * .72}px Frag, monospace`;
+      ctx.fillStyle = '#8c8c8c';
+      ctx.fillText(sub, px, py - clamp(60 / d, 10, 26) - fs * 1.15);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function nodeAt(x, y, d, a, kind, scale = 1) {
+    const [px, py] = proj(x, y, d), s = clamp(70 / d, 5, 70) * scale;
+    ctx.globalAlpha = a;
+    ctx.drawImage(glow, px - s, py - s, s * 2, s * 2);
+    const r = clamp(9 / d, 1.6, 8) * scale;
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    if (kind === 'a') { ctx.strokeRect(px - r * 2.2, py - r * 2.2, r * 4.4, r * 4.4); }
+    else { ctx.beginPath(); ctx.arc(px, py, r * 2.4, 0, 6.283); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+    return [px, py];
+  }
+
+  let t = 0;
+  function render(p) {
+    const camZ = p * CAM_END;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+    // stars
+    for (const s of stars) {
+      let d = ((s.z - camZ) % 140 + 140) % 140;
+      if (d < 2) continue;
+      const [px, py] = proj(s.x, s.y, d);
+      if (px < 0 || px > W || py < 0 || py > H) continue;
+      const a = (1 - d / 140) * (.45 + .35 * Math.sin(t * .8 + s.ph));
+      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      const r = s.s * clamp(8 / d, .5, 1.6);
+      ctx.fillRect(px - r / 2, py - r / 2, r, r);
+    }
+
+    const fade = 1 - .85 * ss(.8, .98, p);
+    drawPlane(CEIL, .07, camZ, fade);
+    drawPlane(FLOOR, .24, camZ, fade);
+
+    // labelled nodes
+    const pos = {};
+    for (const n of people) {
+      const d = n.z - camZ;
+      if (d < .5 || d > 60) continue;
+      const a = ss(60, 34, d) * ss(.5, 2.2, d) * fade;
+      const [px, py] = nodeAt(n.x, n.y, d, a, n.kind);
+      pos[n.name] = { px, py, d, a, n };
+      if (d < 26) label(px, py, d, n.name, n.kind === 'a' ? 'your agent' : '', a * ss(26, 18, d));
+    }
+
+    // moment 02: Kaan's session splits into a read-only copy, Nicole's agent asks it
+    const K = people.find(n => n.ghost), Kd = K.z - camZ;
+    if (Kd > .8 && Kd < 36) {
+      const s = ss(30, 17, Kd), out = 1 - ss(9, 3, Kd);
+      if (s > 0) {
+        const gx = K.x + .8 * s, gy = K.y - 1.9 * s;
+        const [kx, ky] = proj(K.x, K.y, Kd);
+        const pulse = .6 + .4 * Math.sin(t * 3.2);
+        ctx.setLineDash([3, 4]); ctx.strokeStyle = `rgba(255,255,255,${(.5 * s * out).toFixed(3)})`;
+        const [gpx, gpy] = proj(gx, gy, Kd);
+        ctx.beginPath(); ctx.moveTo(kx, ky); ctx.lineTo(gpx, gpy); ctx.stroke(); ctx.setLineDash([]);
+        nodeAt(gx, gy, Kd, s * out * pulse * .9, 'p', .9);
+        // pulse rings
+        for (let i = 0; i < 2; i++) {
+          const ph = ((t * .7 + i * .5) % 1);
+          ctx.strokeStyle = `rgba(255,255,255,${((1 - ph) * .45 * s * out).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(gpx, gpy, clamp(9 / Kd, 1.6, 8) * 2.4 + ph * clamp(260 / Kd, 10, 60), 0, 6.283); ctx.stroke();
+        }
+        label(gpx, gpy, Kd, 'read-only copy', '', s * out * .9);
+        const N = pos.Nicole;
+        if (N && s > .3) {
+          const a2 = ss(.3, .8, s) * out * N.a;
+          ctx.strokeStyle = `rgba(255,255,255,${(.28 * a2).toFixed(3)})`;
+          ctx.beginPath(); ctx.moveTo(N.px, N.py);
+          const mx = (N.px + gpx) / 2, my = Math.min(N.py, gpy) - 40;
+          ctx.quadraticCurveTo(mx, my, gpx, gpy); ctx.stroke();
+          const u = (t * .45) % 1, bx = (1 - u) * (1 - u) * N.px + 2 * (1 - u) * u * mx + u * u * gpx,
+                by = (1 - u) * (1 - u) * N.py + 2 * (1 - u) * u * my + u * u * gpy;
+          ctx.globalAlpha = a2; ctx.drawImage(glow, bx - 7, by - 7, 14, 14); ctx.globalAlpha = 1;
+        }
+      }
+    }
+
+    // the destination: one bright node at the end of the void
+    const Ed = Z_END - camZ, [ex, ey] = proj(0, -.15, Ed);
+    const near = ss(.72, 1, p);
+    const es = (lerp(10, 120, near) + clamp(200 / Ed, 0, 30)) * Math.min(1, Math.min(W, H) / 800);
+    ctx.globalAlpha = lerp(.5, .9, near);
+    ctx.drawImage(glow, ex - es, ey - es, es * 2, es * 2);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(glow, ex - es * .22, ey - es * .22, es * .44, es * .44);
+    if (near > .01) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, ey, 2 + 5 * near, 0, 6.283); ctx.fill(); }
+    if (near > .01) {
+      for (let i = 0; i < 3; i++) {
+        const ph = ((t * .35 + i / 3) % 1);
+        ctx.strokeStyle = `rgba(255,255,255,${((1 - ph) * .35 * near).toFixed(3)})`;
+        ctx.beginPath(); ctx.arc(ex, ey, 10 + ph * 220 * near * Math.min(1, Math.min(W, H) / 800), 0, 6.283); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+
+    // legibility vignette behind the crawl
+    const v = ctx.createRadialGradient(cx, H * .9, 0, cx, H * .9, Math.max(W, H) * .55);
+    v.addColorStop(0, 'rgba(0,0,0,.55)'); v.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
+  }
+
+  /* DOM state from progress */
+  let crawlH = 0;
+  function measure() { crawlH = crawlin.offsetHeight; }
+  function layout(p) {
+    const ts = ss(.015, .085, p);
+    title.style.opacity = 1 - ts;
+    title.style.transform = `translateY(${-ts * 8}vh) scale(${1 - ts * .35})`;
+    title.style.visibility = ts >= 1 ? 'hidden' : 'visible';
+    const c = clamp((p - .01) / (.84 - .01), 0, 1);
+    const Hc = crawl.offsetHeight;
+    const y = lerp(Hc * 1.02, -crawlH - Hc * .2, c);
+    crawlin.style.transform = `translateY(${y.toFixed(1)}px)`;
+    const e = ss(.88, .97, p);
+    end.style.opacity = e;
+    $('crawlwrap').style.opacity = 1 - ss(.8, .87, p);
+    end.style.transform = `translateY(${(1 - e) * 24}px)`;
+    end.classList.toggle('on', e > .5);
+    tick.style.top = (p * 100) + '%';
+    depthv.textContent = 'depth ' + p.toFixed(2);
+  }
+
+  resize(); measure();
+  addEventListener('resize', () => { resize(); measure(); if (flat) { render(.3); } });
+
+  if (flat) {
+    const go = () => { resize(); render(.3); };
+    document.fonts ? document.fonts.ready.then(go) : go();
+    return;
+  }
+
+  const target = () => {
+    const max = scroller.offsetHeight - innerHeight;
+    return max > 0 ? clamp(scrollY / max, 0, 1) : 0;
+  };
+  let cur = fixedP !== null ? fixedP : target(), last = performance.now(), raf = 0;
+  if (fixedP !== null) scroller.style.height = '100vh';
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; t += dt;
+    const tg = fixedP !== null ? fixedP : target();
+    cur += (tg - cur) * (1 - Math.exp(-dt * 7));
+    if (Math.abs(tg - cur) < 1e-4) cur = tg;
+    layout(cur); render(cur);
+    raf = requestAnimationFrame(frame);
+  }
+  function start() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+  function stop() { cancelAnimationFrame(raf); raf = 0; }
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+  layout(cur); render(cur);
+  (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { measure(); start(); });
+})();
+</script>
+</body>
+</html>

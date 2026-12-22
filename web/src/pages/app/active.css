@@ -1,0 +1,34 @@
+/* ── Active agents ── */
+.act-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 26px; }
+.act-search { flex: 1 1 320px; position: relative; display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 12px 0 14px; border-radius: 12px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-4); transition: box-shadow 0.2s; }
+.act-search:focus-within { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent), 0 0 0 4px color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink-2); }
+.act-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; }
+.act-search input::placeholder { color: var(--ink-4); }
+.act-clear { display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); cursor: pointer; }
+.act-devices { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--raised); box-shadow: inset 0 0 0 1px var(--hair); }
+.act-dev { position: relative; border: 0; background: none; padding: 7px 12px; border-radius: 8px; color: var(--ink-3); font: inherit; font-size: 13px; cursor: pointer; }
+.act-dev[aria-selected="true"] { color: var(--ink); }
+.act-dev span { position: relative; z-index: 1; }
+.act-dev-knob { position: absolute; inset: 0; border-radius: 8px; background: var(--surface-3); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3); }
+
+.act-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.act-row { display: flex; align-items: center; gap: 12px; padding: 13px 14px 13px 16px; border-radius: 13px; background: var(--raised); box-shadow: 0 0 0 1px var(--hair); transition: box-shadow 0.25s, transform 0.25s; }
+.act-row:hover { box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent), 0 12px 30px -22px rgba(0, 0, 0, 0.8); }
+.act-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink-5); }
+.act-row[data-live] .act-dot { background: var(--ink); animation: act-pulse 1.9s infinite; }
+@keyframes act-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ink) 45%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.act-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; line-height: 1.35; }
+.act-main b { font-size: 14.5px; font-weight: 550; letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main small { color: var(--ink-4); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.act-main code { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); }
+.act-act { flex: none; min-width: 92px; display: flex; justify-content: flex-end; }
+.act-btn { height: 32px; padding: 0 14px; font-size: 13px; }
+.act-shared { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--surface-3); color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.act-shared:hover { background: color-mix(in srgb, var(--ink) 12%, var(--surface-3)); }
+.act-sharing { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 4px; color: var(--ink-3); font-size: 13px; }
+.spin { animation: act-spin 0.9s linear infinite; }
+@keyframes act-spin { to { transform: rotate(360deg); } }
+.act-note { margin: 28px 0 0; color: var(--ink-4); font-size: 13px; line-height: 1.55; }
+.act-note code { padding: 1px 6px; border-radius: 6px; background: var(--surface-2); color: var(--ink-2); font-family: var(--font-mono); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .act-row[data-live] .act-dot, .spin { animation: none; } }
+@media (max-width: 640px) { .act-main small code { display: none; } }

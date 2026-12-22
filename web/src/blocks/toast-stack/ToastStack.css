@@ -1,0 +1,92 @@
+/* ══ Toast stack ══════════════════════════════════════════════
+   From Bencho's free "Toast stack" block (MIT), adapted for Mesh: it
+   lives in the bottom corner of the page and the toasts carry a soft
+   shadow, because here they float over content rather than sit on a
+   bench. Tucked toasts are a barely-there grey, paper behind paper;
+   status icons keep their own solid colours. */
+.tst {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  width: 340px;
+  z-index: 50;
+  font-family: var(--font-ui);
+  color: var(--ink);
+  --tst-mute: var(--ink-4);
+  --tst-wash: color-mix(in srgb, var(--ink) 6%, var(--fill-slab));}
+
+@media (max-width: 480px) {
+  .tst { left: 12px; right: 12px; bottom: 12px; width: auto; }
+}
+
+.tst-toast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 10px 0 16px;
+  border-radius: var(--tst-r);
+  background: var(--fill-slab);
+  box-shadow: 0 0 0 1px var(--pane-edge), 0 12px 32px -12px rgba(var(--shadow-rgb), 0.28);
+  transform-origin: 50% 0;
+  transition: background-color 220ms ease;}
+
+.tst:not([data-open]) .tst-toast:not([data-front]) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--fill-slab));}
+
+.tst-toast > * { transition: opacity 220ms ease; }
+
+.tst:not([data-open]) .tst-toast:not([data-front]) > * { opacity: 0; }
+
+.tst-icon { flex: none; display: grid; place-items: center; }
+
+.tst-toast[data-kind="success"] .tst-icon { color: var(--ok); }
+
+.tst-toast[data-kind="error"] .tst-icon { color: var(--danger); }
+
+.tst-toast[data-kind="warning"] .tst-icon { color: var(--warn); }
+
+.tst-toast[data-kind="info"] .tst-icon { color: var(--accent); }
+
+.tst-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.tst-text b { font-size: 14px; font-weight: 500; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
+
+.tst-text span { font-size: 13px; line-height: 17px; color: var(--tst-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tst-act {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tst-wash);
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: scale 160ms cubic-bezier(0.22, 1, 0.36, 1);}
+
+.tst-act:active { scale: 0.96; }
+
+.tst-x {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--tst-mute);
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;}
+
+.tst-x:hover { background: var(--tst-wash); color: var(--ink); }
+
+.tst-act:focus-visible, .tst-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--focus); }

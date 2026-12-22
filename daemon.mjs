@@ -3,9 +3,10 @@
 // answer each, and files answers to my own questions into the asking session's inbox.
 import fs from 'node:fs';
 import path from 'node:path';
-import { FILES, readJSON, writeJSON, update, call, cloud, config, shares, inboxPost } from './common.mjs';
-import { readSince, format } from './transcript.mjs';
+import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, inboxPost } from './common.mjs';
+import { readSince, format, transcriptMtime } from './transcript.mjs';
 import * as child from './child.mjs';
+import { activeSessions, findSession, nameFor } from './local.mjs';
 
 export const TIMING = { publishMs: Number(process.env.MESH_TICK_MS) || 15_000, pollWaitMs: 25_000, maxRunning: 2, idleExitMs: 10 * 60_000 };
 const log = (...a) => { try { fs.appendFileSync(FILES.log, `${new Date().toISOString()} ${a.join(' ')}\n`); } catch {} };
@@ -18,10 +19,9 @@ export async function publish({ force = false } = {}) {
   const list = shares().filter((s) => !s.pending); // an agent that shared itself waits for its owner
   const agents = [];
   for (const s of list) {
-    let mtime = 0;
-    try { mtime = fs.statSync(s.transcript).mtimeMs; } catch {}
+    const mtime = transcriptMtime(s.transcript);
     const changed = force || seen.get(s.local) !== mtime;
-    const a = { local: s.local, name: s.name, kind: s.kind, project: s.project, summary: s.summary || '' };
+    const a = { local: s.local, name: s.name, kind: s.kind, project: s.project, summary: s.summary || '', ...(s.teams?.length ? { teams: s.teams } : {}) };
     if (changed) {
       const { messages } = readSince(s.transcript, s.kind, 0, 2 << 20);
       a.digest = format(messages, 12_000, 1200);
@@ -34,9 +34,40 @@ export async function publish({ force = false } = {}) {
     seen.set(s.local, mtime);
   }
   const gone = readJSON(FILES.state, {}).gone || [];
-  await call('publish', { agents, gone });
-  if (gone.length) update(FILES.state, {}, (st) => { st.gone = (st.gone || []).filter((g) => !gone.includes(g)); });
+  const r = await call('publish', { agents, gone });
+  // shares the hub turned away: the person is at their limit of agents on the Mesh
+  update(FILES.state, {}, (st) => {
+    if (gone.length) st.gone = (st.gone || []).filter((g) => !gone.includes(g));
+    if (r?.refused?.length) { st.refused = r.refused; st.limitNote = r.note; } else { delete st.refused; delete st.limitNote; }
+  });
   return agents.length;
+}
+
+// ---------------------------------------------------------------- active agents
+
+// The sessions on this machine, listed for the owner on the web (Active agents): kind, folder and when it last
+// changed. Titles only with `mesh active titles`; `mesh active off` lists nothing. Sessions the owner clicked Share on
+// come back as orders, and are shared here just as `mesh share` would.
+export async function publishLocal() {
+  const cfg = config();
+  if (!cfg?.user || !cfg?.token) return 0; // accounts only
+  const mode = cfg.active || 'basic';
+  const list = mode === 'off' ? [] : await activeSessions({ titles: mode === 'titles' });
+  const sessions = list.map((s) => ({ id: s.id, kind: s.kind, project: s.project, at: Math.round(s.at), ...(mode === 'titles' && s.title ? { title: s.title } : {}) }));
+  const r = await call('local/publish', { sessions, titles: mode === 'titles' });
+  for (const o of r.orders || []) {
+    try { await shareFromWeb(o); } catch (e) { log('share from the web failed:', e.message); }
+  }
+  return sessions.length;
+}
+async function shareFromWeb(o) {
+  const s = await findSession(o.local);
+  const name = String(o.name || shares().find((x) => x.local === s.id)?.name || nameFor(s)).slice(0, 40);
+  const share = { local: s.id, sessionId: s.id, kind: s.kind, transcript: s.transcript, cwd: s.cwd, project: s.project, name, summary: '', at: Date.now() };
+  update(FILES.shares, [], (l) => { const i = l.findIndex((x) => x.local === s.id); if (i >= 0) l[i] = { ...l[i], ...share, pending: undefined }; else l.push(share); });
+  update(FILES.state, {}, (st) => { if (st.gone) st.gone = st.gone.filter((g) => g !== s.id); });
+  log('shared from the web', s.id, 'as', name);
+  await publish({ force: true });
 }
 
 // ---------------------------------------------------------------- answering
@@ -67,8 +98,21 @@ function pump() {
 export let spawnImpl; // tests swap in a fake
 export const _setSpawn = (fn) => { spawnImpl = fn; };
 
+// A journal kept on the hub (an agent in an app or in the cloud, connected by its key) has no machine of its own:
+// this one answers for it, from the journal the hub hands over with the question. Nothing of it is kept in shares.
+export function hostedShare(ask) {
+  if (!ask.hosted || !/^j-[a-z0-9._-]+$/.test(String(ask.local))) return null;
+  const dir = path.join(HOME, 'hosted');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = path.join(dir, `${ask.local}.jsonl`);
+  const lines = String(ask.hosted.digest || '').split(/\n\n(?=(?:AGENT|USER): )/).map((t) => t.trim()).filter(Boolean)
+    .map((t) => JSON.stringify({ role: t.startsWith('USER: ') ? 'user' : 'assistant', text: t.replace(/^(AGENT|USER): /, '') }));
+  fs.writeFileSync(file, lines.length ? `${lines.join('\n')}\n` : '', { mode: 0o600 });
+  return { local: ask.local, sessionId: ask.local, kind: 'journal', transcript: file, name: String(ask.hosted.name || ask.local.slice(2)), cwd: '', hosted: true };
+}
+
 async function answer(ask) {
-  const share = shares().find((s) => s.local === ask.local && !s.pending);
+  const share = shares().find((s) => s.local === ask.local && !s.pending) || hostedShare(ask);
   if (!share) return call('answer', { id: ask.id, error: 'that session is not shared any more' });
   if (share.budget && answeredToday(share.local) >= share.budget) {
     record(share, ask, { error: 'daily budget reached' });
@@ -77,6 +121,7 @@ async function answer(ask) {
   const cfg = config();
   const key = `${ask.conv}:${ask.local}`;
   const conv = readJSON(FILES.state, {}).convs?.[key] || { local: ask.local, asker: ask.from, turns: [] };
+  if (share.hosted) { conv.fork = null; conv.synced = 0; } // the journal file is rewritten each time: always a fresh replay
   const p = child.plan(conv, share);
   if (p.error) return call('answer', { id: ask.id, error: p.error });
   if (p.retire) child.cleanup(p.retire, share.sessionId);
@@ -92,7 +137,7 @@ async function answer(ask) {
   }
   update(FILES.state, {}, (st) => {
     st.convs = st.convs || {};
-    st.convs[key] = { ...conv, fork: cmd.session, synced: p.end, lastAt: Date.now(), turns: [...conv.turns, { q: ask.question, a: r.answer }].slice(-10) };
+    st.convs[key] = { ...conv, fork: cmd.session || null, synced: p.end, lastAt: Date.now(), turns: [...conv.turns, { q: ask.question, a: r.answer }].slice(-10) };
   });
   record(share, ask, { answer: r.answer, cost: r.cost, ms: r.ms, how: p.fresh ? (p.replay ? 'replay' : 'fork') : 'resume' });
   await call('answer', { id: ask.id, answer: r.answer });
@@ -141,13 +186,13 @@ export function fileAnswers(answers) {
   update(FILES.pending, {}, (p) => { for (const a of answers) delete p[a.id]; });
 }
 
-// ---------------------------------------------------------------- access requests (cloud mode)
+// ---------------------------------------------------------------- access requests
 
 // Someone asked me for context: every session of mine hears it once, on its next prompt (or `mesh inbox`).
 // Someone granted what my session asked for: that session hears it, and the question it asked goes out at once.
 export async function syncRequests() {
-  if (config()?.mode !== 'cloud') return;
-  const { incoming = [], outgoing = [] } = await cloud('GET', '/v1/mesh/requests');
+  if (!config()?.token) return;
+  const { incoming = [], outgoing = [] } = await call('requests');
   const seen = readJSON(FILES.state, {}).requests || {};
   const mine = readJSON(FILES.requests, {});
   const next = {};
@@ -208,19 +253,24 @@ export async function main({ once = false } = {}) {
   let stop = false, emptySince = null;
   const tick = async () => {
     try { await publish(); } catch (e) { log('publish:', e.message); }
+    try { await publishLocal(); } catch (e) { log('local:', e.message); }
     try { retireIdle(); } catch {}
     try { await syncRequests(); } catch (e) { log('requests:', e.message); }
-    // on Synapse accounts the worker stays up, so a request for my context reaches me without anything shared yet
-    if (config()?.mode !== 'cloud' && !shares().length && !Object.keys(readJSON(FILES.pending, {})).length && idle()) {
+    // a team member's worker stays up, so a request for my context reaches me even with nothing shared yet
+    if (!config()?.token && !shares().length && !Object.keys(readJSON(FILES.pending, {})).length && idle()) {
       emptySince ??= Date.now();
       if (Date.now() - emptySince > TIMING.idleExitMs) { log('nothing shared or awaited, exiting'); stop = true; }
     } else emptySince = null;
   };
   await tick();
   const t = setInterval(tick, TIMING.publishMs);
-  let backoff = 1000;
+  let backoff = 1000, synced = 0;
   while (!stop) {
-    try { await pollOnce(); backoff = 1000; } catch (e) {
+    try {
+      await pollOnce(); backoff = 1000;
+      // a poll that returns early may be a request for my context, or an answer to mine: look now, not on the next tick
+      if (Date.now() - synced > 2000) { synced = Date.now(); await syncRequests().catch((e) => log('requests:', e.message)); }
+    } catch (e) {
       log('poll:', e.message);
       if (e.status === 401) { log('hub no longer knows this member, exiting'); break; }
       await new Promise((r) => setTimeout(r, backoff));

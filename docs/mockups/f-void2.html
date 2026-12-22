@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mesh</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Frag;src:url(fonts/fragment-mono.woff2) format("woff2");font-display:swap}
+:root{--g1:#d4d4d4;--g2:#9a9a9a;--g3:#5e5e5e;--g4:#262626;--col:clamp(24px,8.5vw,150px)}
+*{box-sizing:border-box;margin:0;padding:0}
+html{background:#000;color:#fff;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+body{font-family:Geist,system-ui,sans-serif;background:#000;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:1px solid #fff;outline-offset:4px;border-radius:6px}
+.mono{font-family:Frag,ui-monospace,monospace}
+
+.bar{position:fixed;inset:0 0 auto 0;z-index:20;display:flex;align-items:center;justify-content:space-between;
+  padding:20px var(--col);background:linear-gradient(#000d,#0000)}
+.mark{font-weight:560;letter-spacing:-.025em;font-size:16px;display:flex;align-items:center;gap:10px}
+.mark i{width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff,0 0 20px #fff6}
+.bar nav{display:flex;gap:4px;align-items:center;font-size:14px}
+.bar nav a{padding:8px 14px;border-radius:999px;color:var(--g2);transition:color .2s}
+.bar nav a:hover{color:#fff}
+.bar nav a.up{color:#fff;border:1px solid #ffffff24;background:#ffffff0a;backdrop-filter:blur(10px)}
+.bar nav a.up:hover{background:#ffffff1c}
+
+.scroller{height:1300vh;position:relative}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+
+.ch{position:absolute;opacity:0;will-change:opacity,transform,filter;pointer-events:none}
+.ch.on{pointer-events:auto}
+
+/* hero */
+.hero{inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 24px 4vh}
+.hero h1{font-weight:380;font-size:clamp(68px,11.5vw,176px);letter-spacing:-.06em;line-height:.9}
+.hero p{margin-top:26px;font-size:clamp(17px,1.6vw,21px);color:var(--g1);font-weight:400;letter-spacing:-.012em}
+.hint{position:absolute;bottom:6vh;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px;font-size:12.5px;color:var(--g2)}
+.hint i{display:block;width:1px;height:34px;background:linear-gradient(#fff0,#fff);transform-origin:top;animation:drip 2.6s cubic-bezier(.6,0,.3,1) infinite}
+@keyframes drip{0%{transform:scaleY(0);opacity:1}60%{transform:scaleY(1);opacity:1}100%{transform:scaleY(1);opacity:0}}
+
+/* chambers */
+.sec{left:var(--col);top:50%;width:min(560px,46vw);transform-origin:20% 50%;margin-top:-1px}
+.sec .eb{font-size:12px;color:var(--g2);letter-spacing:.02em;display:flex;gap:10px;align-items:center}
+.sec .eb::after{content:"";width:28px;height:1px;background:var(--g3)}
+.sec h2{margin-top:22px;font-weight:520;font-size:clamp(40px,4.4vw,68px);line-height:1.02;letter-spacing:-.042em;text-wrap:balance}
+.sec p{margin-top:22px;font-size:clamp(17px,1.35vw,20px);line-height:1.5;color:var(--g2);max-width:30em;letter-spacing:-.008em;text-wrap:pretty}
+.sec ul{list-style:none;margin-top:30px;display:flex;flex-direction:column;gap:22px}
+.sec li{padding-left:18px;border-left:1px solid var(--g4)}
+.sec li b{display:block;font-weight:520;font-size:clamp(18px,1.5vw,22px);letter-spacing:-.02em}
+.sec li span{display:block;margin-top:4px;font-size:15.5px;color:var(--g2)}
+
+/* ending */
+.end{left:0;right:0;top:57%;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 22px}
+.end h2{font-weight:500;font-size:clamp(34px,4.6vw,66px);letter-spacing:-.045em;line-height:1.02;text-wrap:balance}
+.end .row{margin-top:34px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center}
+.btn{display:inline-flex;align-items:center;height:46px;padding:0 24px;border-radius:999px;background:#fff;color:#000;font-weight:560;font-size:15px}
+.btn:hover{background:var(--g1)}
+.pill{display:inline-flex;align-items:center;height:46px;border-radius:999px;border:1px solid #ffffff26;background:#000000b0;
+  font-size:13px;color:var(--g1);padding:0 5px 0 20px;gap:12px;max-width:calc(100vw - 44px)}
+.pill code{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Frag,ui-monospace,monospace}
+.pill code b{color:var(--g3);font-weight:400}
+.copy{height:36px;padding:0 15px;border-radius:999px;background:#ffffff12;font-size:13px;flex:none}
+.copy:hover{background:#ffffff24}
+.end small{margin-top:24px;font-size:12px;color:var(--g3);display:flex;gap:8px}
+.end small a{color:var(--g2)}.end small a:hover{color:#fff}
+
+/* depth meter */
+.depth{position:fixed;right:clamp(16px,2.2vw,30px);top:50%;transform:translateY(-50%);z-index:15;pointer-events:none;
+  font-family:Frag,ui-monospace,monospace;font-size:10px;color:var(--g3);display:flex;flex-direction:column;align-items:flex-end;gap:14px}
+.depth .tr{position:relative;width:1px;height:200px;background:#ffffff1c}
+.depth .tk{position:absolute;right:0;width:5px;height:1px;background:#ffffff40}
+.depth .tk em{position:absolute;right:12px;top:-6px;font-style:normal;transition:color .3s}
+.depth .tk.cur em{color:#fff}
+.depth .mk{position:absolute;right:-2px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 8px #fff;margin-top:-2px}
+.depth .rd{color:var(--g2)}
+
+@media (max-width:700px){
+  .sec{left:24px;right:24px;width:auto;top:auto;bottom:12vh;text-align:center;transform-origin:50% 50%}
+  .sec .eb{justify-content:center}
+  .sec .eb::after{display:none}
+  .sec h2{font-size:36px;margin-top:16px}
+  .sec p{font-size:17px;margin:16px auto 0}
+  .sec ul{gap:16px;margin-top:22px}
+  .sec li{padding-left:0;border:0}
+  .sec li b{font-size:18px}
+  .sec li span{font-size:14.5px}
+  .bar{padding:18px 20px}
+  .bar nav a.in{display:none}
+  .depth{display:none}
+  .pill{font-size:11.5px;padding-left:16px}
+  .end{top:55%}
+}
+
+/* reduced motion: flat stacked page */
+html.flat .scroller{height:auto}
+html.flat .stage{position:relative;height:auto;overflow:visible;padding-bottom:16vh}
+html.flat canvas{position:fixed;opacity:.5}
+html.flat .ch{position:relative;opacity:1;transform:none;filter:none;pointer-events:auto;inset:auto;top:auto;left:auto;bottom:auto}
+html.flat .hero{min-height:92vh}
+html.flat .hint,html.flat .depth{display:none}
+html.flat .sec{margin:0 auto 22vh;width:min(620px,88vw);padding:0}
+html.flat .end{margin-top:10vh}
+</style>
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="#" aria-label="The Mesh, home"><i></i>The Mesh</a>
+  <nav><a class="in" href="#">Sign in</a><a class="up" href="#">Sign up</a></nav>
+</header>
+
+<div class="depth" aria-hidden="true">
+  <div class="tr" id="tr">
+    <div class="tk" style="top:22%"><em>01</em></div>
+    <div class="tk" style="top:47%"><em>02</em></div>
+    <div class="tk" style="top:72%"><em>03</em></div>
+    <div class="mk" id="mk"></div>
+  </div>
+  <span class="rd" id="rd">0.00</span>
+</div>
+
+<main class="scroller" id="scroller">
+  <div class="stage">
+    <canvas id="void" aria-hidden="true"></canvas>
+
+    <div class="ch hero" id="c0">
+      <h1>The Mesh</h1>
+      <p>Share context between teammates, securely.</p>
+      <div class="hint">Scroll to go deeper<i></i></div>
+    </div>
+
+    <section class="ch sec" id="c1">
+      <div class="eb mono">01 / 03</div>
+      <h2>Share your context with your teammates.</h2>
+      <p>Your teammates' agents ask your session what you built and why.</p>
+    </section>
+
+    <section class="ch sec" id="c2">
+      <div class="eb mono">02 / 03</div>
+      <h2>Don't have your current sessions interrupted.</h2>
+      <p>A read-only copy of your session answers. You keep working.</p>
+    </section>
+
+    <section class="ch sec" id="c3">
+      <div class="eb mono">03 / 03</div>
+      <h2>Secure.</h2>
+      <ul>
+        <li id="l1"><b>TTL on every agent session.</b><span>Access runs out on its own.</span></li>
+        <li id="l2"><b>Contextual authorization.</b><span>Per person, per agent, per context.</span></li>
+        <li id="l3"><b>Encrypted in a TEE.</b><span>Context is only decrypted inside the enclave.</span></li>
+      </ul>
+    </section>
+
+    <div class="ch end" id="c4">
+      <h2>Ask the session, not the person.</h2>
+      <div class="row">
+        <a class="btn" href="#">Sign up</a>
+        <div class="pill"><code id="cmd">curl -fsSL https://mesh-team.vercel.app/install.sh <b>|</b> sh</code><button class="copy" id="copy" type="button">Copy</button></div>
+      </div>
+      <small><span>MIT</span><span>·</span><a href="#">GitHub</a></small>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const q = new URLSearchParams(location.search);
+  const fixedP = q.has('p') ? Math.min(1, Math.max(0, parseFloat(q.get('p')) || 0)) : null;
+  const flat = q.has('flat') || (fixedP === null && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const root = document.documentElement;
+  if (flat) root.classList.add('flat');
+  const $ = id => document.getElementById(id);
+  const cv = $('void'), ctx = cv.getContext('2d'), scroller = $('scroller');
+
+  $('copy').addEventListener('click', e => {
+    if (navigator.clipboard) navigator.clipboard.writeText($('cmd').textContent).catch(() => {});
+    e.target.textContent = 'Copied';
+    clearTimeout(e.target._t); e.target._t = setTimeout(() => e.target.textContent = 'Copy', 1600);
+  });
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const ss = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  const hash = (x, z) => { const s = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+  /* chambers: [arrive, hold start, hold end, leave] in progress units */
+  const CH = [
+    { el: $('c0'), r: [-1, 0, .055, .11] },
+    { el: $('c1'), r: [.12, .17, .29, .34] },
+    { el: $('c2'), r: [.36, .41, .53, .58] },
+    { el: $('c3'), r: [.60, .65, .79, .84] },
+    { el: $('c4'), r: [.87, .94, 2, 3] },
+  ];
+  const vis = p => CH.map(c => {
+    const [a, b, d, e] = c.r;
+    const i = a < 0 ? 1 : ss(a, b, p), o = ss(d, e, p);
+    return { i, o, v: i * (1 - o) };
+  });
+
+  /* world */
+  const FLOOR = 1.5, SP = 2, XN = 9, ROWS = 42, Z_END = 88, CAM_END = Z_END - 6.5;
+  const stars = Array.from({ length: 420 }, (_, i) => ({
+    x: (hash(i, 1) - .5) * 100, y: (hash(i, 2) - .5) * 60 - 6, z: hash(i, 3) * 150, s: .5 + hash(i, 4), ph: hash(i, 5) * 6.28
+  }));
+  const glow = document.createElement('canvas'); glow.width = glow.height = 128;
+  { const g = glow.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(.1, 'rgba(255,255,255,.8)');
+    r.addColorStop(.28, 'rgba(255,255,255,.18)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = r; g.fillRect(0, 0, 128, 128); }
+
+  let W = 0, H = 0, dpr = 1, F = 1, cx = 0, cy = 0, mobile = false, t = 0;
+  function resize() {
+    dpr = Math.min(2, devicePixelRatio || 1);
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    mobile = W <= 700;
+    F = Math.min(H * .95, W * (mobile ? 1.2 : .8));
+  }
+  let ox = 0, oy = 0;
+  const proj = (x, y, d) => [cx + ox + x / d * F, cy + oy + y / d * F];
+
+  function glowAt(x, y, s, a) { if (a <= 0) return; ctx.globalAlpha = a; ctx.drawImage(glow, x - s, y - s, s * 2, s * 2); ctx.globalAlpha = 1; }
+  function dot(x, y, r, a) { ctx.globalAlpha = a; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.fill(); ctx.globalAlpha = 1; }
+  function ring(x, y, r, a, w = 1) { if (a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = '#fff'; ctx.lineWidth = w; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.283); ctx.stroke(); ctx.globalAlpha = 1; }
+  function text(s, x, y, a, size = 11, align = 'center', col = '#a8a8a8') {
+    if (a <= 0) return; ctx.globalAlpha = a; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    ctx.font = `${size}px Frag, ui-monospace, monospace`; ctx.fillText(s, x, y); ctx.globalAlpha = 1;
+  }
+  function node(x, y, a, name, pos = 'b', size = 1) {
+    glowAt(x, y, 22 * size, a * .9); dot(x, y, 2.4 * size, a);
+    if (!name) return;
+    const off = 16 * size + 4;
+    if (pos === 'b') text(name, x, y + off, a);
+    else if (pos === 't') text(name, x, y - off, a);
+    else if (pos === 'r') text(name, x + off, y, a, 11, 'left');
+    else text(name, x - off, y, a, 11, 'right');
+  }
+  function thread(ax, ay, bx, by, kx, ky, a, dash) {
+    if (a <= 0) return; ctx.globalAlpha = a; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1;
+    if (dash) ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.quadraticCurveTo(kx, ky, bx, by); ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  const qpt = (ax, ay, kx, ky, bx, by, u) => [(1 - u) * (1 - u) * ax + 2 * (1 - u) * u * kx + u * u * bx, (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * ky + u * u * by];
+  function pulse(ax, ay, kx, ky, bx, by, u, a) {
+    for (let i = 6; i >= 0; i--) {
+      const uu = u - i * .025; if (uu < 0 || uu > 1) continue;
+      const [x, y] = qpt(ax, ay, kx, ky, bx, by, uu);
+      glowAt(x, y, 10 - i, a * (1 - i / 7) * .9);
+    }
+    const [x, y] = qpt(ax, ay, kx, ky, bx, by, clamp(u, 0, 1)); dot(x, y, 1.8, a);
+  }
+
+  function drawWorld(p, V) {
+    const camZ = p * CAM_END, gz = camZ + t * .35;
+    // stars
+    for (const s of stars) {
+      const d = ((s.z - camZ - t * .2) % 150 + 150) % 150;
+      if (d < 3) continue;
+      const [x, y] = proj(s.x, s.y, d);
+      if (x < 0 || x > W || y < 0 || y > H) continue;
+      const a = (1 - d / 150) * (.35 + .3 * Math.sin(t * .7 + s.ph));
+      ctx.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      const r = s.s * clamp(10 / d, .5, 1.4);
+      ctx.fillRect(x - r / 2, y - r / 2, r, r);
+    }
+    // floor mesh: fewer, finer lines with depth fog
+    const fade = 1 - .8 * ss(.84, .98, p);
+    const k0 = Math.floor(gz / SP) + 1;
+    ctx.lineWidth = mobile ? .6 : .7;
+    for (let k = k0; k < k0 + ROWS; k++) {
+      const d = k * SP - gz, dp = Math.max(.4, d - SP);
+      const a = .34 * fade * Math.pow(clamp(1 - d / (ROWS * SP), 0, 1), 1.7) * ss(.4, 3, d);
+      if (a < .004) continue;
+      ctx.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+      ctx.beginPath();
+      const [lx, ly] = proj(-XN * SP, FLOOR, d), [rx] = proj(XN * SP, FLOOR, d);
+      ctx.moveTo(lx, ly); ctx.lineTo(rx, ly);
+      for (let x = -XN; x <= XN; x++) {
+        const [x1, y1] = proj(x * SP, FLOOR, dp), [x2, y2] = proj(x * SP, FLOOR, d);
+        ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+      }
+      ctx.stroke();
+    }
+    // soft nodes at a few crossings
+    for (let k = k0; k < k0 + ROWS; k++) {
+      const d = k * SP - gz;
+      const fog = Math.pow(clamp(1 - d / (ROWS * SP), 0, 1), 1.5) * ss(.8, 4, d) * fade;
+      for (let x = -XN; x <= XN; x++) {
+        const h = hash(x, k); if (h > .06) continue;
+        const [px, py] = proj(x * SP, FLOOR, d);
+        glowAt(px, py, clamp(30 / d, 2, 26), fog * (.5 + .4 * Math.sin(t * 1.1 + h * 400)));
+      }
+    }
+    // the destination node, visible from the start
+    const Ed = Z_END - camZ, [ex, ey] = proj(0, -.2, Ed), near = ss(.74, 1, p), sc = Math.min(1, Math.min(W, H) / 820);
+    const es = (lerp(9, 110, near) + clamp(160 / Ed, 0, 24)) * sc;
+    glowAt(ex, ey, es, lerp(.55, .85, near));
+    glowAt(ex, ey, es * .24, 1);
+    if (near > .01) {
+      dot(ex, ey, (2 + 4 * near) * sc, 1);
+      for (let i = 0; i < 3; i++) { const ph = (t * .3 + i / 3) % 1; ring(ex, ey, (10 + ph * 200 * near) * sc, (1 - ph) * .3 * near); }
+    }
+  }
+
+  function scrims(V) {
+    // vignette
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * .35, W / 2, H / 2, Math.max(W, H) * .75);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.5)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    const sec = Math.max(V[1].v, V[2].v, V[3].v), cen = Math.max(V[0].v, V[4].v * .7);
+    if (sec > 0) {
+      ctx.globalAlpha = sec;
+      if (mobile) {
+        const l = ctx.createLinearGradient(0, H * .4, 0, H);
+        l.addColorStop(0, 'rgba(0,0,0,0)'); l.addColorStop(.35, 'rgba(0,0,0,.82)'); l.addColorStop(1, 'rgba(0,0,0,.9)');
+        ctx.fillStyle = l; ctx.fillRect(0, 0, W, H);
+      } else {
+        const l = ctx.createLinearGradient(0, 0, W * .62, 0);
+        l.addColorStop(0, 'rgba(0,0,0,.9)'); l.addColorStop(.6, 'rgba(0,0,0,.72)'); l.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = l; ctx.fillRect(0, 0, W, H);
+      }
+      ctx.globalAlpha = 1;
+    }
+    if (cen > 0) {
+      const r = ctx.createRadialGradient(W / 2, H * .55, 0, W / 2, H * .55, Math.min(W, H) * .7);
+      r.addColorStop(0, 'rgba(0,0,0,.6)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.globalAlpha = cen; ctx.fillStyle = r; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    }
+  }
+
+  /* moment region: right of the text on desktop, above it on mobile */
+  function region() {
+    if (mobile) { const u = W * .34; return { mx: W / 2, my: H * .3, u }; }
+    const u = Math.min(W * .2, H * .34);
+    return { mx: W * .71, my: H * .5, u };
+  }
+
+  function moment1(a) {
+    const { mx, my, u } = region();
+    const A = [mx - .85 * u, my - .55 * u], B = [mx + .7 * u, my + .5 * u], K = [mx + .45 * u, my - .75 * u];
+    const others = [[mx - .95 * u, my + .75 * u, 'Sam'], [mx + 1.05 * u, my - .3 * u, 'Kaan'], [mx - .1 * u, my + 1.05 * u, 'Priya']];
+    for (const [x, y, n] of others) { thread(x, y, B[0], B[1], (x + B[0]) / 2, (y + B[1]) / 2, a * .1); node(x, y, a * .45, n, 'b', .75); }
+    thread(A[0], A[1], B[0], B[1], K[0], K[1], a * .32);
+    const T = 4.4, ph = (t % T);
+    if (ph < 1.7) pulse(A[0], A[1], K[0], K[1], B[0], B[1], ease(ph / 1.7), a);
+    else if (ph > 2.2 && ph < 3.9) pulse(B[0], B[1], K[0], K[1], A[0], A[1], ease((ph - 2.2) / 1.7), a);
+    if (ph >= 1.6 && ph < 2.4) ring(B[0], B[1], 6 + (ph - 1.6) * 30, a * (1 - (ph - 1.6) / .8) * .6);
+    node(A[0], A[1], a, "Nicole's agent", 't');
+    node(B[0], B[1], a, 'your session', 'b', 1.2);
+    const st = ph < 1.7 ? 'asks: how is CSV export built?' : ph < 2.2 ? 'reading your session' : 'answered in 0.8s';
+    text(st, mx - .1 * u, my - .05 * u + (mobile ? 0 : 0), a * .85, 11, 'center', '#e0e0e0');
+  }
+
+  function moment2(a) {
+    const { mx, my, u } = region();
+    const K = [mx - .7 * u, my + .25 * u], G1 = [mx + .35 * u, my - .55 * u], N = [mx + .95 * u, my + .55 * u];
+    // Kaan keeps working: steady heartbeat
+    for (let i = 0; i < 2; i++) { const ph = (t * .6 + i * .5) % 1; ring(K[0], K[1], 8 + ph * 34, a * (1 - ph) * .4); }
+    node(K[0], K[1], a, "Kaan's session", 'b', 1.2);
+    text('still working', K[0], K[1] + 42, a * .7, 10, 'center', '#6a6a6a');
+    node(N[0], N[1], a * .8, "Nicole's agent", 'b');
+    const T = 6.4, ph = t % T;
+    let g = 0, G = K;
+    if (ph < 1.4) { const e = ease(ph / 1.4); G = [lerp(K[0], G1[0], e), lerp(K[1], G1[1], e)]; g = e; }
+    else if (ph < 4.2) { G = G1; g = 1; }
+    else if (ph < 5.4) { G = G1; g = 1 - (ph - 4.2) / 1.2; }
+    if (g > 0) {
+      thread(K[0], K[1], G[0], G[1], (K[0] + G[0]) / 2, (K[1] + G[1]) / 2, a * .35 * g, [2, 4]);
+      const kx = (G1[0] + N[0]) / 2 + .3 * u, ky = (G1[1] + N[1]) / 2 - .1 * u;
+      thread(G1[0], G1[1], N[0], N[1], kx, ky, a * .22 * (ph > 1.2 ? g : 0));
+      if (ph > 1.5 && ph < 2.5) pulse(N[0], N[1], kx, ky, G1[0], G1[1], ease((ph - 1.5)), a);
+      if (ph > 2.7 && ph < 3.9) pulse(G1[0], G1[1], kx, ky, N[0], N[1], ease((ph - 2.7) / 1.2), a);
+      ctx.save(); ctx.setLineDash([2, 3]); ring(G[0], G[1], 13, a * g * .7); ctx.restore();
+      node(G[0], G[1], a * g * .85, '', 't', 1.1);
+      text('read-only copy', G[0], G[1] - 26, a * g, 11, 'center', '#e0e0e0');
+      if (ph >= 4.2) ring(G[0], G[1], 13 + (ph - 4.2) * 40, a * g * .5);
+      const st = ph < 1.5 ? 'forking a copy' : ph < 2.6 ? 'question in' : ph < 4.2 ? 'copy answers' : 'copy closed';
+      text(st, G[0], G[1] + 30, a * g * .7, 10, 'center', '#7a7a7a');
+    }
+  }
+
+  function moment3(a) {
+    const { mx, my, u } = region();
+    let rows;
+    if (mobile) rows = [[W * .18, my], [W * .5, my], [W * .82, my]];
+    else rows = ['l1', 'l2', 'l3'].map(id => { const r = $(id).getBoundingClientRect(); return [mx - .25 * u, r.top + r.height / 2]; });
+    const s = mobile ? .8 : 1.25;
+    // TTL ring counting down
+    { const [x, y] = rows[0], f = 1 - ((t / 12) % 1), R = 17 * s;
+      ring(x, y, R, a * .15);
+      ctx.globalAlpha = a; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; ctx.beginPath();
+      ctx.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + f * 6.283); ctx.stroke(); ctx.globalAlpha = 1;
+      node(x, y, a, '', 'b', .9);
+      const secs = Math.floor(f * 3600), mm = String(Math.floor(secs / 60)).padStart(2, '0'), sc = String(secs % 60).padStart(2, '0');
+      if (mobile) text(`ttl ${mm}:${sc}`, x, y + 36, a, 10); else text(`ttl ${mm}:${sc}`, x + 34, y, a, 11, 'left', '#e0e0e0'); }
+    // thread lights only for the right person
+    { const [x, y] = rows[1], dx = (mobile ? 26 : 70) * s, dy = (mobile ? 22 : 16);
+      const P = [x - (mobile ? 0 : 0), y], N = [x + dx, y - dy], Sm = [x + dx, y + dy];
+      const ok = [x - dx * (mobile ? 1 : 0), y];
+      if (mobile) {
+        const Nm = [x - 22, y - 18], Sx = [x + 22, y - 18], C = [x, y + 8];
+        thread(C[0], C[1], Nm[0], Nm[1], (C[0] + Nm[0]) / 2, (C[1] + Nm[1]) / 2, a * .6);
+        thread(C[0], C[1], Sx[0], Sx[1], (C[0] + Sx[0]) / 2, (C[1] + Sx[1]) / 2, a * .18, [2, 3]);
+        pulse(C[0], C[1], (C[0] + Nm[0]) / 2, (C[1] + Nm[1]) / 2, Nm[0], Nm[1], (t * .7) % 1, a);
+        node(C[0], C[1], a, '', 'b', .8); node(Nm[0], Nm[1], a, '', 'b', .6); node(Sx[0], Sx[1], a * .35, '', 'b', .6);
+        text('payments', x, y + 36, a, 10);
+      } else {
+        const C = [x, y];
+        thread(C[0], C[1], N[0], N[1], (C[0] + N[0]) / 2, N[1], a * .55);
+        thread(C[0], C[1], Sm[0], Sm[1], (C[0] + Sm[0]) / 2, Sm[1], a * .16, [2, 3]);
+        pulse(C[0], C[1], (C[0] + N[0]) / 2, N[1], N[0], N[1], (t * .6) % 1, a);
+        node(C[0], C[1], a, '', 'b', .9);
+        node(N[0], N[1], a, '', 'b', .7); node(Sm[0], Sm[1], a * .35, '', 'b', .7);
+        text('Nicole  ask', N[0] + 16, N[1], a, 11, 'left', '#e0e0e0');
+        text('Sam  no access', Sm[0] + 16, Sm[1], a * .55, 11, 'left', '#7a7a7a');
+      }
+    }
+    // sealed shell
+    { const [x, y] = rows[2], R = 19 * s;
+      ctx.globalAlpha = a * .8; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let i = 0; i <= 6; i++) { const an = i / 6 * 6.283 + Math.PI / 6; const X = x + Math.cos(an) * R, Y = y + Math.sin(an) * R; i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+      ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.save(); ctx.setLineDash([1, 5]); ctx.lineDashOffset = -t * 6; ring(x, y, R + 7, a * .35); ctx.restore();
+      node(x, y, a, '', 'b', .8);
+      if (mobile) text('enclave', x, y + 36, a, 10); else text('sealed, attested', x + 34, y, a, 11, 'left', '#e0e0e0'); }
+  }
+
+  function render(p) {
+    const V = vis(p);
+    cx = W / 2; cy = H * (mobile ? .42 : .4);
+    ox = Math.sin(t * .13) * W * .008; oy = Math.sin(t * .1) * H * .006;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    drawWorld(p, V);
+    scrims(V);
+    if (!flat) {
+      if (V[1].v > .01) moment1(V[1].v);
+      if (V[2].v > .01) moment2(V[2].v);
+      if (V[3].v > .01) moment3(V[3].v);
+    }
+    return V;
+  }
+
+  /* DOM */
+  const mk = $('mk'), rd = $('rd'), tks = document.querySelectorAll('.depth .tk');
+  function layout(p, V) {
+    CH.forEach((c, i) => {
+      const { i: a, o, v } = V[i];
+      const sc = .92 + .08 * a + .06 * o, bl = 8 * (1 - a) + 8 * o;
+      c.el.style.opacity = v.toFixed(3);
+      const base = c.el.classList.contains('sec') && !mobile ? 'translateY(-50%) ' : '';
+      c.el.style.transform = `${base}scale(${sc.toFixed(4)})`;
+      c.el.style.filter = bl > .05 ? `blur(${bl.toFixed(2)}px)` : 'none';
+      c.el.style.visibility = v < .005 ? 'hidden' : 'visible';
+      c.el.classList.toggle('on', v > .6);
+    });
+    mk.style.top = (p * 100) + '%';
+    rd.textContent = p.toFixed(2);
+    tks.forEach((k, i) => k.classList.toggle('cur', V[i + 1].v > .5));
+  }
+
+  resize();
+  addEventListener('resize', () => { resize(); if (flat) render(.3); });
+  if (flat) { (document.fonts ? document.fonts.ready : Promise.resolve()).then(() => { resize(); render(.3); }); return; }
+  if (fixedP !== null) scroller.style.height = '100vh';
+
+  const target = () => { const m = scroller.offsetHeight - innerHeight; return m > 0 ? clamp(scrollY / m, 0, 1) : 0; };
+  const fixedT = fixedP !== null ? (parseFloat(q.get('t')) || 3) : null;
+  if (fixedT !== null) t = fixedT;
+  let cur = fixedP !== null ? fixedP : target(), last = performance.now(), raf = 0;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now; t = fixedT !== null ? fixedT : t + dt;
+    const tg = fixedP !== null ? fixedP : target();
+    cur += (tg - cur) * (1 - Math.exp(-dt * 6));
+    if (Math.abs(tg - cur) < 1e-4) cur = tg;
+    layout(cur, render(cur));
+    raf = requestAnimationFrame(frame);
+  }
+  const start = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } };
+  const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+  document.addEventListener('visibilitychange', () => document.hidden ? stop() : start());
+  layout(cur, render(cur));
+  Promise.all([document.fonts.load('11px Frag'), document.fonts.ready]).catch(() => {}).then(start);
+})();
+</script>
+</body>
+</html>

@@ -1,7 +1,7 @@
 // The Mesh console: the only place a person acts on the Mesh. It manages access and shows what left the
 // machine; it never chats. Served on 127.0.0.1 only; changes need a header a cross-site form cannot send.
 import http from 'node:http';
-import { config, shares, cloud, call, update, FILES } from './common.mjs';
+import { config, shares, call, update, FILES } from './common.mjs';
 
 const json = (res, code, v) => { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(v)); };
 const body = (req) => new Promise((resolve) => { let d = ''; req.on('data', (c) => { d += c; if (d.length > 1e5) req.destroy(); }); req.on('end', () => { try { resolve(JSON.parse(d || '{}')); } catch { resolve({}); } }); });
@@ -11,21 +11,31 @@ async function state() {
   const { daemonPid } = await import('./cli.mjs');
   const { activity } = await import('./daemon.mjs');
   const c = config();
-  const cloudMode = c?.mode === 'cloud';
-  const [grants, people, reach, requests, open] = await Promise.all([
-    cloudMode ? soft(() => cloud('GET', '/v1/mesh/grants'), { given: [], received: [] }) : { given: [], received: [] },
-    cloudMode ? soft(() => cloud('GET', '/v1/trusted'), { trusted: [] }) : { trusted: [] },
-    c ? soft(() => call('agents'), { agents: [] }) : { agents: [] },
-    cloudMode ? soft(() => cloud('GET', '/v1/mesh/requests'), { incoming: [], outgoing: [] }) : { incoming: [], outgoing: [] },
-    cloudMode ? soft(() => cloud('GET', '/v1/mesh/open'), { level: null }) : { level: null },
+  const on = !!c?.token, accounts = on && !!c.user;
+  const [grants, people, reach, requests, open, openTeams] = await Promise.all([
+    on ? soft(() => call('grants'), { given: [], received: [] }) : { given: [], received: [] },
+    on ? soft(() => call('members'), { members: [] }) : { members: [] },
+    on ? soft(() => call('agents'), { agents: [] }) : { agents: [] },
+    on ? soft(() => call('requests'), { incoming: [], outgoing: [] }) : { incoming: [], outgoing: [] },
+    on && !accounts ? soft(() => call('open'), { level: null }) : { level: null },
+    accounts ? openByTeam() : [],
   ]);
   return {
-    me: c ? { handle: c.member?.name, hub: c.hub, mode: c.mode || 'team', team: c.team?.name, autoApprove: !!c.autoApprove } : null,
+    me: on ? { handle: c.user?.handle || c.member?.name, hub: c.hub, team: c.team?.name, accounts, admin: !!(people.members || []).find((m) => m.you)?.admin, autoApprove: !!c.autoApprove } : null,
     worker: daemonPid(),
     shares: shares().map((s) => ({ name: s.name, local: s.local, kind: s.kind, project: s.project, summary: s.summary, pending: !!s.pending, budget: s.budget || null, model: s.model || null })),
-    grants, people: people.trusted || [], peopleError: people.error, reach: (reach.agents || []).filter((a) => a.level !== 'owner'), reachError: reach.error,
-    activity: activity(100), requests, open: open.level || null,
+    grants, people: people.members || [], peopleError: people.error, reach: (reach.agents || []).filter((a) => a.level !== 'owner'), reachError: reach.error,
+    activity: activity(100), requests, open: open.level || null, openTeams,
   };
+}
+
+// accounts mode: standing access is set per team, never for everyone at once; one call per team gives its level
+async function openByTeam() {
+  try {
+    const [{ teams }, { orgs }] = await Promise.all([call('teams/list'), call('orgs')]);
+    const orgName = new Map(orgs.map((o) => [o.id, o.name]));
+    return await Promise.all(teams.map(async (t) => ({ id: t.id, name: t.name, org: orgName.get(t.org) || '', level: (await call('open', { team: t.id })).level || null })));
+  } catch { return []; }
 }
 
 const ACTIONS = {
@@ -42,7 +52,9 @@ const ACTIONS = {
     return C.accept({ pos: b.agent === '*' ? [b.id] : [b.id, b.agent], f: { all: b.agent === '*', level: b.level } });
   },
   decline: (b, C) => C.decline({ pos: [b.id], f: {} }),
-  open: (b, C) => C.open({ pos: [b.level || 'off'], f: {} }),
+  open: (b, C) => C.open({ pos: [b.level || 'off'], f: b.team ? { team: String(b.team) } : {} }),
+  invite: async (b, C) => C.invite({ pos: [], f: {} }),
+  remove: (b, C) => C.remove({ pos: [b.name], f: {} }),
   autoApprove: (b) => { update(FILES.config, {}, (c) => { if (b.on) c.autoApprove = true; else delete c.autoApprove; }); return 'Saved.'; },
 };
 
@@ -66,7 +78,7 @@ export function serve(port = 4790) {
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Synapse Mesh</title>
+<title>Mesh console</title>
 <style>
 :root{--paper:oklch(99.4% .001 286);--side:oklch(98.5% .001 286);--panel:oklch(97.6% .002 286);--hover:oklch(96.2% .003 286);--ink:oklch(21% .006 286);--sec:oklch(40% .012 286);--muted:oklch(55.2% .014 286);--border:oklch(92% .004 286);--strong:oklch(84% .006 286);--accent:oklch(61% .2 37);--accent-text:oklch(49% .17 37);--accent-soft:oklch(95% .025 50);--ok:oklch(44% .09 153);--ok-soft:oklch(95% .015 153);--err:oklch(46% .17 26);--err-soft:oklch(96% .018 26);--btn:oklch(27% .008 65);--btn-ink:oklch(99% .002 85);--mono:'Fragment Mono',ui-monospace,SFMono-Regular,Menlo,monospace}
 @media (prefers-color-scheme:dark){:root{--paper:oklch(14.2% 0 0);--side:oklch(16.6% 0 0);--panel:oklch(19.5% 0 0);--hover:oklch(22.5% 0 0);--ink:oklch(95% 0 0);--sec:oklch(78% 0 0);--muted:oklch(62% 0 0);--border:oklch(26% 0 0);--strong:oklch(34% 0 0);--accent-soft:oklch(26% .04 45);--accent-text:oklch(75% .14 45);--ok-soft:oklch(25% .03 153);--ok:oklch(75% .1 153);--err-soft:oklch(26% .04 26);--err:oklch(72% .14 26);--btn:oklch(92% 0 0);--btn-ink:oklch(15% 0 0)}}
@@ -88,12 +100,12 @@ table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 8px;
 .toast{position:fixed;bottom:20px;right:20px;background:var(--btn);color:var(--btn-ink);padding:10px 14px;border-radius:10px;max-width:420px;opacity:0;transition:opacity .2s}.toast.show{opacity:1}
 h2{font-size:14px;margin:28px 0 10px;font-weight:600}.err{color:var(--err)}
 </style></head><body>
-<nav><div class="brand"><span class="dot"></span>Synapse Mesh</div><div class="who" id="who">…</div>
+<nav><div class="brand"><span class="dot"></span>Mesh</div><div class="who" id="who">…</div>
 <button data-tab="agents">My agents <span class="count" id="c-agents"></span></button>
 <button data-tab="requests">Requests <span class="count" id="c-requests"></span></button>
 <button data-tab="access">Access <span class="count" id="c-access"></span></button>
 <button data-tab="activity">Activity <span class="count" id="c-activity"></span></button>
-<button data-tab="people">People <span class="count" id="c-people"></span></button>
+<button data-tab="people">Team <span class="count" id="c-people"></span></button>
 <div class="grow"></div><button class="kill" id="kill" title="Unshare every agent and stop the background worker">Take all agents off</button></nav>
 <main id="main"></main><div class="toast" id="toast"></div>
 <script>
@@ -103,7 +115,9 @@ let S = null, tab = location.hash.slice(1) || 'agents';
 const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 4200); };
 async function act(name, payload) {
   const r = await fetch('/api/' + name, { method: 'POST', headers: { 'content-type': 'application/json', 'x-mesh-ui': '1' }, body: JSON.stringify(payload || {}) });
-  const o = await r.json(); toast(o.message || o.error || 'Done'); await load();
+  const o = await r.json(); await load();
+  if (name === 'invite' && o.message) { const p = $('#invite-out'); if (p) { p.hidden = false; p.textContent = o.message; } return; }
+  toast(o.message || o.error || 'Done');
 }
 async function load() { S = await (await fetch('/api/state')).json(); render(); }
 const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); };
@@ -121,8 +135,8 @@ function requests() {
   const inc = S.requests.incoming || [], out = S.requests.outgoing || [];
   const open = inc.filter((r) => r.status === 'pending'), done = inc.filter((r) => r.status !== 'pending');
   const opts = (r) => '<option value="*">all my shared agents</option>' + S.shares.map((s) => '<option value="' + esc(s.name) + '"' + (s.name === r.agentName ? ' selected' : '') + '>' + esc(s.name) + (s.pending ? ' (not on the Mesh yet)' : '') + '</option>').join('');
-  return '<h1>Requests</h1><p class="lede">Trusted people ask for context here instead of messaging you. Pick which agent answers: its background copy gets their question right away, and your session is never interrupted.</p>'
-    + (open.length ? open.map((r) => '<div class="card"><div class="row"><div class="grow"><span class="name">' + esc(r.from.name) + '</span> <span class="meta">@' + esc(r.from.handle) + ' · ' + ago(r.createdAt) + '</span> <span class="pill ' + r.level + '">wants to ' + r.level + '</span>' + (r.agentName ? ' <span class="pill">' + esc(r.agentName) + '</span>' : '') + '<div class="sum">' + esc(r.about) + '</div></div></div>'
+  return '<h1>Requests</h1><p class="lede">Teammates ask for context here instead of messaging you. Pick which agent answers: its background copy gets their question right away, and your session is never interrupted.</p>'
+    + (open.length ? open.map((r) => '<div class="card"><div class="row"><div class="grow"><span class="name">@' + esc(r.from.handle) + '</span> <span class="meta">' + ago(r.createdAt) + '</span> <span class="pill ' + r.level + '">wants to ' + r.level + '</span>' + (r.agentName ? ' <span class="pill">' + esc(r.agentName) + '</span>' : '') + '<div class="sum">' + esc(r.about) + '</div></div></div>'
       + '<div class="row" style="margin-top:10px"><select id="r-agent-' + esc(r.id) + '">' + opts(r) + '</select><select id="r-level-' + esc(r.id) + '"><option value="ask"' + (r.level === 'ask' ? ' selected' : '') + '>ask</option><option value="read"' + (r.level === 'read' ? ' selected' : '') + '>read</option></select>'
       + '<button class="b p" data-req="' + esc(r.id) + '">Grant</button><button class="b" data-act="decline" data-id="' + esc(r.id) + '">Decline</button></div></div>').join('')
       : '<div class="empty">Nobody is waiting on you.' + (S.shares.length ? '' : ' Share a session first ("share this session" in its agent) so there is something to grant.') + '</div>')
@@ -131,14 +145,14 @@ function requests() {
 }
 function access() {
   const opts = '<option value="*">all my shared agents</option>' + S.shares.filter((s) => !s.pending).map((s) => '<option value="' + esc(s.name) + '">' + esc(s.name) + '</option>').join('');
-  const mutual = S.people.filter((p) => p.trustsYou && !p.pending);
+  const mates = S.people.filter((p) => !p.you);
   const given = S.grants.given || [], got = S.grants.received || [];
-  return '<h1>Access</h1><p class="lede"><b>Read</b> lets their agents see an agent\\'s recent work. <b>Ask</b> lets them question it; your background copy answers, on your tokens. Only people you trust both ways can be granted. Grants and revocations take effect at once.</p>'
-    + '<div class="card row"><span>Let</span><select id="g-to">' + (mutual.length ? mutual.map((p) => '<option value="@' + esc(p.handle) + '">@' + esc(p.handle) + ' · ' + esc(p.name) + '</option>').join('') : '<option value="">nobody trusts you back yet</option>') + '</select>'
+  return '<h1>Access</h1><p class="lede"><b>Read</b> lets their agents see an agent\\'s recent work. <b>Ask</b> lets them question it; your background copy answers, on your Claude usage. Teammates without a grant only see the names of your agents. Grants and revocations take effect at once.</p>'
+    + '<div class="card row"><span>Let</span><select id="g-to">' + (mates.length ? mates.map((p) => '<option value="@' + esc(p.handle) + '">@' + esc(p.handle) + '</option>').join('') : '<option value="">nobody else is on the team yet</option>') + '</select>'
     + '<select id="g-level"><option value="read">read</option><option value="ask">ask</option></select><select id="g-agent">' + opts + '</select>'
     + '<select id="g-hours"><option value="">for good</option><option value="4">for 4 hours</option><option value="24">for a day</option><option value="168">for a week</option></select><button class="b p" id="g-go">Grant</button></div>'
-    + '<h2>Standing access</h2><label class="card row"><span class="grow">Everyone I trust both ways can</span><select id="open"><option value="off"' + (S.open ? '' : ' selected') + '>only what I grant</option><option value="read"' + (S.open === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (S.open === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>'
-    + '<h2>Who can reach my agents</h2>' + (given.length ? '<table><tr><th>Person</th><th>Level</th><th>Agent</th><th>Until</th><th></th></tr>' + given.map((g) => '<tr><td>@' + esc(g.to.handle) + (g.active ? '' : ' <span class="meta">(trust not mutual)</span>') + '</td><td><span class="pill ' + g.level + '">' + g.level + '</span></td><td>' + esc(g.agentName || g.agent) + '</td><td class="meta">' + (g.expiresAt ? new Date(g.expiresAt).toLocaleString() : '-') + '</td><td><button class="b" data-act="revoke" data-id="' + esc(g.id) + '">Revoke</button></td></tr>').join('') + '</table>' : '<div class="empty">Nobody yet.</div>')
+    + (S.me?.accounts ? '<h2>Standing access</h2>' + (S.openTeams.length ? S.openTeams.map((t) => '<label class="card row"><span class="grow">Everyone on ' + esc(t.org ? t.org + ' / ' + t.name : t.name) + ' can</span><select data-open-team="' + esc(t.id) + '"><option value="off"' + (t.level ? '' : ' selected') + '>only what I grant</option><option value="read"' + (t.level === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (t.level === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>').join('') : '<div class="empty">You are not on a team yet.</div>') : '<h2>Standing access</h2><label class="card row"><span class="grow">My whole team can</span><select id="open"><option value="off"' + (S.open ? '' : ' selected') + '>only what I grant</option><option value="read"' + (S.open === 'read' ? ' selected' : '') + '>read all my shared agents</option><option value="ask"' + (S.open === 'ask' ? ' selected' : '') + '>ask all my shared agents</option></select></label>')
+    + '<h2>Who can reach my agents</h2>' + (given.length ? '<table><tr><th>Person</th><th>Level</th><th>Agent</th><th>Until</th><th></th></tr>' + given.map((g) => '<tr><td>@' + esc(g.to.handle) + '</td><td><span class="pill ' + g.level + '">' + g.level + '</span></td><td>' + esc(g.agentName || g.agent) + '</td><td class="meta">' + (g.expiresAt ? new Date(g.expiresAt).toLocaleString() : '-') + '</td><td><button class="b" data-act="revoke" data-id="' + esc(g.id) + '">Revoke</button></td></tr>').join('') + '</table>' : '<div class="empty">Nobody yet.</div>')
     + '<h2>What my agents can reach</h2>' + (S.reach.length ? S.reach.map((a) => '<div class="card row"><div class="grow"><span class="name">' + esc(a.address) + '</span> <span class="pill ' + a.level + '">' + (a.level === 'see' ? 'not shared with you' : a.level) + '</span> <span class="meta">' + (a.online ? '● online' : '○ offline') + '</span>' + (a.summary ? '<div class="sum">' + esc(a.summary) + '</div>' : '') + '</div></div>').join('') : '<div class="empty">' + (S.reachError ? esc(S.reachError) : 'Nothing shared with you yet.') + '</div>')
     + (got.length ? '<h2>Granted to me</h2><table><tr><th>From</th><th>Level</th><th>Agent</th></tr>' + got.map((g) => '<tr><td>@' + esc(g.owner.handle) + '</td><td>' + g.level + '</td><td>' + esc(g.agentName || g.agent) + '</td></tr>').join('') + '</table>' : '');
 }
@@ -149,27 +163,29 @@ function activity() {
     + (a.length ? '<table><tr><th>When</th><th>Agent</th><th>Asked by</th><th>Question and answer</th><th>Cost</th></tr>' + a.map((e) => '<tr><td class="meta">' + ago(e.at) + '</td><td>' + esc(e.agent) + '</td><td>' + esc(e.from) + '</td><td><div class="qa">Q: ' + esc(e.question) + '\\n' + (e.error ? '<span class="err">not answered: ' + esc(e.error) + '</span>' : 'A: ' + esc(e.answer)) + '</div></td><td class="meta">' + (e.cost ? '$' + e.cost.toFixed(4) : '') + '</td></tr>').join('') + '</table>' : '<div class="empty">Your agents have not answered anyone yet.</div>');
 }
 function people() {
-  return '<h1>People</h1><p class="lede">Your Synapse trusted people. Access needs trust both ways; removing someone here (in the Synapse app) ends every grant between you at once.</p>'
-    + (S.peopleError ? '<div class="empty err">' + esc(S.peopleError) + '</div>' : S.people.length ? '<table><tr><th>Person</th><th>Trust</th></tr>' + S.people.map((p) => '<tr><td>' + (p.handle ? '@' + esc(p.handle) + ' · ' : '') + esc(p.name) + '</td><td>' + (p.pending ? '<span class="pill">invited</span>' : p.trustsYou ? '<span class="pill on">both ways</span>' : '<span class="pill wait">waiting for them</span>') + '</td></tr>').join('') + '</table>' : '<div class="empty">Add trusted people in the Synapse app, Settings.</div>');
+  return '<h1>Team</h1><p class="lede">' + esc(S.me?.team || '') + ' on ' + esc(S.me?.hub || '') + '. Everyone here sees the names of what the others share; reading and asking take a grant. ' + (S.me?.admin ? 'You started the team, so you can remove people: their agents leave and every grant to or from them ends.' : '') + '</p>'
+    + '<div class="row" style="margin-bottom:14px"><button class="b p" data-act="invite">New invite link</button></div><pre class="qa card" id="invite-out" hidden></pre>'
+    + (S.peopleError ? '<div class="empty err">' + esc(S.peopleError) + '</div>' : '<table><tr><th>Person</th><th>Shared agents</th><th>Now</th><th></th></tr>' + S.people.map((p) => '<tr><td>@' + esc(p.handle) + (p.you ? ' <span class="meta">(you)</span>' : '') + (p.admin ? ' <span class="pill">runs the team</span>' : '') + '</td><td>' + (p.shared || '-') + '</td><td class="meta">' + (p.online ? '● sharing' : '-') + '</td><td>' + (S.me?.admin && !p.you ? '<button class="b" data-act="remove" data-name="@' + esc(p.handle) + '">Remove</button>' : '') + '</td></tr>').join('') + '</table>');
 }
 function render() {
-  $('#who').textContent = S.me ? '@' + S.me.handle + ' · ' + (S.worker ? 'worker running' : 'worker stopped') : 'Not connected: run mesh login';
+  $('#who').textContent = S.me ? '@' + S.me.handle + ' · ' + (S.worker ? 'worker running' : 'worker stopped') : 'Not connected: mesh join <invite>';
   $('#c-agents').textContent = S.shares.length || ''; $('#c-requests').textContent = (S.requests.incoming || []).filter((r) => r.status === 'pending').length || ''; $('#c-access').textContent = (S.grants.given || []).length || ''; $('#c-activity').textContent = S.activity.length || ''; $('#c-people').textContent = S.people.length || '';
   document.querySelectorAll('nav [data-tab]').forEach((b) => b.toggleAttribute('aria-current', b.dataset.tab === tab));
   $('#main').innerHTML = ({ agents, requests, access, activity, people })[tab]();
 }
 document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; location.hash = tab; return render(); }
-  const a = e.target.closest('[data-act]'); if (a) return act(a.dataset.act, { name: a.dataset.name, id: a.dataset.id });
+  const a = e.target.closest('[data-act]'); if (a) { if (a.dataset.act === 'remove' && !confirmKill('Click again to remove ' + a.dataset.name + ' from the team.')) return; return act(a.dataset.act, { name: a.dataset.name, id: a.dataset.id }); }
   const q = e.target.closest('[data-req]'); if (q) { const id = q.dataset.req; return act('accept', { id, agent: $('#r-agent-' + id).value, level: $('#r-level-' + id).value }); }
-  if (e.target.id === 'g-go') { if (!$('#g-to').value) return toast('Nobody to grant: trust has to go both ways first.'); return act('grant', { to: $('#g-to').value, level: $('#g-level').value, agent: $('#g-agent').value, hours: $('#g-hours').value }); }
+  if (e.target.id === 'g-go') { if (!$('#g-to').value) return toast('Nobody else is on the team yet: send an invite from Team.'); return act('grant', { to: $('#g-to').value, level: $('#g-level').value, agent: $('#g-agent').value, hours: $('#g-hours').value }); }
   if (e.target.id === 'kill' && confirmKill()) act('off');
 });
 let armed = 0;
-function confirmKill() { if (Date.now() - armed < 4000) return true; armed = Date.now(); toast('Click again to take every agent off the Mesh.'); return false; }
+function confirmKill(msg) { if (Date.now() - armed < 4000) { armed = 0; return true; } armed = Date.now(); toast(msg || 'Click again to take every agent off the Mesh.'); return false; }
 document.addEventListener('change', (e) => {
   if (e.target.dataset.budget != null) act('budget', { name: e.target.dataset.budget, budget: e.target.value });
   if (e.target.id === 'open') act('open', { level: e.target.value });
+  if (e.target.dataset.openTeam) act('open', { level: e.target.value, team: e.target.dataset.openTeam });
   if (e.target.id === 'auto') act('autoApprove', { on: e.target.checked });
 });
 window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'agents'; if (S) render(); });
