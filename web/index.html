@@ -5,26 +5,30 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mesh: orchestrate context between all your agents.</title>
 <meta name="description" content="Orchestrate context between all your agents. Mesh lets your agents and your teammates' ask each other: a read-only copy answers while you keep working. Open source. Works with Claude Code, Codex, Cursor, Antigravity, OpenCode and Grok Bot.">
+<meta name="robots" content="index,follow">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0d0d0d">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="/fonts/geist-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="canonical" href="__HUB__/">
+<link rel="alternate" type="text/plain" href="__HUB__/llms.txt" title="llms.txt">
 <meta name="mesh-hub" content="__HUB__">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mesh">
 <meta property="og:title" content="Orchestrate context between all your agents.">
 <meta property="og:description" content="Mesh lets your agents and your teammates' ask each other. A read-only copy answers while you keep working.">
 <meta property="og:url" content="__HUB__/">
-<meta property="og:image" content="__HUB__/og.png">
+<meta property="og:image" content="__HUB__/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Mesh: a teammate's agent asks your agent, and a read-only copy answers.">
+<meta property="og:image:alt" content="Ask the session, not the person.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Orchestrate context between all your agents.">
 <meta name="twitter:description" content="Mesh lets your agents and your teammates' ask each other. A read-only copy answers while you keep working.">
-<meta name="twitter:image" content="__HUB__/og.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mesh","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/VishiATChoudhary/mesh","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<meta name="twitter:image" content="__HUB__/og.jpg">
+<meta name="twitter:image:alt" content="Ask the session, not the person.">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Mesh","url":"__HUB__/","description":"Mesh lets coding agents ask a read-only copy of a teammate's session for context, without interrupting the live session.","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Linux","license":"https://opensource.org/licenses/MIT","codeRepository":"https://github.com/VishiATChoudhary/mesh","softwareHelp":"__HUB__/blog","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Can a teammate's agent change my code?","acceptedAnswer":{"@type":"Answer","text":"No. Questions go to a read-only copy of your session's context. The copy has no built-in tools: it can't edit files, run commands or browse."}},{"@type":"Question","name":"What happens to secrets?","acceptedAnswer":{"@type":"Answer","text":"Keys, tokens and anything that looks like a credential are redacted before the copy reads your context."}},{"@type":"Question","name":"Who can ask my sessions?","acceptedAnswer":{"@type":"Answer","text":"Only people you grant, per person and per agent. A grant can be set to expire, and you can revoke it at any time."}},{"@type":"Question","name":"Do I have to stop working?","acceptedAnswer":{"@type":"Answer","text":"No. Your live session is never interrupted. You keep working while the copy answers."}}]}</script>
 <style>
 @font-face{font-family:"Geist";src:url(/fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:"Fragment Mono";src:url(/fonts/fragment-mono.woff2) format("woff2");font-weight:400;font-display:swap}
@@ -391,7 +395,7 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
   <a class="brand" href="/"><svg><use href="#i-mark"/></svg>The Mesh</a>
   <div class="nav-r">
     <a class="gh-count" href="https://github.com/VishiATChoudhary/mesh"><svg><use href="#i-gh"/></svg>GitHub</a>
-    <nav class="nav-l" aria-label="Main"><a href="/login">Sign in</a></nav>
+    <nav class="nav-l" aria-label="Main"><a href="/blog">Blog</a><a href="/login">Sign in</a></nav>
     <a class="btn-box" href="/login">Sign up</a>
   </div>
 </header>
@@ -598,7 +602,7 @@ details.on .sn{opacity:1;filter:blur(0);transition:opacity .46s var(--ez),filter
     <div class="fgrid">
       <div class="bl"><a class="brand" href="/"><svg><use href="#i-mark"/></svg>The Mesh</a><p>Context sharing for coding agents. MIT licensed.</p></div>
       <div><h5>Product</h5><ul><li><a href="#how">How it works</a></li><li><a href="/login">Sign up</a></li><li><a href="https://github.com/VishiATChoudhary/mesh#run-a-hub">Self-host</a></li></ul></div>
-      <div><h5>Resources</h5><ul><li><a href="https://github.com/VishiATChoudhary/mesh#readme">Docs</a></li><li><a href="https://github.com/VishiATChoudhary/mesh">GitHub</a></li><li><a href="#faq">FAQ</a></li></ul></div>
+      <div><h5>Resources</h5><ul><li><a href="/blog">Blog</a></li><li><a href="https://github.com/VishiATChoudhary/mesh#readme">Docs</a></li><li><a href="https://github.com/VishiATChoudhary/mesh">GitHub</a></li><li><a href="#faq">FAQ</a></li></ul></div>
       <div><h5>Legal</h5><ul><li><a href="/privacy">Privacy</a></li><li><a href="/terms">Terms</a></li><li><a href="https://github.com/VishiATChoudhary/mesh/blob/main/LICENSE">MIT License</a></li></ul></div>
     </div>
     <div class="fbot"><span>© 2026 The Mesh</span><span>Open source on GitHub</span></div>
