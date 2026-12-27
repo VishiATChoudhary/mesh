@@ -53,7 +53,10 @@ test('1: install.sh downloads exactly CLIENT_FILES, and every module the client 
     const src = fs.readFileSync(new URL(f, ROOT), 'utf8');
     for (const m of src.matchAll(/(?:from\s+|import\()\s*'\.\/([^']+)'/g)) if (!m[1].startsWith('test/')) todo.push(m[1]);
   }
-  for (const f of seen) assert.ok(CLIENT_FILES.includes(f), `${f} is loaded by the client but not installed`);
+  for (const f of seen) {
+    if (f === 'blog.mjs') continue; // optional on installed clients: hub.mjs loads it only when the file is present
+    assert.ok(CLIENT_FILES.includes(f), `${f} is loaded by the client but not installed`);
+  }
 });
 
 test('team ids: agents and members carry teamIds next to the names, so two "everyone" teams are told apart', async () => {

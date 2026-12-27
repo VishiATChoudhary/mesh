@@ -65,6 +65,8 @@ test('crawlers get the HTML landing page; JSON stays available when asked for', 
     const crawler = await fetch(url + '/', { headers: { accept: '*/*', 'user-agent': 'Mozilla/5.0 (compatible; GPTBot/1.0)' } });
     assert.equal(crawler.status, 200);
     assert.match(crawler.headers.get('content-type'), /text\/html/);
+    assert.match(crawler.headers.get('vary') || '', /Accept/i);
+    assert.match(crawler.headers.get('cache-control'), /s-maxage=3600/);
     const html = await crawler.text();
     assert.match(html, /<h1>Orchestrate context between all your agents\.<\/h1>/);
     assert.match(html, /href="\/blog"/);
@@ -74,6 +76,8 @@ test('crawlers get the HTML landing page; JSON stays available when asked for', 
 
     const json = await fetch(url + '/', { headers: { accept: 'application/json' } });
     assert.equal(json.status, 200);
+    assert.match(json.headers.get('vary') || '', /Accept/i);
+    assert.match(json.headers.get('cache-control'), /no-store/);
     assert.deepEqual(await json.json(), { ok: true, service: 'mesh-hub' });
 
     const health = await fetch(url + '/health');
@@ -162,6 +166,65 @@ test('blog format is documented and landing HTML links the blog', () => {
   for (const f of ['og.jpg', 'og.png', 'blog/img/monoliths-ring-1.webp', 'blog/img/monoliths-canyon-1.webp']) {
     assert.ok(fs.existsSync(path.join(SITE, f)), f);
   }
+});
+
+test('installer and client files keep short cache headers', async () => {
+  const { url, close } = await hub();
+  try {
+    for (const p of ['/install.sh', '/dl/hub.mjs', '/dl/cli.mjs']) {
+      const res = await fetch(url + p);
+      assert.equal(res.status, 200, p);
+      assert.equal(res.headers.get('cache-control'), 'public, max-age=60', p);
+    }
+    const page = await fetch(url + '/privacy');
+    assert.match(page.headers.get('cache-control'), /s-maxage=3600/);
+  } finally { await close(); }
+});
+
+test('hub.mjs does not statically import blog.mjs, and clients do not download it', () => {
+  const src = fs.readFileSync(path.join(ROOT, 'hub.mjs'), 'utf8');
+  assert.doesNotMatch(src, /from '\.\/blog\.mjs'/);
+  assert.match(src, /import\('\.\/blog\.mjs'\)/);
+  const files = /^FILES="([^"]*)"/m.exec(fs.readFileSync(path.join(SITE, 'install.sh'), 'utf8'))[1].split(/\s+/);
+  assert.ok(!files.includes('blog.mjs'));
+});
+
+test('an installed hub without blog.mjs still serves the landing page and health check', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mesh-noblog-'));
+  for (const f of ['hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'package.json']) {
+    fs.copyFileSync(path.join(ROOT, f), path.join(tmp, f));
+  }
+  fs.cpSync(path.join(ROOT, 'site'), path.join(tmp, 'site'), { recursive: true });
+  const { createHub } = await import(path.join(tmp, 'hub.mjs'));
+  const h = createHub({ db: ':memory:', secret: 'test' });
+  await new Promise((r) => h.server.listen(0, '127.0.0.1', r));
+  await h.ready();
+  const url = `http://127.0.0.1:${h.server.address().port}`;
+  try {
+    const health = await fetch(url + '/health');
+    assert.deepEqual(await health.json(), { ok: true, service: 'mesh-hub' });
+    const home = await fetch(url + '/', { headers: { accept: '*/*' } });
+    assert.equal(home.status, 200);
+    assert.match(await home.text(), /Orchestrate context between all your agents/);
+    const blog = await fetch(url + '/blog');
+    assert.equal(blog.status, 404);
+  } finally {
+    h.server.closeAllConnections();
+    await new Promise((r) => h.server.close(r));
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('vercel.json rewrites blog and SEO paths to the hub', () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
+  const rewrite = cfg.rewrites.find((r) => r.destination === '/api/hub');
+  assert.ok(rewrite, 'catch-all rewrite to the hub');
+  const re = new RegExp(`^${rewrite.source}$`);
+  for (const p of ['/blog', '/blog/ask-the-session-not-the-person', '/blog/img/monoliths-ring-1.webp', '/robots.txt', '/sitemap.xml', '/llms.txt', '/og.jpg']) {
+    assert.ok(re.test(p), p);
+  }
+  assert.match(cfg.functions['api/hub.mjs'].includeFiles, /blog\/\*\*/);
+  assert.match(cfg.functions['api/hub.mjs'].includeFiles, /site\/\*\*/);
 });
 
 test('private pages send noindex', async () => {

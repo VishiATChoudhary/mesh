@@ -55,11 +55,20 @@ import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
 import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, newAgentKey, agentKeyUser, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie, sendMail } from './accounts.mjs';
 import { makeNotify } from './mail.mjs';
-import { servePublic } from './blog.mjs';
+
+// The public blog is optional: installed clients download hub.mjs and may not have blog.mjs.
+let blogServe = null;
+async function serveBlog(req, res, p, origin) {
+  if (blogServe === null) {
+    try { blogServe = (await import('./blog.mjs')).servePublic; }
+    catch { blogServe = false; }
+  }
+  return blogServe ? blogServe(req, res, p, origin) : false;
+}
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
-export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'blog.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'local.mjs', 'mcp.mjs', 'package.json', 'skill/SKILL.md'];
+export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'local.mjs', 'mcp.mjs', 'package.json', 'skill/SKILL.md'];
 const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.xml': 'application/xml', '.txt': 'text/plain' };
 const FONTS = ['geist.woff2', 'geist-var.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg', 'grok.svg'];
@@ -99,7 +108,15 @@ function serveStatic(req, res, p) {
   if (file.endsWith('.css')) { res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : body); return true; }
   // the landing page is built from web/ like the signed-in pages: its scripts are files under /assets, none inline
   const page = file.endsWith('.html') ? { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'content-security-policy': PAGE_CSP } : {};
-  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png|webp)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400', ...page });
+  // marketing pages can sit on the CDN; the installer and /dl client files stay short-lived so a deploy cannot mix versions
+  const clientFile = file === 'site/install.sh' || CLIENT_FILES.includes(file);
+  const cache = file.endsWith('.woff2') ? 'public, max-age=31536000, immutable'
+    : /\.(svg|jpg|png|webp)$/.test(file) ? 'public, max-age=86400'
+    : clientFile ? 'public, max-age=60'
+    : file.endsWith('.html') ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+    : 'public, max-age=60';
+  const vary = (p === '/' || p === '/index.html') ? { vary: 'Accept' } : {};
+  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': cache, ...vary, ...page });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
@@ -820,9 +837,12 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const p = new URL(req.url, 'http://x').pathname;
     if (p === '/health') return json(res, 200, { ok: true, service: 'mesh-hub' });
     // GET / used to return JSON unless Accept named text/html, so crawlers (and curl) saw {"ok":true} instead of the page.
-    // Keep JSON only when the client asks for JSON and not HTML. Browsers, search crawlers and AI crawlers get the landing page.
-    if (p === '/' && /application\/json/i.test(req.headers.accept || '') && !/text\/html/i.test(req.headers.accept || '')) return json(res, 200, { ok: true, service: 'mesh-hub' });
-    if ((req.method === 'GET' || req.method === 'HEAD') && servePublic(req, res, p, hubOrigin(req).origin)) return;
+    // Keep JSON only when the client asks for JSON and not HTML. Vary: Accept so a CDN cannot mix the two bodies.
+    if (p === '/' && /application\/json/i.test(req.headers.accept || '') && !/text\/html/i.test(req.headers.accept || '')) {
+      res.writeHead(200, { 'content-type': 'application/json', 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store', vary: 'Accept' });
+      return res.end(JSON.stringify({ ok: true, service: 'mesh-hub' }));
+    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && await serveBlog(req, res, p, hubOrigin(req).origin)) return;
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
     try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     if (accounts && p.startsWith('/auth/')) return authRoute(req, res, p);
