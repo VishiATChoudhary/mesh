@@ -45,6 +45,7 @@ teammates join with `curl -fsSL <hub>/install.sh | sh -s -- mesh:...`. See "Acco
 | `parent-mcp.mjs` | The child's only tools: `parent_context` (read the live parent) and `notify_parent` (leave the parent a note). |
 | `transcript.mjs` | Finds the agent a command runs in (session env vars, else the process tree) and reads its transcript, read-only: Claude Code, Codex, OpenCode, Antigravity, Cursor's agent. Secret redaction. |
 | `cli.mjs` | `mesh` command. |
+| `cloud.mjs`, `boat.mjs` | `mesh cloud`: pack the project and the session, rebuild them on a boat.dev machine, resume the agent there. |
 | `skill/SKILL.md` | The skill agents use. `mesh install-skill` puts it in `~/.agents/skills` (Codex, OpenCode, Antigravity, Cursor) and `~/.claude/skills`, and writes `~/.codex/rules/mesh.rules`. |
 
 ## Agents
@@ -111,6 +112,30 @@ the background worker after a reboot):
 ```json
 { "hooks": { "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.mesh/bin/mesh hook" }] }] } }
 ```
+
+## Cloud
+
+`mesh cloud`, run in a Claude Code or Codex session, moves that session to a cloud machine so your computer can
+close. It needs a [boat.dev](https://boat.dev) account: `boat api-key create mesh`, then `mesh cloud key < key.txt`
+(or `BOAT_API_KEY`). Connect your Claude or ChatGPT subscription once on boat's Agents page so the agent there is
+signed in.
+
+```bash
+mesh cloud "finish the export and run the tests"   # --hours 24 (default) | --forever, --type small|default
+mesh cloud status          # the agent's screen       mesh cloud say "also update the README"
+mesh cloud attach          # its terminal, over SSH   mesh cloud pull   # its commits, as cloud-<name>/<branch>
+mesh cloud stop | resume | extend --hours 8 | delete --yes
+```
+
+- **What goes there:** the repository's history for the current branch (a git bundle), every uncommitted and
+  untracked file, files deleted here are deleted there, `.env*` files that git ignores (`--no-env` keeps them
+  home), the session's transcript and the project's Claude memory. Ignored folders such as `node_modules` are
+  rebuilt there, not copied. No variable of your shell goes along unless `--pass NAME,NAME` names it.
+- **Where:** at the same absolute path as on your computer, so what the session knows about its files stays true.
+- **How it runs:** the agent resumes the session inside tmux and acts without asking for permission (`--ask`
+  keeps the prompts). The machine stops by itself after `--hours`; a stopped machine costs nothing and its disk
+  is kept at least 14 days.
+- `boat.mjs` is the provider: create, exec, upload, stop, resume. Another provider is the same few functions.
 
 ## Run a hub
 

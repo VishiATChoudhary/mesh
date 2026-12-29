@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { FILES, HOME, readJSON, writeJSON, update, call, config, shares, packInvite, unpackInvite, inboxTake, markTaken, detachedEnv, NOT_CONNECTED } from './common.mjs';
 import { accountCommands } from './cli-accounts.mjs';
 import { detectSession, parentAgent, locate, KINDS } from './transcript.mjs';
+import { cloudCommand } from './cloud.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // the hub this copy was installed from (install.sh writes it), else a local one
@@ -53,6 +54,16 @@ Access (teammates see your shared agents by name only, until you let them in)
   mesh activity                            every answer your agents gave, and what it cost
   mesh off                                 kill switch: take all your agents off the Mesh
 
+Cloud (move this session to a cloud machine on boat.dev, so this computer can close)
+  mesh cloud [task] [--type small|default] [--hours 24 | --forever] [--name N] [--no-env] [--ask] [--pass VAR,VAR]
+                                           the project, uncommitted work and this session go there; the agent resumes
+  mesh cloud list | status [name]          your cloud machines; what one's agent is doing right now
+  mesh cloud say [name] <message>          tell the agent there something
+  mesh cloud attach [name]                 open its terminal over SSH (Ctrl-b d leaves it running)
+  mesh cloud pull [name]                   fetch its commits into this repository, as cloud-<name>/<branch>
+  mesh cloud stop | resume | extend --hours N | delete --yes [name]
+  mesh cloud key < key.txt                 save your boat API key (or set BOAT_API_KEY)
+
 Team
   mesh people                              who is on your team
   mesh remove <@person>                    take someone off the team (whoever started it)
@@ -66,7 +77,7 @@ Machine
 
 <agent> is name@owner, or a name that is unique on the team.`;
 
-const BOOLEAN = new Set(['all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this']);
+const BOOLEAN = new Set(['all', 'no-browser', 'no-wait', 'json', 'peek', 'always', 'ask', 'yes', 'help', 'this', 'no-env', 'forever', 'dry']);
 function flags(argv) {
   const pos = [], f = {};
   for (let i = 0; i < argv.length; i++) {
@@ -490,6 +501,8 @@ for (const name of ['team', 'people', 'open', 'grants', 'invite', 'remove', 'lea
   const was = COMMANDS[name];
   COMMANDS[name] = (a) => (signedIn() ? ACCOUNTS[name](a) : was(a));
 }
+
+COMMANDS.cloud = (a) => cloudCommand(a, { me });
 
 export { COMMANDS };
 

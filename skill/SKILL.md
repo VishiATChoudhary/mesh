@@ -66,6 +66,30 @@ $M requests                        # what is open
 `$M open ask --team <team>` (only when the user asks) lets that whole team ask all their shared agents with no
 request at all; `$M open off --team <team>` ends it. Open access is always for one named team.
 
+## Move this session to the cloud
+
+When the user wants this work to carry on with their computer off ("move this to the cloud", "run this in the
+cloud", "keep going while I'm away"):
+
+```bash
+$M cloud "<what to carry on with, in a sentence>"   # optional: --hours 24 (default) | --forever, --type small|default, --no-env
+```
+
+It starts a machine on boat.dev, rebuilds this project there at the same path (commits, uncommitted and untracked
+files, `.env*` files), copies this session, and resumes it there in a terminal that keeps running. It works for
+Claude Code and Codex sessions, and needs the user's boat API key (the command says how to add it when it is
+missing). The machine costs the user money while it runs and the agent there acts without asking for permission
+(`--ask` keeps the prompts), so **run it only when the user asks**. Relay what it prints, then stop working on
+the task here: the copy in the cloud carries on from this point, and two copies would diverge.
+
+```bash
+$M cloud status [name]            # what the agent there is doing (its screen)
+$M cloud say [name] "<message>"   # tell it something
+$M cloud pull [name]              # fetch its commits here as cloud-<name>/<branch>; nothing local changes
+$M cloud attach [name]            # prints the ssh command for the user's own terminal
+$M cloud stop | resume [name]     # stop paying, start again; `delete --yes` only when the user says so
+```
+
 ## When to use what
 
 - Want to know what someone's agent is doing: `read` first. It costs them nothing.
