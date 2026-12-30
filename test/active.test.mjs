@@ -61,7 +61,7 @@ test('list (no titles unless on), share from the web, order collected once, shar
 
   // a machine that went quiet takes no orders
   ok(await post('local/publish', { sessions: [S('c1', 'claude'), S('x1', 'codex')] }, laptop));
-  await db.run('UPDATE udevices SET seen = ? WHERE device = ?', [Date.now() - 5 * 60_000, laptopId]);
+  await db.run('UPDATE udevices SET seen = ? WHERE device = ?', [Date.now() - 20 * 60_000, laptopId]);
   assert.equal((await post('local/share', { id: 'x1', device: laptopId }, laptop)).status, 409);
   assert.equal(ok(await post('local/list', {}, laptop)).sessions.find((s) => s.id === 'x1').online, false);
 });

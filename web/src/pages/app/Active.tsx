@@ -46,10 +46,10 @@ export function ActiveAgents() {
   }, [asked, go, reload]);
 
   useEffect(() => { load().catch(oops); }, [load]);
-  /* sessions come and go: look again every few seconds while the page is in view, faster while one is being shared */
+  /* machines send their session list at most once a minute: look again while the page is in view, faster while one is being shared */
   const waiting = !!list?.some((s) => s.sharing);
   useEffect(() => {
-    const t = window.setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, waiting ? 3000 : 8000);
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") load().catch(() => {}); }, waiting ? 5000 : 30000);
     return () => window.clearInterval(t);
   }, [load, waiting]);
 

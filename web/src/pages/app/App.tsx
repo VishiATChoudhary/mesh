@@ -99,7 +99,7 @@ export function App() {
     };
     const t = window.setInterval(() => {
       if (document.visibilityState === "visible" && !typing() && !busy.current) reload().catch(() => {});
-    }, 20000);
+    }, 60000);
     return () => window.clearInterval(t);
   }, [reload]);
 
