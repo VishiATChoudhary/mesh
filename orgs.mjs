@@ -442,6 +442,7 @@ export async function deleteAccount(db, uid) {
     ['DELETE FROM tokens WHERE user = ?', 1],
     ['DELETE FROM sessions WHERE user = ?', 1],
     ['DELETE FROM devices WHERE user = ?', 1],
+    ['DELETE FROM usignal WHERE user = ?', 1],
     ['DELETE FROM email_codes WHERE email IN (SELECT email FROM identities WHERE user = ?)', 1],
     ['DELETE FROM identities WHERE user = ?', 1],
     ['DELETE FROM users WHERE id = ?', 1],

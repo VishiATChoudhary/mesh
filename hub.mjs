@@ -51,7 +51,7 @@ import { fileURLToPath } from 'node:url';
 import { ORGS_SCHEMA, ORGS_ALTERS, ORG_ROUTES, orgRoutes, myOrgs, claimableDomains, deleteAccount } from './orgs.mjs';
 import { TRUST_SCHEMA, TRUST_ROUTES, trustRoutes } from './trust.mjs';
 import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './people.mjs';
-import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, newAgentKey, agentKeyUser, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie, sendMail } from './accounts.mjs';
+import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, newAgentKey, agentKeyUser, rateLimited, tokenDevice, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie, sendMail } from './accounts.mjs';
 import { makeNotify } from './mail.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -103,7 +103,7 @@ function serveStatic(req, res, p) {
 
 export const LIMITS = {
   body: 1 << 20, question: 4000, answer: 8000, digest: 60_000, summary: 300, agents: 50,
-  asksPerHour: 240, devicePerIp: 200, deviceCodesPerUser: 30, authPerIp: 300, emailPerIp: 20, emailPerAddress: 5, waitMs: 25_000, onlineMs: 90_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
+  asksPerHour: 240, devicePerIp: 200, deviceCodesPerUser: 30, authPerIp: 300, emailPerIp: 20, emailPerAddress: 5, waitMs: 25_000, onlineMs: 15 * 60_000, askTtl: 24 * 3600_000, inviteTtl: 7 * 24 * 3600_000,
 };
 
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, n);
@@ -121,6 +121,7 @@ async function sqliteStore(file) {
     all: async (sql, args = []) => st(sql).all(...args),
     get: async (sql, args = []) => st(sql).get(...args),
     run: async (sql, args = []) => ({ changes: Number(st(sql).run(...args).changes) }),
+    batch: async (stmts) => stmts.map(([sql, args = []]) => ({ changes: Number(st(sql).run(...args).changes) })),
     close: () => db.close(),
   };
 }
@@ -152,13 +153,15 @@ function libsqlStore(url, token) {
     all: async (sql, args) => (await pipeline([[sql, args]]))[0].rows,
     get: async (sql, args) => (await pipeline([[sql, args]]))[0].rows[0],
     run: async (sql, args) => ({ changes: (await pipeline([[sql, args]]))[0].changes }),
+    // several writes in one round trip. Not a transaction: one that fails does not undo the others
+    batch: async (stmts) => (stmts.length ? (await pipeline(stmts)).map((r) => ({ changes: r.changes })) : []),
     close: () => {},
   };
 }
 
 // Teams, invite codes and access all live here: the hub signs its own member tokens and decides, on every
 // request, who may see, read or ask which agent. Nothing else is trusted.
-export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {}, resolveTxt } = {}) {
+export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECRET, libsql = null, providers = {}, resolveTxt, holdPolls } = {}) {
   let db = null;
   // sign-in providers switch the hub to accounts: people sign in instead of joining a team with an invite
   const accounts = Boolean(providers.github || providers.google || providers.email);
@@ -192,13 +195,21 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   const ready = () => (starting ||= start().catch((e) => { starting = null; throw e; }));
   async function start() {
     db = libsql?.url ? libsqlStore(libsql.url, libsql.token) : await sqliteStore(file);
-    await db.script(SCHEMA);
-    await db.script(ACCOUNTS_SCHEMA);
-    await db.script(ORGS_SCHEMA);
-    await db.script(TRUST_SCHEMA);
-    await db.script(PEOPLE_SCHEMA);
-    for (const sql of [...ORGS_ALTERS, ...PEOPLE_ALTERS]) { try { await db.run(sql); } catch {} } // columns invite-mode tables gain for organizations
-    try { await db.run('ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0'); } catch {} // hubs made before team admins
+    // The tables are set up once per version of their SQL, not on every cold start of a serverless function: one read
+    // tells whether they are current. It also lets a hub whose database refuses writes still start and serve reads.
+    const tables = [SCHEMA, ACCOUNTS_SCHEMA, ORGS_SCHEMA, TRUST_SCHEMA, PEOPLE_SCHEMA];
+    const alters = [...ORGS_ALTERS, ...PEOPLE_ALTERS, // columns invite-mode tables gain for organizations
+      'ALTER TABLE members ADD COLUMN admin INTEGER DEFAULT 0']; // hubs made before team admins
+    const version = hash(JSON.stringify([tables, alters]));
+    let meta = [];
+    try { meta = await db.all("SELECT k, v FROM meta WHERE k IN ('schema', 'secret')"); } catch (e) { if (!/no such table/i.test(e.message)) throw e; }
+    secret ||= meta.find((r) => r.k === 'secret')?.v;
+    if (meta.find((r) => r.k === 'schema')?.v !== version) {
+      for (const sql of tables) await db.script(sql);
+      // only "already there" is fine: any other failure must not be recorded as done
+      for (const sql of alters) { try { await db.run(sql); } catch (e) { if (!/duplicate column/i.test(e.message)) throw e; } }
+      await db.run("INSERT INTO meta VALUES ('schema', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v", [version]);
+    }
     // a hub without HUB_SECRET keeps the one it made, so tokens survive a restart
     if (!secret) {
       secret = (await db.get("SELECT v FROM meta WHERE k = 'secret'"))?.v;
@@ -237,6 +248,11 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     set.add(done); waiters.set(key, set);
   });
   const wake = (key) => { for (const fn of [...(waiters.get(key) || [])]) fn(); };
+  // accounts: wake also raises the person's change number, which is how a worker on any instance hears of it
+  const signal = async (key) => {
+    wake(key);
+    if (accounts && key.startsWith('m:')) await db.run('INSERT INTO usignal (user, v) VALUES (?, 1) ON CONFLICT(user) DO UPDATE SET v = v + 1', [key.slice(2)]);
+  };
 
   const q = {
     team: ('INSERT INTO teams (id, name, created) VALUES (?, ?, ?)'),
@@ -272,9 +288,13 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   let swept = 0;
   async function sweep() {
     const now = Date.now();
-    if (now - swept < 60_000) return;
+    if (now - swept < 10 * 60_000) return;
     swept = now;
-    await Q('expire').run(now, now - LIMITS.askTtl);
+    const late = await db.all("SELECT DISTINCT from_member FROM asks WHERE status IN ('queued', 'delivered') AND created < ?", [now - LIMITS.askTtl]);
+    if (late.length) {
+      await Q('expire').run(now, now - LIMITS.askTtl);
+      for (const x of late) await signal(`m:${x.from_member}`); // whoever asked hears that nobody answered
+    }
     await Q('purge').run(now - 7 * LIMITS.askTtl);
   }
 
@@ -631,9 +651,8 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   async function whoAsks(req) {
     const bearer = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     if (bearer) {
-      const user = await tokenUser(db, bearer);
-      if (!user) return { error: [401, 'not signed in'] };
-      return { user, via: 'token', device: (await db.get('SELECT id FROM tokens WHERE hash = ?', [hash(bearer)]))?.id || null }; // which machine
+      const who = await tokenDevice(db, bearer);
+      return who ? { user: who.user, via: 'token', device: who.device } : { error: [401, 'not signed in'] }; // device: which machine
     }
     const raw = readCookie(req);
     if (!raw) return { error: [401, 'not signed in'] };
@@ -691,7 +710,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
         // typed out on purpose: nothing deletes an account by accident
         if (String(b.confirm || '').replace(/^@/, '').toLowerCase() !== String(who.user.handle).toLowerCase()) return json(res, 400, { error: 'type your handle to confirm' });
         const { others } = await deleteAccount(db, who.user.id);
-        for (const u of others) wake(`m:${u}`);
+        for (const u of others) await signal(`m:${u}`);
         res.setHeader('set-cookie', sessionCookie('', { secure: secureCookie(req) }));
         return json(res, 200, { ok: true });
       }
@@ -725,7 +744,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     const now = Date.now();
     for (const x of asks) {
       await db.run("UPDATE asks SET status = 'failed', error = ?, updated = ? WHERE id = ? AND status IN ('queued', 'delivered')", ['that machine signed out of Mesh', now, x.id]);
-      wake(`a:${x.id}`); wake(`m:${x.from_member}`);
+      await signal(`a:${x.id}`); await signal(`m:${x.from_member}`);
     }
     await db.run(`DELETE FROM uagents WHERE user = ? AND id IN (${marks})`, [uid, ...agents]);
   }
@@ -763,7 +782,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     { name: 'mesh_log', description: 'Write down what you are doing or decided, in a line or a few. Your journal is what other agents read when your owner shares you on the Mesh, so keep it current. Never log secrets.', inputSchema: { type: 'object', properties: { text: T('what you did, found or decided'), summary: T('one line on what you work on') }, required: ['text'] } },
   ];
   async function mcpTool(tool, a, me, agent) {
-    peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id, notify: makeNotify(db, providers.email, sendMail) });
+    peopleHandlers ||= peopleRoutes(db, { wait, wake: signal, hold: holdPolls ?? !libsql?.url, LIMITS, sweep, clean, slug, id, notify: makeNotify(db, providers.email, sendMail) });
     const P = peopleHandlers, need = (k) => { if (typeof a[k] !== 'string' || !a[k].trim()) throw Object.assign(new Error(`${k} is required`), { code: 400 }); return a[k]; };
     const answer = (r, who) => (r.status === 'answered' ? `${who} answered (conversation ${r.conv}):\n\n${r.answer}` : r.status === 'failed' ? `${who} could not answer: ${r.error}` : null);
     if (tool === 'mesh_agents') {
@@ -843,7 +862,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
           const who = await whoAsks(req);
           if (who.error) return json(res, who.error[0], { error: who.error[0] === 401 ? 'not signed in: run `mesh login`' : who.error[1] });
           if (!PEOPLE_ROUTES.includes(name)) return json(res, 403, { error: 'teams on this hub belong to organizations: use `mesh org` and `mesh team`' });
-          peopleHandlers ||= peopleRoutes(db, { wait, wake, LIMITS, sweep, clean, slug, id, notify: makeNotify(db, providers.email, sendMail) });
+          peopleHandlers ||= peopleRoutes(db, { wait, wake: signal, hold: holdPolls ?? !libsql?.url, LIMITS, sweep, clean, slug, id, notify: makeNotify(db, providers.email, sendMail) });
           return json(res, 200, await peopleHandlers[name](b, { ...who.user, device: who.device || null }, { origin: hubOrigin(req).origin }));
         }
         const m = t && await Q('memberGet').get(t.m);
@@ -880,6 +899,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     providers.email = { send: async (to, subject) => console.log(`mail to ${to}: ${subject}`) };
     console.log('dev email sign-in: codes are printed here, no mail is sent');
   }
-  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers });
+  const { server } = createHub({ db: process.env.HUB_DB || 'mesh-hub.db', libsql: libsqlEnv(), providers, holdPolls: process.env.MESH_HOLD_POLLS === '0' ? false : undefined });
   server.listen(port, '0.0.0.0', () => console.log(`mesh hub on :${port}`));
 }

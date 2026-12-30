@@ -97,13 +97,19 @@ export async function newSession(db, userId) {
   return raw;
 }
 
+// "last used" times are kept to the hour or so: writing them on every request made each read cost a write. Failing to
+// keep one never signs anybody out.
+const SEEN_MS = 3600_000, USED_MS = 10 * 60_000;
+const note = (p) => p.catch((e) => console.error('last-used time not kept:', e.message));
+
 export async function sessionUser(db, raw) {
   if (!raw) return null;
   const h = hash(raw), now = Date.now();
-  const s = await db.get('SELECT user, expires FROM sessions WHERE hash = ?', [h]);
-  if (!s || s.expires <= now) return null;
-  await db.run('UPDATE sessions SET seen = ?, expires = ? WHERE hash = ?', [now, now + SESSION_MS, h]);
-  return (await db.get('SELECT * FROM users WHERE id = ?', [s.user])) || null;
+  const r = await db.get('SELECT u.*, s.seen AS _seen, s.expires AS _expires FROM sessions s JOIN users u ON u.id = s.user WHERE s.hash = ?', [h]);
+  if (!r || r._expires <= now) return null;
+  const { _seen, _expires, ...user } = r;
+  if (now - _seen > SEEN_MS) await note(db.run('UPDATE sessions SET seen = ?, expires = ? WHERE hash = ?', [now, now + SESSION_MS, h]));
+  return user;
 }
 
 export const endSession = (db, raw) => db.run('DELETE FROM sessions WHERE hash = ?', [hash(raw)]);
@@ -115,14 +121,17 @@ export async function newToken(db, userId, label) {
   return raw;
 }
 
-export async function tokenUser(db, raw) {
-  if (!String(raw || '').startsWith('mt_')) return null;
-  const h = hash(raw);
-  const t = await db.get('SELECT user FROM tokens WHERE hash = ?', [h]);
-  if (!t) return null;
-  await db.run('UPDATE tokens SET used = ? WHERE hash = ?', [Date.now(), h]);
-  return (await db.get('SELECT * FROM users WHERE id = ?', [t.user])) || null;
+// who a token belongs to, with the token's id and label
+async function tokenOwner(db, raw) {
+  const h = hash(raw), now = Date.now();
+  const r = await db.get('SELECT u.*, t.id AS _id, t.label AS _label, t.used AS _used FROM tokens t JOIN users u ON u.id = t.user WHERE t.hash = ?', [h]);
+  if (!r) return null;
+  const { _id, _label, _used, ...user } = r;
+  if (!_used || now - _used > USED_MS) await note(db.run('UPDATE tokens SET used = ? WHERE hash = ?', [now, h]));
+  return { user, device: _id, label: String(_label || '') };
 }
+export const tokenDevice = async (db, raw) => (String(raw || '').startsWith('mt_') ? tokenOwner(db, raw) : null);
+export const tokenUser = async (db, raw) => (await tokenDevice(db, raw))?.user || null;
 
 // A key for one agent that lives in an app or in the cloud (Muse, Instinct, a Grok Bot connector): it opens the hub's
 // MCP endpoint (/mcp) and nothing else. It is listed and revoked with the machine tokens.
@@ -134,12 +143,8 @@ export async function newAgentKey(db, userId, name) {
 }
 export async function agentKeyUser(db, raw) {
   if (!String(raw || '').startsWith('ma_')) return null;
-  const h = hash(raw);
-  const t = await db.get('SELECT id, user, label FROM tokens WHERE hash = ?', [h]);
-  if (!t || !String(t.label || '').startsWith('agent:')) return null;
-  await db.run('UPDATE tokens SET used = ? WHERE hash = ?', [Date.now(), h]);
-  const user = await db.get('SELECT * FROM users WHERE id = ?', [t.user]);
-  return user ? { user, device: t.id, name: t.label.slice(6) } : null;
+  const t = await tokenOwner(db, raw);
+  return t?.label.startsWith('agent:') ? { user: t.user, device: t.device, name: t.label.slice(6) } : null;
 }
 
 export const tokenList = (db, userId) =>

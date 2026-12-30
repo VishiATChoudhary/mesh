@@ -8,15 +8,34 @@ import { readSince, format, transcriptMtime } from './transcript.mjs';
 import * as child from './child.mjs';
 import { activeSessions, findSession, nameFor } from './local.mjs';
 
-export const TIMING = { publishMs: Number(process.env.MESH_TICK_MS) || 15_000, pollWaitMs: 25_000, maxRunning: 2, idleExitMs: 10 * 60_000 };
+// The worker looks at this machine every publishMs, but talks to the hub only when something changed: a shared
+// session moved on (sent at most every sendMs), the session list changed, or the hub's change number for this person
+// went up. A check-in every heartbeatMs keeps the machine online. It polls every busyPollMs while questions are in
+// flight or something just happened, and every idlePollMs when quiet.
+export const TIMING = {
+  publishMs: Number(process.env.MESH_TICK_MS) || 15_000, pollWaitMs: 25_000, maxRunning: 2, idleExitMs: 10 * 60_000,
+  sendMs: 60_000, heartbeatMs: 10 * 60_000, busyPollMs: 5_000, idlePollMs: Number(process.env.MESH_IDLE_POLL_MS) || 30_000, busyForMs: 2 * 60_000,
+};
 const log = (...a) => { try { fs.appendFileSync(FILES.log, `${new Date().toISOString()} ${a.join(' ')}\n`); } catch {} };
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 // ---------------------------------------------------------------- publishing
 
 const seen = new Map(); // local -> mtime published
+const sent = { publish: { at: 0, key: '' }, local: { at: 0, key: '' } };
+export function resetSent() { seen.clear(); for (const k of Object.keys(sent)) sent[k] = { at: 0, key: '' }; }
+// send when forced, when nothing went for a heartbeat, or when it changed and the last send is sendMs old
+const due = (k, key, force) => {
+  const s = sent[k], age = Date.now() - s.at;
+  return force || age >= TIMING.heartbeatMs || (key !== s.key && age >= TIMING.sendMs);
+};
+
 export async function publish({ force = false } = {}) {
   const list = shares().filter((s) => !s.pending); // an agent that shared itself waits for its owner
+  const gone = readJSON(FILES.state, {}).gone || [];
+  const marks = list.map((s) => [s.local, transcriptMtime(s.transcript)]);
+  const key = JSON.stringify([list.map((s) => [s.local, s.name, s.kind, s.project, s.summary || '', s.teams || []]), marks, gone]);
+  if (!due('publish', key, force || gone.length > 0)) return 0;
   const agents = [];
   for (const s of list) {
     const mtime = transcriptMtime(s.transcript);
@@ -31,10 +50,10 @@ export async function publish({ force = false } = {}) {
       }
     }
     agents.push(a);
-    seen.set(s.local, mtime);
   }
-  const gone = readJSON(FILES.state, {}).gone || [];
   const r = await call('publish', { agents, gone });
+  for (const [local, mtime] of marks) seen.set(local, mtime); // only once the hub has it
+  sent.publish = { at: Date.now(), key };
   // shares the hub turned away: the person is at their limit of agents on the Mesh
   update(FILES.state, {}, (st) => {
     if (gone.length) st.gone = (st.gone || []).filter((g) => !gone.includes(g));
@@ -48,13 +67,16 @@ export async function publish({ force = false } = {}) {
 // The sessions on this machine, listed for the owner on the web (Active agents): kind, folder and when it last
 // changed. Titles only with `mesh active titles`; `mesh active off` lists nothing. Sessions the owner clicked Share on
 // come back as orders, and are shared here just as `mesh share` would.
-export async function publishLocal() {
+export async function publishLocal({ force = false } = {}) {
   const cfg = config();
   if (!cfg?.user || !cfg?.token) return 0; // accounts only
   const mode = cfg.active || 'basic';
   const list = mode === 'off' ? [] : await activeSessions({ titles: mode === 'titles' });
   const sessions = list.map((s) => ({ id: s.id, kind: s.kind, project: s.project, at: Math.round(s.at), ...(mode === 'titles' && s.title ? { title: s.title } : {}) }));
+  const key = JSON.stringify([mode, sessions]);
+  if (!due('local', key, force)) return 0;
   const r = await call('local/publish', { sessions, titles: mode === 'titles' });
+  sent.local = { at: Date.now(), key: r.later ? '' : key }; // later: the hub took one moments ago, so send it again
   for (const o of r.orders || []) {
     try { await shareFromWeb(o); } catch (e) { log('share from the web failed:', e.message); }
   }
@@ -233,8 +255,10 @@ export async function syncRequests() {
 
 // ---------------------------------------------------------------- loop
 
+let since = -1; // the hub's change number for me, as of my last poll (-1: none yet, so the first poll looks)
 export async function pollOnce(wait = TIMING.pollWaitMs) {
-  const r = await call('poll', { wait });
+  const r = await call('poll', { wait, since });
+  if (r.v !== undefined) since = r.v;
   for (const ask of r.asks || []) enqueue(ask);
   fileAnswers(r.answers);
   return r;
@@ -250,12 +274,14 @@ export async function main({ once = false } = {}) {
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(0));
   log('daemon up', process.pid);
 
-  let stop = false, emptySince = null;
+  let stop = false, emptySince = null, requested = 0;
+  const syncAll = async () => { requested = Date.now(); await syncRequests().catch((e) => log('requests:', e.message)); };
   const tick = async () => {
     try { await publish(); } catch (e) { log('publish:', e.message); }
     try { await publishLocal(); } catch (e) { log('local:', e.message); }
     try { retireIdle(); } catch {}
-    try { await syncRequests(); } catch (e) { log('requests:', e.message); }
+    // requests are looked at when the hub says something changed; this is only a slow safety net
+    if (Date.now() - requested > TIMING.heartbeatMs) await syncAll();
     // a team member's worker stays up, so a request for my context reaches me even with nothing shared yet
     if (!config()?.token && !shares().length && !Object.keys(readJSON(FILES.pending, {})).length && idle()) {
       emptySince ??= Date.now();
@@ -264,19 +290,33 @@ export async function main({ once = false } = {}) {
   };
   await tick();
   const t = setInterval(tick, TIMING.publishMs);
-  let backoff = 1000, synced = 0;
+  let backoff = 1000, lastBusy = Date.now(), lastPoll = {};
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   while (!stop) {
+    const started = Date.now();
     try {
-      await pollOnce(); backoff = 1000;
-      // a poll that returns early may be a request for my context, or an answer to mine: look now, not on the next tick
-      if (Date.now() - synced > 2000) { synced = Date.now(); await syncRequests().catch((e) => log('requests:', e.message)); }
+      const r = lastPoll = await pollOnce(); backoff = 1000;
+      // a hub without change numbers (a team hub, or an older one) says nothing: look every time, as before
+      if (r.changed || r.changed === undefined) {
+        if (r.changed) lastBusy = Date.now();
+        // something landed for me: a request for my context, an answer, or a Share click on the web
+        await syncAll();
+        await publishLocal({ force: true }).catch((e) => log('local:', e.message));
+      }
+      if (r.asks?.length || r.answers?.length || !idle() || Object.keys(readJSON(FILES.pending, {})).length) lastBusy = Date.now();
     } catch (e) {
       log('poll:', e.message);
       if (e.status === 401) { log('hub no longer knows this member, exiting'); break; }
-      await new Promise((r) => setTimeout(r, backoff));
+      await sleep(backoff);
       backoff = Math.min(backoff * 2, 60_000);
+      continue;
     }
     if (once) break;
+    // a hub that holds the poll open (one machine, or a team hub) already waited; a serverless one answers at once
+    if (lastPoll.held || lastPoll.v === undefined) continue;
+    const gap = Date.now() - lastBusy < TIMING.busyForMs ? TIMING.busyPollMs : TIMING.idlePollMs;
+    const rest = gap - (Date.now() - started);
+    if (rest > 0) await sleep(rest);
   }
   clearInterval(t);
   while (!idle()) await new Promise((r) => setTimeout(r, 500));
