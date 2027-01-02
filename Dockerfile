@@ -5,6 +5,7 @@ WORKDIR /app
 COPY package.json *.mjs ./
 COPY skill/SKILL.md skill/
 COPY site/ site/
+COPY blog/ blog/
 ENV HUB_DB=/data/mesh-hub.db NODE_ENV=production
 RUN mkdir -p /data && rm -f demo.mjs
 EXPOSE 8790

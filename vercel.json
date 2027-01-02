@@ -98,7 +98,7 @@
   "functions": {
     "api/hub.mjs": {
       "maxDuration": 60,
-      "includeFiles": "{site/**,*.mjs,package.json,skill/SKILL.md}"
+      "includeFiles": "{site/**,blog/**,*.mjs,package.json,skill/SKILL.md}"
     }
   }
 }

@@ -29,6 +29,8 @@
 //   GET  /  /join                           -> the Mesh page (landing + setup; /join#mesh:... is an invite)
 //   GET  /install.sh                        -> the installer, pointed at this hub
 //   GET  /privacy  /terms                   -> what the hub keeps, and the terms of using it
+//   GET  /blog  /blog/<slug>                -> the public blog (Markdown posts in blog/)
+//   GET  /robots.txt  /sitemap.xml  /llms.txt
 //   GET  /dl/<file>                         -> the client files the installer fetches
 //
 // Every /v1 call but teams and join carries "authorization: Bearer <member token>".
@@ -54,10 +56,20 @@ import { PEOPLE_SCHEMA, PEOPLE_ALTERS, PEOPLE_ROUTES, peopleRoutes } from './peo
 import { ACCOUNTS_SCHEMA, providersFromEnv, safeNext, startDevice, checkDevice, approveDevice, collectDevice, tokenList, revokeToken, newAgentKey, agentKeyUser, rateLimited, tokenUser, sessionUser, endSession, newSession, startAuth, finishAuth, readCookie, sessionCookie, oauthCookie, userView, hash, startEmail, finishEmail, emailCookie, sendMail } from './accounts.mjs';
 import { makeNotify } from './mail.mjs';
 
+// The public blog is optional: installed clients download hub.mjs and may not have blog.mjs.
+let blogServe = null;
+async function serveBlog(req, res, p, origin) {
+  if (blogServe === null) {
+    try { blogServe = (await import('./blog.mjs')).servePublic; }
+    catch { blogServe = false; }
+  }
+  return blogServe ? blogServe(req, res, p, origin) : false;
+}
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 // what the installer downloads: the client, the skill, nothing of the hub's data
 export const CLIENT_FILES = ['cli.mjs', 'cli-accounts.mjs', 'common.mjs', 'daemon.mjs', 'child.mjs', 'parent-mcp.mjs', 'transcript.mjs', 'ui.mjs', 'hub.mjs', 'accounts.mjs', 'orgs.mjs', 'trust.mjs', 'people.mjs', 'mail.mjs', 'local.mjs', 'mcp.mjs', 'package.json', 'skill/SKILL.md'];
-const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png' };
+const TYPES = { '.mjs': 'text/javascript', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.md': 'text/markdown', '.sh': 'text/x-shellscript', '.html': 'text/html', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.xml': 'application/xml', '.txt': 'text/plain' };
 const FONTS = ['geist.woff2', 'geist-var.woff2', 'fragment-mono.woff2'];
 const LOGOS = ['claude.svg', 'codex.svg', 'cursor.svg', 'opencode.svg', 'antigravity.svg', 'copilot.svg', 'grok.svg'];
 
@@ -78,7 +90,7 @@ function serveStatic(req, res, p) {
   else if (p.startsWith('/fonts/') && FONTS.includes(p.slice(7))) file = `site/fonts/${p.slice(7)}`;
   else if (p.startsWith('/logos/') && LOGOS.includes(p.slice(7))) file = `site/logos/${p.slice(7)}`;
   else if (p === '/img/you.jpg' || p === '/img/mark.png') file = `site${p}`;
-  else if (p === '/og.png' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
+  else if (p === '/og.png' || p === '/og.jpg' || p === '/favicon.svg' || p === '/app.css') file = `site${p}`;
   else if (p === '/favicon.ico') { res.writeHead(301, { location: '/favicon.svg' }); res.end(); return true; }
   else if (/^\/assets\/[A-Za-z0-9_-]+\.(?:js|css|woff2|svg|png)$/.test(p)) { // the built pages' files (web/): hashed names, so cached for good
     let asset;
@@ -92,11 +104,19 @@ function serveStatic(req, res, p) {
   let body;
   try { body = fs.readFileSync(path.join(HERE, file)); } catch { return false; }
   if (fill) body = body.toString('utf8').replaceAll('__HUB__', origin);
-  const font = /\.(woff2|svg|jpg|png)$/.test(file);
+  const font = /\.(woff2|svg|jpg|png|webp)$/.test(file);
   if (file.endsWith('.css')) { res.writeHead(200, { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'public, max-age=60' }); res.end(req.method === 'HEAD' ? undefined : body); return true; }
   // the landing page is built from web/ like the signed-in pages: its scripts are files under /assets, none inline
   const page = file.endsWith('.html') ? { 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin', 'content-security-policy': PAGE_CSP } : {};
-  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': file.endsWith('.woff2') ? 'public, max-age=31536000, immutable' : /\.(svg|jpg|png)$/.test(file) ? 'public, max-age=86400' : 'public, max-age=60', ...page });
+  // marketing pages can sit on the CDN; the installer and /dl client files stay short-lived so a deploy cannot mix versions
+  const clientFile = file === 'site/install.sh' || CLIENT_FILES.includes(file);
+  const cache = file.endsWith('.woff2') ? 'public, max-age=31536000, immutable'
+    : /\.(svg|jpg|png|webp)$/.test(file) ? 'public, max-age=86400'
+    : clientFile ? 'public, max-age=60'
+    : file.endsWith('.html') ? 'public, max-age=300, s-maxage=3600, stale-while-revalidate=86400'
+    : 'public, max-age=60';
+  const vary = (p === '/' || p === '/index.html') ? { vary: 'Accept' } : {};
+  res.writeHead(200, { 'content-type': font ? TYPES[path.extname(file)] : `${TYPES[path.extname(file)] || 'text/plain'}; charset=utf-8`, 'cache-control': cache, ...vary, ...page });
   res.end(req.method === 'HEAD' ? undefined : body);
   return true;
 }
@@ -538,7 +558,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
   const requestView = (r) => ({ id: r.id, from: { handle: r.from_name, name: r.from_name }, to: { handle: r.to_name, name: r.to_name }, about: r.about, level: r.level, agent: r.agent, agentName: r.agent_name, status: r.status, createdAt: r.created });
   const OPEN = new Set(['teams', 'join']);
 
-  const json = (res, code, v) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
+  const json = (res, code, v) => { res.writeHead(code, { 'content-type': 'application/json', 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store' }); res.end(JSON.stringify(v)); };
   const readBody = (req) => req.body !== undefined && typeof req.body === 'object' ? Promise.resolve(req.body || {}) : new Promise((resolve, reject) => {
     let d = '', n = 0;
     req.on('data', (c) => { n += c.length; if (n > LIMITS.body) { reject(Object.assign(new Error('request too large'), { code: 413 })); req.destroy(); } else d += c; });
@@ -745,7 +765,7 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
     if (file === 'login.html') body = body.replace('__PROVIDERS__', JSON.stringify(['github', 'google', 'email'].filter((x) => providers[x])));
     // the pages are built from web/ (React) into site/: their scripts are files under /assets, none inline
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'same-origin',
-      'content-security-policy': PAGE_CSP });
+      'x-robots-tag': 'noindex, nofollow', 'content-security-policy': PAGE_CSP });
     res.end(req.method === 'HEAD' ? undefined : body);
     return true;
   }
@@ -815,7 +835,14 @@ export function createHub({ db: file = ':memory:', secret = process.env.HUB_SECR
 
   const listener = async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname;
-    if (p === '/health' || (p === '/' && !/text\/html/.test(req.headers.accept || ''))) return json(res, 200, { ok: true, service: 'mesh-hub' });
+    if (p === '/health') return json(res, 200, { ok: true, service: 'mesh-hub' });
+    // GET / used to return JSON unless Accept named text/html, so crawlers (and curl) saw {"ok":true} instead of the page.
+    // Keep JSON only when the client asks for JSON and not HTML. Vary: Accept so a CDN cannot mix the two bodies.
+    if (p === '/' && /application\/json/i.test(req.headers.accept || '') && !/text\/html/i.test(req.headers.accept || '')) {
+      res.writeHead(200, { 'content-type': 'application/json', 'x-robots-tag': 'noindex, nofollow', 'cache-control': 'no-store', vary: 'Accept' });
+      return res.end(JSON.stringify({ ok: true, service: 'mesh-hub' }));
+    }
+    if ((req.method === 'GET' || req.method === 'HEAD') && await serveBlog(req, res, p, hubOrigin(req).origin)) return;
     if ((req.method === 'GET' || req.method === 'HEAD') && serveStatic(req, res, p)) return;
     try { await ready(); } catch (e) { console.error(e); return json(res, 503, { error: 'the hub cannot reach its database' }); }
     if (accounts && p.startsWith('/auth/')) return authRoute(req, res, p);

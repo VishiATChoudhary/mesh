@@ -139,8 +139,9 @@ the background worker after a reboot):
 
 ## Run a hub
 
-Every hub serves the landing page at `/`, invite pages at `/join`, and an installer pointed at itself, so a
-self-hosted hub hands out itself.
+Every hub serves the landing page at `/`, invite pages at `/join`, the blog at `/blog`, `robots.txt`, `sitemap.xml`,
+`llms.txt`, and an installer pointed at itself, so a self-hosted hub hands out itself. New blog posts are Markdown
+files in `blog/`; see `blog/README.md`.
 
 ```bash
 node hub.mjs                            # PORT=8790, HUB_DB=mesh-hub.db; HUB_SECRET optional (kept in the db otherwise)
