@@ -49,7 +49,7 @@ before(async () => {
   url = `http://127.0.0.1:${hub.server.address().port}`;
 });
 after(async () => {
-  for (const who of ['alice', 'bob']) { try { process.kill(Number(fs.readFileSync(path.join(home(who), 'daemon.pid'), 'utf8')), 'SIGTERM'); } catch {} }
+  for (const who of ['alice', 'bob', 'carol']) { try { process.kill(Number(fs.readFileSync(path.join(home(who), 'daemon.pid'), 'utf8')), 'SIGTERM'); } catch {} }
   hub.server.closeAllConnections();
   await new Promise((r) => hub.server.close(r));
 });
@@ -69,7 +69,17 @@ test('a team forms through an invite that carries the hub', async () => {
   assert.equal(r.code, 0, r.err);
   invite = /mesh join (mesh:\S+)/.exec(r.out)[1];
   const j = await mesh('bob', ['join', invite, '--as', 'bob']);
-  assert.match(j.out, /Joined "Payments" as bob/);
+  assert.match(j.out, /Joined "Payments" as @bob/);
+  assert.match((await mesh('bob', ['people'])).out, /@alice.*runs the team/);
+});
+
+test('an agent that shares itself waits for its owner', async () => {
+  const x = { CLAUDE_CODE_SESSION_ID: 'alice-waiting-1' };
+  const r = await mesh('alice', ['share', '--name', 'draft', '--transcript', transcript], x);
+  assert.match(r.out, /Waiting for alice to approve/);
+  assert.match((await mesh('alice', ['status'])).out, /draft .*waiting for your approval/);
+  await mesh('alice', ['unshare', 'draft']);
+  assert.match((await mesh('alice', ['approve', '--always'])).out, /without asking/);
 });
 
 test('sharing runs in the background and publishes a redacted digest', async () => {
@@ -78,7 +88,10 @@ test('sharing runs in the background and publishes a redacted digest', async () 
   assert.equal(r.code, 0, r.err);
   assert.match(r.out, /refunds@alice/);
   const agents = await until(async () => { const a = await mesh('bob', ['agents']); return /refunds@alice/.test(a.out) && a.out; });
-  assert.match(agents, /● refunds@alice/);
+  assert.match(agents, /● refunds@alice .*not shared with you/, 'teammates see the name only');
+  assert.match((await mesh('bob', ['read', 'refunds@alice'])).err, /not shared with you yet/);
+  assert.match((await mesh('alice', ['grant', 'refunds', '@bob', '--level', 'ask'])).out, /@bob can now ask refunds/);
+  assert.match((await mesh('alice', ['grants'])).out, /@bob ask refunds/);
   const read = await mesh('bob', ['read', 'refunds@alice']);
   assert.match(read.out, /refund endpoint/);
   assert.match(read.out, /Stripe refunds API/);
@@ -165,6 +178,7 @@ test('a Codex session is answered by a replay child seeded with its transcript',
   fs.writeFileSync(file, msg('user', 'Migrate the queue to SQS') + msg('assistant', 'Moved the queue to SQS with a DLQ.'));
   const x = { CODEX_THREAD_ID: id, MESH_CODEX_HOME: codexHome };
   assert.match((await mesh('alice', ['share', '--name', 'queue'], x)).out, /queue@alice/);
+  assert.match((await mesh('alice', ['open', 'ask'])).out, /whole team can now ask/);
   await until(async () => /queue@alice/.test((await mesh('bob', ['agents'])).out));
   const r = await mesh('bob', ['ask', 'queue', 'where is the queue?', '--wait', '20']);
   assert.match(r.out, /ANSWER to "where is the queue\?"/);
@@ -173,6 +187,21 @@ test('a Codex session is answered by a replay child seeded with its transcript',
   assert.match(c.input, /Moved the queue to SQS with a DLQ/);
   assert.match(c.args[c.args.indexOf('--append-system-prompt') + 1], /You copy a codex agent/);
   await mesh('alice', ['unshare', 'queue']);
+});
+
+test('a request reaches the owner, and once granted the question is asked by itself', async () => {
+  const j = await mesh('carol', ['join', invite, '--as', 'carol']);
+  assert.match(j.out, /Joined "Payments" as @carol/);
+  const me = { CLAUDE_CODE_SESSION_ID: 'carol-session-1' };
+  const r = await mesh('carol', ['request', '@alice', 'how are refunds retried?', '--agent', 'refunds'], me);
+  assert.match(r.out, /Asked @alice for refunds \(request (\w+)\)/);
+  const id = /request (\w+)\)/.exec(r.out)[1];
+  const heard = await until(async () => { const i = await mesh('alice', ['inbox'], { CLAUDE_CODE_SESSION_ID: PARENT }); return /carol/.test(i.out) && i.out; });
+  assert.match(heard, new RegExp(`Request ${id}`));
+  assert.match((await mesh('alice', ['requests'])).out, /@carol wants to ask refunds/);
+  assert.match((await mesh('alice', ['accept', id, 'refunds'])).out, /@carol can now ask refunds/);
+  const got = await until(async () => { const i = await mesh('carol', ['inbox'], me); return /answered/.test(i.out) && i.out; }, 30_000);
+  assert.match(got, /refunds@alice answered "how are refunds retried\?"/);
 });
 
 test('hub refuses strangers and ambiguous names, and unshare takes an agent off the team', async () => {

@@ -1,0 +1,68 @@
+/* Sign in: one calm card in the clearing of the living mesh. */
+.login { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+
+.login-card { width: 100%; text-align: left; }
+
+.login-mark {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 26px;
+  border-radius: 14px;
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.login-lede { margin-top: 12px; }
+
+.login-providers { display: grid; gap: 10px; margin-top: 30px; }
+
+.login-none {
+  margin: 28px 0 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--warn-soft);
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.login-email { display: grid; gap: 10px; margin-top: 18px; }
+.login-email[data-alone] { margin-top: 30px; }
+
+/* "or" between the providers and the email field: a hairline with the word in mono, like the landing's labels */
+.login-or { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font: 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-5); }
+.login-or::before, .login-or::after { content: ""; flex: 1; height: 1px; background: var(--hair); }
+
+.login-input {
+  width: 100%;
+  height: 52px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+  transition: box-shadow 0.15s ease;
+}
+.login-input::placeholder { color: var(--ink-5); }
+.login-input:hover { box-shadow: inset 0 0 0 1px var(--ink-5); }
+.login-input:focus-visible { box-shadow: inset 0 0 0 1.5px var(--focus); }
+.login-input[aria-invalid] { box-shadow: inset 0 0 0 1.5px var(--danger); }
+
+.login-note { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-4); text-wrap: pretty; }
+.login-note[data-kind="error"] { color: var(--danger); }
+
+.login-to { color: var(--ink); font-weight: 500; overflow-wrap: anywhere; }
+.login-code { display: grid; justify-items: center; gap: 14px; margin-top: 30px; text-align: center; }
+.login-alt { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin-top: 18px; }
+
+.login-foot { text-align: center; max-width: 340px; }
+
+@media (max-width: 480px) {
+  .login { gap: 16px; margin-top: 150px; }
+  .login-mark { margin-bottom: 20px; }
+}

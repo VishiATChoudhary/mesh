@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Mesh</title>
+<style>
+@font-face{font-family:Geist;src:url(fonts/geist-var.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Frag;src:url(fonts/fragment-mono.woff2) format("woff2");font-display:swap}
+:root{
+  --paper:#ecebe7;
+  --ink:#000;
+  --ink-2:#3a3a3a;
+  --ink-3:#77766f;
+  --mono:Frag,ui-monospace,Menlo,monospace;
+  --sans:Geist,system-ui,sans-serif;
+  --pad:40px;
+}
+*{box-sizing:border-box}
+html{background:var(--paper)}
+body{margin:0;color:var(--ink);font-family:var(--sans);font-size:17px;line-height:1.5;background:var(--paper);
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .07 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  -webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.sheet{max-width:1320px;margin:0 auto;padding:0 var(--pad)}
+.mono{font-family:var(--mono)}
+.cap{font-family:var(--mono);font-size:12.5px;line-height:1.5;color:var(--ink-3)}
+.cap b{color:var(--ink);font-weight:400}
+
+/* ---------- Masthead ---------- */
+.top{display:flex;justify-content:space-between;align-items:center;padding:20px 0 14px;font-family:var(--mono);font-size:12.5px;color:var(--ink-2);border-bottom:1px solid var(--ink)}
+.acct{display:flex;gap:22px;align-items:center}
+.acct a{text-decoration:none;font-family:var(--sans);font-size:14.5px;font-weight:500;color:var(--ink)}
+.acct a:not(.btn):hover{text-decoration:underline;text-underline-offset:4px}
+.btn{display:inline-block;background:var(--ink);color:var(--paper)!important;text-decoration:none;font-weight:600;
+  padding:10px 18px;border:1px solid var(--ink);font-size:15px;line-height:1.2}
+.btn:hover{background:var(--paper);color:var(--ink)!important}
+.btn.sm{padding:7px 13px;font-size:14px}
+.mast{display:block;text-align:center;font-weight:900;letter-spacing:-.07em;line-height:.8;white-space:nowrap;
+  font-size:250px;margin:0;padding:.1em 0 .06em;text-decoration:none}
+.mast span{display:inline-block;transform:translateX(-.035em)}
+.rules{border:0;height:7px;border-top:3px solid var(--ink);border-bottom:1px solid var(--ink);margin:0}
+.dateline{display:flex;justify-content:space-between;padding:9px 0;font-family:var(--mono);font-size:12.5px;color:var(--ink-2);border-bottom:1px solid var(--ink)}
+
+/* ---------- Sections ---------- */
+.sec{min-height:clamp(760px,100vh,1000px);display:flex;flex-direction:column;justify-content:center;padding:120px 0;border-bottom:1px solid var(--ink)}
+.no{font-family:var(--mono);font-size:13px;color:var(--ink-3);margin:0 0 22px}
+h2{font-weight:800;font-size:clamp(46px,7vw,104px);line-height:.93;letter-spacing:-.05em;margin:0;max-width:13ch;text-wrap:balance}
+.line{font-size:clamp(19px,1.7vw,24px);line-height:1.4;letter-spacing:-.01em;color:var(--ink-2);max-width:36ch;margin:26px 0 0}
+.fig{margin:64px 0 0}
+.fig canvas{display:block;width:100%;height:clamp(260px,32vw,430px)}
+.fig figcaption{margin-top:14px;padding-top:10px;border-top:1px solid var(--ink)}
+
+.points{display:grid;grid-template-columns:repeat(3,1fr);margin-top:56px;border-top:3px solid var(--ink)}
+.points div{padding:20px 28px 4px 0}
+.points div + div{padding-left:28px;border-left:1px solid var(--ink)}
+.points .cap{display:block;margin-bottom:10px}
+.points strong{display:block;font-size:clamp(24px,2.3vw,32px);letter-spacing:-.035em;line-height:1.05;font-weight:700;margin-bottom:10px}
+.points p{margin:0;font-size:16px;color:var(--ink-2);max-width:30ch}
+.sec.secure .fig{margin-top:56px}
+
+/* ---------- Footer ---------- */
+footer .sheet{display:flex;align-items:center;gap:16px;padding-top:34px;padding-bottom:40px}
+.cmd{display:flex;align-items:center;border:1px solid var(--ink);min-width:0;flex:0 1 600px}
+.cmd code{font-family:var(--mono);font-size:13.5px;padding:10px 14px;white-space:nowrap;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
+.cmd code::before{content:"$ ";color:var(--ink-3)}
+.cmd button{all:unset;cursor:pointer;font-family:var(--mono);font-size:12.5px;padding:0 14px;align-self:stretch;display:flex;align-items:center;border-left:1px solid var(--ink)}
+.cmd button:hover{background:var(--ink);color:var(--paper)}
+footer .mit{margin-left:auto}
+
+@media (max-width:820px){
+  :root{--pad:18px}
+  body{font-size:16px}
+  .top,.dateline{font-size:11px}
+  .acct{gap:14px}
+  .sec{min-height:0;padding:96px 0 88px}
+  h2{font-size:clamp(40px,11.5vw,56px)}
+  .line{font-size:18px}
+  .fig{margin-top:44px}
+  .fig canvas{height:min(62vw,280px)}
+  .points{grid-template-columns:1fr;margin-top:40px}
+  .points div,.points div + div{padding:18px 0 22px;border-left:0}
+  .points div + div{border-top:1px solid var(--ink)}
+  footer .sheet{flex-wrap:wrap;gap:12px}
+  .cmd{flex:1 1 100%}
+  .cmd code{font-size:12px}
+  footer .mit{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="sheet">
+  <div class="top">
+    <span id="vol">Vol. 1</span>
+    <nav class="acct" aria-label="Account"><a href="#">Sign in</a><a class="btn sm" href="#">Sign up</a></nav>
+  </div>
+  <a class="mast" href="#" aria-label="The Mesh, home"><span>The Mesh</span></a>
+  <hr class="rules">
+  <div class="dateline"><span id="date">Tuesday</span><span>Printed in black ink only</span></div>
+</header>
+
+<main class="sheet">
+  <section class="sec">
+    <p class="no">&sect; 1</p>
+    <h2>Share your context with your teammates</h2>
+    <p class="line">Your teammates' agents ask your session what you built and why.</p>
+    <figure class="fig">
+      <canvas id="f1" role="img" aria-label="Two dithered orbs, your session and a teammate's, joined by a halftone wave"></canvas>
+      <figcaption class="cap"><b>Fig. 1.</b> Your session, left. A teammate's agent, right. The question and the answer travel between them.</figcaption>
+    </figure>
+  </section>
+
+  <section class="sec">
+    <p class="no">&sect; 2</p>
+    <h2>Don't have your current sessions interrupted</h2>
+    <p class="line">A read-only copy of your session answers. You keep working.</p>
+    <figure class="fig">
+      <canvas id="f2" role="img" aria-label="A solid orb, your live session, untouched while a dotted copy forks off and answers"></canvas>
+      <figcaption class="cap"><b>Fig. 2.</b> Your live session stays put. A dotted, read-only copy forks off and does the answering.</figcaption>
+    </figure>
+  </section>
+
+  <section class="sec secure">
+    <p class="no">&sect; 3</p>
+    <h2>Secure</h2>
+    <figure class="fig">
+      <canvas id="f3" role="img" aria-label="A dithered padlock inside a ring of dots that runs out"></canvas>
+      <figcaption class="cap"><b>Fig. 3.</b> Sealed, scoped, and on a timer.</figcaption>
+    </figure>
+    <div class="points">
+      <div><span class="cap">3.1</span><strong>TTL on every agent session</strong><p>Access expires on its own.</p></div>
+      <div><span class="cap">3.2</span><strong>Contextual authorization</strong><p>Access is set per person, per agent, per context.</p></div>
+      <div><span class="cap">3.3</span><strong>Encrypted in a TEE</strong><p>Context is processed inside a trusted execution environment.</p></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="sheet">
+    <a class="btn" href="#">Sign up</a>
+    <div class="cmd"><code id="cmd">curl -fsSL https://mesh-team.vercel.app/install.sh | sh</code><button type="button" aria-label="Copy install command">Copy</button></div>
+    <span class="cap mit">MIT</span>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const d = new Date();
+  document.getElementById('date').textContent = d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+  const btn = document.querySelector('.cmd button');
+  btn.addEventListener('click', () => {
+    const t = document.getElementById('cmd').textContent;
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).catch(()=>{});
+    btn.textContent = 'Copied'; setTimeout(() => btn.textContent = 'Copy', 1600);
+  });
+
+  // Fit the nameplate to the column width
+  const mast = document.querySelector('.mast'), span = mast.firstElementChild;
+  function fit(){
+    mast.style.fontSize = '100px';
+    const w = mast.clientWidth, sw = span.getBoundingClientRect().width;
+    mast.style.fontSize = Math.min(380, 100 * w / sw * .995) + 'px';
+  }
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const B = [0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21];
+  const INK = '#000';
+
+  function setup(cv){
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+    const c = cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0);
+    return {c,w,h};
+  }
+  function bayer(c,w,h,f,cell){
+    c.fillStyle = INK;
+    const gw = Math.ceil(w/cell), gh = Math.ceil(h/cell);
+    for (let gy=0; gy<gh; gy++) for (let gx=0; gx<gw; gx++){
+      const v = f(gx*cell+cell/2, gy*cell+cell/2);
+      if (v <= 0) continue;
+      if (v > (B[(gy&7)*8+(gx&7)]+.5)/64) c.fillRect(gx*cell, gy*cell, cell, cell);
+    }
+  }
+  function halftone(c,w,h,f,s,ang){
+    c.fillStyle = INK;
+    const ca = Math.cos(ang||0), sa = Math.sin(ang||0);
+    const R = Math.hypot(w,h);
+    for (let v=-R; v<R; v+=s) for (let u=-R; u<R; u+=s){
+      const x = w/2 + u*ca - v*sa, y = h/2 + u*sa + v*ca;
+      if (x<-s||y<-s||x>w+s||y>h+s) continue;
+      const k = f(x,y); if (k <= .02) continue;
+      c.beginPath(); c.arc(x,y,Math.min(1,k)*s*.72,0,6.2832); c.fill();
+    }
+  }
+  function orb(x,y,cx,cy,r,str,copy){
+    const dx=(x-cx)/r, dy=(y-cy)/r, d2=dx*dx+dy*dy;
+    if (d2 > 1){
+      const sx=(x-cx-r*.25)/(r*1.05), sy=(y-cy-r*1.02)/(r*.16), s2=sx*sx+sy*sy;
+      return s2<1 ? (1-s2)*.55*str : 0;
+    }
+    const nz=Math.sqrt(1-d2);
+    let lum = -.5*dx - .62*dy + .6*nz; lum = Math.max(0,lum);
+    lum = Math.pow(lum,1.3) + Math.pow(lum,24)*.6;
+    let dark = (.1 + .9*Math.min(1, Math.max(0, 1.02 - lum))) * str;
+    if (copy){
+      const a = Math.atan2(dy,dx);
+      if (d2 > .9 && Math.floor((a+Math.PI)/(Math.PI/18))%2===0) dark = 1;
+      else dark *= .62;
+    }
+    return dark;
+  }
+  const gauss = (x,s) => Math.exp(-(x*x)/(s*s));
+
+  // Fig. 1: two orbs, a halftone wave between them
+  function f1(t){
+    const cv = document.getElementById('f1'); const {c,w,h} = cv._s || (cv._s = setup(cv));
+    c.clearRect(0,0,w,h);
+    const narrow = w < 600;
+    const r = Math.min(h*.3, w*(narrow?.11:.12));
+    const a = {x:w*(narrow?.13:.24), y:h*.48}, b = {x:w*(narrow?.87:.76), y:h*.48};
+    const ph = reduce ? .3 : (t/5200)%1;
+    const s = Math.max(6, Math.min(10, w/120));
+    halftone(c,w,h,(x,y)=>{
+      if (x < a.x+r*1.05 || x > b.x-r*1.05) return 0;
+      const u = (x-a.x)/(b.x-a.x);
+      const env = Math.sin(Math.PI*Math.min(1,Math.max(0,(u-.08)/.84)));
+      const yy = a.y + Math.sin(u*Math.PI*5 - ph*Math.PI*2)*h*.1*env;
+      return gauss(y-yy, h*.035 + env*h*.03) * (.35+.65*env);
+    }, s, 0);
+    const cell = Math.max(2.5, w/260);
+    bayer(c,w,h,(x,y)=>Math.max(orb(x,y,a.x,a.y,r,1,false), orb(x,y,b.x,b.y,r,1,false)), cell);
+  }
+
+  // Fig. 2: live orb untouched, dotted copy forks off and answers
+  function f2(t){
+    const cv = document.getElementById('f2'); const {c,w,h} = cv._s || (cv._s = setup(cv));
+    c.clearRect(0,0,w,h);
+    const narrow = w < 600;
+    const r = Math.min(h*.32, w*(narrow?.13:.13));
+    const k = {x:w*(narrow?.15:.2), y:h*.47};
+    const cp = {x:w*(narrow?.45:.47), y:h*.5};
+    const rc = r*.74;
+    const s = Math.max(6, Math.min(10, w/120));
+    // fork trail: thin dotted strand from live orb to copy
+    halftone(c,w,h,(x,y)=>{
+      const u=(x-k.x)/(cp.x-k.x); if (u<.0||u>1) return 0;
+      if (Math.hypot(x-k.x,y-k.y) < r*1.08 || Math.hypot(x-cp.x,y-cp.y) < rc*1.1) return 0;
+      const yl = k.y+(cp.y-k.y)*u; return gauss(y-yl, 5)*.7;
+    }, s*.75, 0);
+    // answer wave leaving the copy to the right
+    const ph = reduce ? .35 : (t/4200)%1;
+    halftone(c,w,h,(x,y)=>{
+      if (x < cp.x+rc*1.15) return 0;
+      const u = (x-cp.x-rc*1.15)/(w-cp.x-rc*1.15);
+      const env = Math.pow(1-u, .7) * Math.min(1, u*6);
+      const yy = cp.y + Math.sin(u*Math.PI*4 - ph*Math.PI*2)*h*.09*env;
+      return gauss(y-yy, h*.03 + env*h*.03) * (.2+.8*env);
+    }, s, 0);
+    const cell = Math.max(2.5, w/260);
+    bayer(c,w,h,(x,y)=>Math.max(orb(x,y,k.x,k.y,r,1,false), orb(x,y,cp.x,cp.y,rc,1,true)), cell);
+  }
+
+  // Fig. 3: dithered padlock inside a TTL ring of dots that runs out
+  function f3(){
+    const cv = document.getElementById('f3'); const {c,w,h} = setup(cv);
+    c.clearRect(0,0,w,h);
+    const cx = w/2, cy = h*.5;
+    const R = h*.44;
+    // TTL ring: halftone dots, size falls off along the arc, last quarter empty
+    const n = 72;
+    for (let i=0; i<n; i++){
+      const u = i/n; const a = -Math.PI/2 + u*Math.PI*2;
+      const left = 1 - u;                       // remaining time
+      const rad = left > .22 ? 1.2 + 3.3*Math.pow((left-.22)/.78, .8) : (i%2 ? .9 : 0);
+      if (!rad) continue;
+      c.beginPath(); c.arc(cx+Math.cos(a)*R, cy+Math.sin(a)*R, rad, 0, 6.2832); c.fillStyle = INK; c.fill();
+    }
+    // lock geometry
+    const bw = h*.4, bh = h*.3, by = cy-bh*.05;
+    const sr = bw*.3, st = bw*.075, sy = by - bh*.28;          // shackle radius, thickness
+    const cell = Math.max(2.4, w/300);
+    bayer(c,w,h,(x,y)=>{
+      // body: rounded box shaded as a slightly curved slab, light from upper left
+      const rx = (x-cx)/(bw/2), ry = (y-(by+bh/2))/(bh/2);
+      const rr = .14;
+      const qx = Math.max(Math.abs(rx)-(1-rr),0), qy = Math.max(Math.abs(ry)-(1-rr*bw/bh),0);
+      if (qx*qx + (qy*bh/bw)*(qy*bh/bw) <= rr*rr && Math.abs(rx)<=1 && Math.abs(ry)<=1){
+        // keyhole
+        const kx = x-cx, ky = y-(by+bh*.45);
+        if (Math.hypot(kx,ky) < bw*.07 || (Math.abs(kx) < bw*.03 && ky>0 && ky < bh*.28)) return 1;
+        const lum = .55 - .45*rx - .2*ry;
+        return .18 + .82*Math.min(1,Math.max(0,1-lum)) ;
+      }
+      // shackle: half torus above the body plus straight legs, shaded as a round bar
+      let n = 9;
+      if (y < sy) n = (Math.hypot(x-cx, y-sy) - sr)/st;
+      else if (y < by + 2) n = Math.min(Math.abs(x-(cx-sr)), Math.abs(x-(cx+sr)))/st * (x < cx ? (x<cx-sr?-1:1) : (x>cx+sr?1:-1));
+      if (Math.abs(n) < 1) return .2 + .55*(n*.5+.5) + .25*Math.abs(n);
+      // cast shadow
+      const sx=(x-cx-bw*.12)/(bw*.75), syy=(y-(by+bh+h*.03))/(h*.035), s2=sx*sx+syy*syy;
+      return s2<1 ? (1-s2)*.5 : 0;
+    }, cell);
+  }
+
+  function all(){
+    fit();
+    ['f1','f2'].forEach(id => document.getElementById(id)._s = null);
+    f1(0); f2(0); f3();
+  }
+  all();
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(all, 120); });
+  document.fonts && document.fonts.ready.then(all);
+
+  if (!reduce){
+    const vis = new Map();
+    const io = new IntersectionObserver(es => es.forEach(e => vis.set(e.target.id, e.isIntersecting)));
+    ['f1','f2'].forEach(id => io.observe(document.getElementById(id)));
+    let last = 0;
+    const loop = ts => {
+      if (ts-last > 50){ last = ts; if (vis.get('f1')) f1(ts); if (vis.get('f2')) f2(ts); }
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,138 @@
+/* Device: one card that walks from the code, to the machine asking, to connected. */
+.dv { width: 100%; max-width: 480px; overflow: hidden; text-align: center; }
+
+.dv-head { overflow: hidden; }
+
+.dv-head .t-lede { margin-top: 12px; }
+
+.dv-code { display: grid; justify-items: center; gap: 14px; padding-top: 32px; transition: padding 400ms var(--ease-out); }
+
+.dv-code[data-step="confirm"] { padding-top: 0; gap: 0; }
+
+.dv-code[data-step="confirm"] .dv-note { min-height: 0; }
+
+.dv-note { min-height: 20px; margin: 0; font-size: 13.5px; line-height: 20px; text-align: center; color: var(--ink-4); text-wrap: balance; }
+
+.dv-note[data-kind="error"] { color: var(--danger); }
+
+.dv-note[data-kind="busy"] { color: var(--ink-3); }
+
+.dv-confirm { overflow: hidden; }
+
+.dv-ask { margin-top: 28px; text-align: center; }
+
+.dv-label { font-family: var(--font-mono); font-weight: 400; font-size: 0.92em; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+
+.dv-age { margin-top: 6px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.dv-warn {
+  display: flex;
+  text-align: left;
+  gap: 12px;
+  align-items: flex-start;
+  margin: 22px 0 22px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.dv-warn svg { flex: none; margin-top: 2px; }
+
+.dv-warn p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+
+.dv-warn code { padding: 1px 5px; border-radius: 6px; background: color-mix(in srgb, var(--warn) 12%, transparent); color: var(--ink); }
+
+.dv-alt { display: flex; justify-content: center; margin-top: 10px; }
+
+.dv-end { display: grid; gap: 14px; justify-items: center; }
+
+.dv-end > .btn, .dv-end > .link { justify-self: stretch; }
+
+.dv-end .t-display { margin-top: 10px; }
+
+.dv-end .btn { margin-top: 14px; }
+
+.dv-end .t-fine { text-align: center; }
+
+.dv-end .t-lede b { color: var(--ink); font-weight: 500; }
+
+.dv-icon { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 18px; }
+
+.dv-icon[data-kind="error"] { background: var(--danger-soft); color: var(--danger); }
+
+/* ── the link: terminal, thread, you ───────────────────── */
+.link { display: grid; grid-template-columns: 88px 1fr 88px; align-items: start; gap: 4px; padding-top: 30px; }
+
+.link-node { display: grid; justify-items: center; gap: 10px; min-width: 0; }
+
+.link-name { max-width: 100%; font-size: 12.5px; line-height: 16px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.term {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: 0 8px 20px -10px rgba(var(--shadow-rgb), 0.5);
+}
+
+.link-thread { position: relative; height: 48px; display: grid; align-items: center; }
+
+.link-thread { margin: 0 6px; }
+
+/* waiting: a row of dots flowing from the terminal towards you */
+.link-wait {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  background: radial-gradient(circle, var(--accent) 0 1.6px, transparent 2.2px) 0 50% / 12px 6px repeat-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  animation: link-flow 1100ms linear infinite;
+}
+
+/* through: one solid line, drawn from the terminal's side */
+.link-solid { position: absolute; left: 0; right: 0; top: 50%; height: 2.5px; margin-top: -1.25px; border-radius: 2px; background: var(--ok); transform-origin: 0 50%; }
+
+.link[data-state="done"] .link-wait { opacity: 0; transition: opacity 300ms ease; }
+
+.link-check {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ok);
+  color: #fff;
+  box-shadow: 0 0 0 5px var(--raised);
+}
+
+@keyframes link-flow { to { background-position-x: 12px; } }
+
+@media (prefers-reduced-motion: reduce) { .link-wait { animation: none; } }
+
+/* ── who is signed in, top right ───────────────────────── */
+.whoami { display: inline-flex; align-items: center; gap: 9px; font-size: 13.5px; color: var(--ink-2); min-width: 0; }
+
+.whoami > span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.whoami-pre { color: var(--ink-4); }
+
+@media (max-width: 480px) {
+  .whoami-pre { display: none; }
+  .link { grid-template-columns: 76px 1fr 76px; }
+}
+
+.dv .otp-ok { font-family: var(--font-mono); font-size: 15px; font-weight: 400; letter-spacing: 0.02em; }
+
+.dv-ask:focus:not(:focus-visible) { outline: none; }
